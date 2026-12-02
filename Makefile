@@ -40,6 +40,8 @@ CLI_LIB_OBJS := $(filter-out $(OBJDIR)/clients/cli/main.o,$(CLI_OBJS))
 TUI_SRCS := $(sort $(wildcard clients/tui/*.c))
 TUI_OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(TUI_SRCS))
 
+PLUGIN_NAMES := $(notdir $(patsubst %/,%,$(sort $(dir $(wildcard plugins/*/*.c)))))
+PLUGIN_SOS := $(patsubst %,$(OUTDIR)/plugins/%.so,$(PLUGIN_NAMES))
 DAEMON_SRCS := $(sort $(wildcard clients/daemon/*.c))
 DAEMON_OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(DAEMON_SRCS))
 MCP_SRCS := $(sort $(wildcard clients/mcp/*.c))
@@ -74,6 +76,7 @@ ifneq ($(MCP),yes)
     TEST_SRCS := $(filter-out tests/test-mcp%,$(TEST_SRCS))
 endif
 TEST_BINS := $(patsubst tests/%.c,$(OUTDIR)/tests/%,$(TEST_SRCS))
+TEST_PLUGIN_SOS := $(patsubst tests/plugins/%.c,$(OUTDIR)/tests/plugins/%.so,$(wildcard tests/plugins/*.c))
 TEST_SUPPORT_SRCS := $(sort $(wildcard tests/support/*.c))
 TEST_SUPPORT_OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(TEST_SUPPORT_SRCS))
 
@@ -90,17 +93,17 @@ DEP_LIBS := $(YAML_GLIB_LIB) $(ORM_GLIB_LIB) $(LQL_LIB)
 
 # Every object of the library and of the vendored archives is linked into
 # the executables, so every GType exists exactly once in the process.
-HOST_LINK := $(LIB_OBJS) $(LIB_RES_OBJ) \
+HOST_LINK := -Wl,--export-dynamic $(LIB_OBJS) $(LIB_RES_OBJ) \
              -Wl,--whole-archive $(YAML_GLIB_LIB) $(ORM_GLIB_LIB) $(LQL_LIB) -Wl,--no-whole-archive
 
 CLIENTS := cli daemon $(if $(filter yes,$(TUI)),tui) $(if $(filter yes,$(GTK)),gtk) $(if $(filter yes,$(MCP)),mcp)
 CLIENT_BINS := $(CLI_BIN) $(DAEMON_BIN) $(if $(filter yes,$(TUI)),$(TUI_BIN)) $(if $(filter yes,$(GTK)),$(GTK_BIN)) \
                $(if $(filter yes,$(MCP)),$(MCP_BIN))
 
-.PHONY: all lib cli daemon tui gtk mcp deps gir tests test test-live screenshots install uninstall \
+.PHONY: all lib cli daemon plugins tui gtk mcp deps gir tests test test-live screenshots install uninstall \
         clean distclean help list-packages show-config docs-reference
 
-all: lib $(CLIENTS)
+all: lib $(CLIENTS) plugins
 
 lib: $(STATIC_LIB) $(SHARED_LIB) $(PC_FILE)
 cli: $(CLI_BIN)
@@ -108,6 +111,7 @@ tui: $(TUI_BIN)
 gtk: $(GTK_BIN)
 mcp: $(MCP_BIN)
 daemon: $(DAEMON_BIN)
+plugins: $(PLUGIN_SOS)
 deps: dep-yaml-glib dep-orm-glib dep-lql
 
 include rules.mk

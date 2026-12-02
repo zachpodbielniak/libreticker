@@ -17,6 +17,12 @@ providers:
 cache:                           # seconds cached data stays fresh
   quote: 60
   history: 43200
+plugins:
+  enabled: true                  # load provider plugins
+  directories: [~/src/libreticker-plugins]   # searched before the defaults
+  disabled: [stable-nav]         # found, not loaded
+  settings:                      # each plugin's own settings
+    stable-nav: { extra: [MYMMF] }
 #+end_src
 
 * Keys
@@ -31,6 +37,10 @@ cache:                           # seconds cached data stays fresh
 | =providers.<capability>=      | (the default order)                       | The order for one capability                               |
 | =providers.fixture_directory= | =~/.config/libreticker/fixtures=          | Where the fixture provider reads its files                 |
 | =cache.<capability>=          | see below                                 | Seconds before cached data is fetched again (0: always)    |
+| =plugins.enabled=             | =true=                                    | Load provider plugins at all                               |
+| =plugins.directories=         | none                                      | Directories searched for plugins before the default ones   |
+| =plugins.disabled=            | none                                      | Plugins (by name) found but not loaded                     |
+| =plugins.settings.<plugin>=   | none                                      | A plugin's own settings, a mapping it reads                |
 
 Capabilities are =quote=, =history=, =dividends=, =splits=, =fundamentals=, =metrics=, =profile= and =search=. Default cache lifetimes: quote 60 s, history 12 h, dividends 24 h, splits and metrics and profiles 7 days, fundamentals 24 h; searches are never cached.
 

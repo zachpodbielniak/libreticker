@@ -95,7 +95,7 @@ $(LQL_TOOLS): $(LQL_LIB) $(LQL_TOOLS_SOURCES) | $(YAML_GLIB_LIB)
 $(OBJDIR)/src/%.o: src/%.c $(VERSION_H) | $(DEP_LIBS)
 	@$(MKDIR_P) $(dir $@)
 	@echo "  CC      $<"
-	$(Q)$(CC) $(CFLAGS) -DTICKER_COMPILATION -c $< -o $@
+	$(Q)$(CC) $(CFLAGS) -DTICKER_COMPILATION -DTICKER_PLUGIN_DIR='"$(PLUGINDIR)"' -c $< -o $@
 
 $(OBJDIR)/clients/cli/%.o: clients/cli/%.c $(VERSION_H) | $(DEP_LIBS)
 	@$(MKDIR_P) $(dir $@)
@@ -162,6 +162,19 @@ $(TUI_BIN): $(TUI_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
 	@echo "  LD      $@"
 	$(Q)$(CC) -o $@ $(TUI_OBJS) $(LQL_TOOLS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_TUI_DEPS) $(LDFLAGS_DEPS)
 
+# Plugins: one shared object per plugins/NAME/, linked against nothing of
+# libreticker's -- the host program exports the library (HOST_LINK).
+$(OBJDIR)/plugins/%.o: plugins/%.c $(VERSION_H) | $(DEP_LIBS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(CFLAGS) -c $< -o $@
+
+.SECONDEXPANSION:
+$(OUTDIR)/plugins/%.so: $$(addprefix $(OBJDIR)/,$$(subst .c,.o,$$(wildcard plugins/$$*/*.c)))
+	@$(MKDIR_P) $(dir $@)
+	@echo "  LD      $@"
+	$(Q)$(CC) -shared -o $@ $^ $(LDFLAGS) $(shell $(PKG_CONFIG) --libs gobject-2.0 gio-2.0)
+
 $(DAEMON_BIN): $(DAEMON_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS)
 	@echo "  LD      $@"
 	$(Q)$(CC) -o $@ $(DAEMON_OBJS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_DEPS)
@@ -199,6 +212,12 @@ $(OBJDIR)/tests/test-tui-%.o: tests/test-tui-%.c $(VERSION_H) | $(DEP_LIBS) $(LQ
 	@echo "  CC      $<"
 	$(Q)$(CC) $(TEST_CFLAGS) $(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS)) $(CFLAGS_TUI_DEPS) \
 	    -Iclients/tui -c $< -o $@
+
+# the test plugins: one file each, each a plugin gone wrong in its own way
+$(OUTDIR)/tests/plugins/%.so: tests/plugins/%.c $(VERSION_H) | $(DEP_LIBS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(CFLAGS) -shared -o $@ $< $(LDFLAGS)
 
 $(OBJDIR)/tests/%.o: tests/%.c $(VERSION_H) | $(DEP_LIBS)
 	@$(MKDIR_P) $(dir $@)
@@ -243,7 +262,7 @@ $(OUTDIR)/tests/test-%: $(OBJDIR)/tests/test-%.o $(TEST_SUPPORT_OBJS) $(CLI_LIB_
 # otherwise skip their rendering cases; never on the desktop.
 HEADLESS := $(if $(shell command -v gowl 2>/dev/null),$(CURDIR)/tools/headless.sh)
 
-tests: $(TEST_BINS) $(CLIENT_BINS)
+tests: $(TEST_BINS) $(CLIENT_BINS) $(PLUGIN_SOS) $(TEST_PLUGIN_SOS)
 	@pass=0; fail=0; failed=""; \
 	home=$(CURDIR)/$(OUTDIR)/tests/home; rm -rf $$home; $(MKDIR_P) $$home; \
 	for t in $(TEST_BINS); do \
@@ -251,6 +270,8 @@ tests: $(TEST_BINS) $(CLIENT_BINS)
 		if HOME=$$home XDG_CONFIG_HOME=$$home/config XDG_DATA_HOME=$$home/data \
 		   XDG_CACHE_HOME=$$home/cache TICKER_TEST_LIVE=0 GSETTINGS_BACKEND=memory LIBRETICKER_NO_NETWORK=1 \
 		   LSAN_OPTIONS=suppressions=$(CURDIR)/tests/lsan.supp:print_suppressions=0 \
+		   LIBRETICKER_PLUGIN_SYSTEM_DIR=$$home/no-plugins TICKER_PLUGINS=$(CURDIR)/$(OUTDIR)/plugins \
+		   TICKER_TEST_PLUGINS=$(CURDIR)/$(OUTDIR)/tests/plugins \
 		   TICKER_CLI=$(CURDIR)/$(CLI_BIN) TICKER_DAEMON=$(CURDIR)/$(DAEMON_BIN) $(if $(filter yes,$(GTK)),TICKER_GTK=$(CURDIR)/$(GTK_BIN)) \
 		   $(if $(filter yes,$(TUI)),TICKER_TUI=$(CURDIR)/$(TUI_BIN)) \
 		   $(if $(filter yes,$(MCP)),TICKER_MCP=$(CURDIR)/$(MCP_BIN)) \
@@ -373,6 +394,8 @@ install: all
 		$(INSTALL) -D -m 644 /dev/stdin $(DESTDIR)$(PREFIX)/lib/systemd/user/libretickerd.service
 	sed 's|@BINDIR@|$(BINDIR)|g' data/dbus/org.libreticker.Ticker1.service.in | \
 		$(INSTALL) -D -m 644 /dev/stdin $(DESTDIR)$(DATADIR)/dbus-1/services/org.libreticker.Ticker1.service
+	for p in $(PLUGIN_SOS); do \
+		$(INSTALL) -D -m 755 $$p $(DESTDIR)$(PLUGINDIR)/$$(basename $$p); done
 	cd docs && find . -name '*.org' -exec $(INSTALL) -D -m 644 {} $(DESTDIR)$(DATADIR)/doc/libreticker/{} \;
 	@if [ -f $(TYPELIB_FILE) ]; then \
 		$(INSTALL) -D -m 644 $(GIR_FILE) $(DESTDIR)$(GIRDIR)/$(notdir $(GIR_FILE)); \

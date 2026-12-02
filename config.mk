@@ -26,6 +26,7 @@ PREFIX        ?= /usr/local
 BINDIR        ?= $(PREFIX)/bin
 LIBDIR_SUFFIX := $(shell if [ -d /usr/lib64 ]; then echo lib64; else echo lib; fi)
 LIBDIR        ?= $(PREFIX)/$(LIBDIR_SUFFIX)
+PLUGINDIR     ?= $(LIBDIR)/libreticker/plugins
 INCLUDEDIR    ?= $(PREFIX)/include
 DATADIR       ?= $(PREFIX)/share
 PKGDATADIR    ?= $(DATADIR)/libreticker
@@ -90,7 +91,7 @@ FEDORA_PACKAGES := gcc make pkgconf-pkg-config glib2-devel libsoup3-devel \
                    gtk4-devel libadwaita-devel libxml2-devel libzstd-devel \
                    xz-devel bzip2-devel gobject-introspection-devel dbus-daemon
 
-DEPS_LIB := glib-2.0 gobject-2.0 gio-2.0 libsoup-3.0 json-glib-1.0 yaml-0.1 sqlite3
+DEPS_LIB := glib-2.0 gobject-2.0 gio-2.0 gmodule-2.0 libsoup-3.0 json-glib-1.0 yaml-0.1 sqlite3
 DEPS_TOOLS := libxml-2.0 libzstd liblzma
 DEPS_TUI := ncursesw
 DEPS_GTK := gtk4 libadwaita-1

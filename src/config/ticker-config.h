@@ -130,6 +130,62 @@ ticker_config_to_yaml(
 	TickerConfig *self
 );
 
+gboolean
+ticker_config_get_plugins_enabled(
+	TickerConfig *self
+);
+
+void
+ticker_config_set_plugins_enabled(
+	TickerConfig *self,
+	gboolean      enabled
+);
+
+const gchar * const *
+ticker_config_get_plugin_directories(
+	TickerConfig *self
+);
+
+void
+ticker_config_set_plugin_directories(
+	TickerConfig        *self,
+	const gchar * const *directories
+);
+
+gboolean
+ticker_config_plugin_is_disabled(
+	TickerConfig *self,
+	const gchar  *name
+);
+
+gchar *
+ticker_config_dup_plugin_setting(
+	TickerConfig *self,
+	const gchar  *plugin,
+	const gchar  *key
+);
+
+GStrv
+ticker_config_dup_plugin_setting_strv(
+	TickerConfig *self,
+	const gchar  *plugin,
+	const gchar  *key
+);
+
+void
+ticker_config_set_plugin_setting(
+	TickerConfig *self,
+	const gchar  *plugin,
+	const gchar  *key,
+	const gchar  *value
+);
+
+void
+ticker_config_add_plugin_provider(
+	TickerConfig *self,
+	const gchar  *name
+);
+
 G_END_DECLS
 
 #endif /* TICKER_CONFIG_H */

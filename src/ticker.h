@@ -52,6 +52,7 @@
 #include "alert/ticker-alerts.h"
 #include "service/ticker-scheduler.h"
 #include "service/ticker-dbus.h"
+#include "plugin/ticker-plugin.h"
 
 #include "store/ticker-store.h"
 

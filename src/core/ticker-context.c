@@ -100,6 +100,7 @@ struct _TickerContext
 	gulong                 collections_handler;
 	TickerAlerts          *alerts;
 	gulong                 alerts_handler;
+	GPtrArray             *plugins;
 	GPtrArray             *importers;       /* loaded on first use */
 	GPtrArray             *classifiers;     /* loaded on first use */
 	GPtrArray             *screens;         /* the screen catalogue, loaded on first use */
@@ -134,6 +135,7 @@ ticker_context_dispose(
 		g_signal_handler_disconnect(self->collections, self->collections_handler);
 	self->collections_handler = 0;
 	g_clear_object(&self->collections);
+	g_clear_pointer(&self->plugins, g_ptr_array_unref);
 	if (self->alerts != NULL && self->alerts_handler != 0)
 		g_signal_handler_disconnect(self->alerts, self->alerts_handler);
 	self->alerts_handler = 0;
@@ -295,6 +297,39 @@ on_ledger_changed(
  *
  * Returns: (transfer full) (nullable): the context
  */
+/*
+ * add_plugins:
+ * Loads the provider plugins and adds what they offer, each provider first
+ * in the default order. A provider whose name is taken is left out, with a
+ * warning: a plugin cannot replace a built-in provider.
+ */
+static void
+add_plugins(
+	TickerContext *self
+){
+	guint i;
+	guint j;
+
+	self->plugins = ticker_plugin_discover(self->config);
+	for (i = 0; i < self->plugins->len; i++) {
+		TickerPlugin *plugin = g_ptr_array_index(self->plugins, i);
+		GPtrArray *providers = ticker_plugin_get_providers(plugin);
+
+		for (j = 0; j < providers->len; j++) {
+			TickerProvider *provider = g_ptr_array_index(providers, j);
+			const gchar *name = ticker_provider_get_name(provider);
+
+			if (ticker_market_service_get_provider(self->market, name) != NULL) {
+				g_warning("plugin %s: a provider named '%s' already exists; left out",
+					ticker_plugin_get_name(plugin), name);
+				continue;
+			}
+			ticker_market_service_add_provider(self->market, provider);
+			ticker_config_add_plugin_provider(self->config, name);
+		}
+	}
+}
+
 TickerContext *
 ticker_context_new(
 	TickerConfig  *config,
@@ -326,6 +361,7 @@ ticker_context_new(
 	add_http_provider(self, ticker_alpha_vantage_provider_new());
 	add_http_provider(self, ticker_tiingo_provider_new());
 	add_http_provider(self, ticker_finnhub_provider_new());
+	add_plugins(self);
 	self->updated_handler = g_signal_connect(self->market, "updated",
 		G_CALLBACK(on_market_updated), self);
 
@@ -674,6 +710,22 @@ ticker_context_get_catalog_problems(
 	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
 
 	return self->problems;
+}
+
+/**
+ * ticker_context_list_plugins:
+ * @self: a context
+ *
+ * Returns: (transfer none) (element-type TickerPlugin): every plugin
+ *   found when the context was made, whatever became of it
+ */
+GPtrArray *
+ticker_context_list_plugins(
+	TickerContext *self
+){
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+
+	return self->plugins;
 }
 
 /**

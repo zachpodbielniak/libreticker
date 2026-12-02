@@ -1,6 +1,8 @@
 #+title: Adding a data provider
 #+description: The TickerProvider contract, the local provider base, and how the market service uses providers
 
+A provider can live in the library (this guide) or in a plugin built and installed on its own ([[file:plugins.org][provider plugins]]); the contract is the same.
+
 * The contract
 =TickerProvider= is a GInterface. A provider has a stable =name= (used in configuration), a =label=, a set of =TickerProviderCapability= flags, and one =_async= / =_finish= pair per capability: quotes, history, dividends, splits, fundamentals, metric histories, profiles, search. Leave the pair of anything the provider cannot fetch unset; the public wrapper then fails with =TICKER_ERROR_UNSUPPORTED=, which the market service treats as "ask the next provider". An absent method never reports success with empty data.
 

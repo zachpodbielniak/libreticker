@@ -1,7 +1,7 @@
 #+title: libreticker documentation
 #+description: Where to start: the user guide, the developer guide and the generated reference
 
-libreticker tracks stocks (and later other instruments), their dividends and fundamentals, your brokerage accounts and portfolios, and compares investment strategies. Its logic lives in one GLib/GObject C library, =libticker-1.0=, driven by a single command system that the CLI, the TUI, the GTK client and the MCP server all use -- and that later clients (a daemon, cmacs) will use the same way.
+libreticker tracks stocks (and later other instruments), their dividends and fundamentals, your brokerage accounts and portfolios, and compares investment strategies. Its logic lives in one GLib/GObject C library, =libticker-1.0=, driven by a single command system that the CLI, the TUI, the GTK client, the MCP server and the daemon (over D-Bus) all use -- and that a cmacs client will use the same way.
 
 * Sections
 - [[file:user/00_index.org][User guide]] -- installing, configuring and using the clients.

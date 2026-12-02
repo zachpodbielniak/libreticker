@@ -1,6 +1,6 @@
 # libreticker — Project Instructions
 
-libreticker tracks stocks (later options, futures and more), their dividends and fundamentals, brokerage accounts and portfolios, and compares investment strategies. The logic lives in the GLib/GObject C library `libticker-1.0` (`src/`, namespace `Ticker`/`ticker_`/`TICKER_`, GIR `Ticker-1.0`); the CLI (`clients/cli/`, `libreticker`), TUI (`clients/tui/`, `libreticker-tui`), GTK 4 client (`clients/gtk/`, `libreticker-gtk`) and MCP server (`clients/mcp/`, `libreticker-mcp`) are thin shells over its command system. Docs are org-mode under `docs/` (start at `docs/00_index.org`).
+libreticker tracks stocks (later options, futures and more), their dividends and fundamentals, brokerage accounts and portfolios, and compares investment strategies. The logic lives in the GLib/GObject C library `libticker-1.0` (`src/`, namespace `Ticker`/`ticker_`/`TICKER_`, GIR `Ticker-1.0`); the CLI (`clients/cli/`, `libreticker`), TUI (`clients/tui/`, `libreticker-tui`), GTK 4 client (`clients/gtk/`, `libreticker-gtk`), MCP server (`clients/mcp/`, `libreticker-mcp`) and daemon (`clients/daemon/`, `libretickerd`, D-Bus `org.libreticker.Ticker1`) are thin shells over its command system. Docs are org-mode under `docs/` (start at `docs/00_index.org`).
 
 ## Build
 

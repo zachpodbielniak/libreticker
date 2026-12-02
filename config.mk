@@ -8,7 +8,7 @@
 
 PROJECT_NAME  := libreticker
 VERSION_MAJOR := 0
-VERSION_MINOR := 8
+VERSION_MINOR := 9
 VERSION_MICRO := 0
 VERSION       := $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO)
 API_VERSION   := 1.0
@@ -82,12 +82,13 @@ MKDIR_P                := mkdir -p
 #   libyaml-devel sqlite-devel ncurses-devel gtk4-devel libadwaita-devel
 #   libxml2-devel libzstd-devel xz-devel bzip2-devel
 #   gobject-introspection-devel (make GIR=1 gir)
+#   dbus-daemon (make tests: private buses for test-daemon)
 # ---------------------------------------------------------------------------
 
 FEDORA_PACKAGES := gcc make pkgconf-pkg-config glib2-devel libsoup3-devel \
                    json-glib-devel libyaml-devel sqlite-devel ncurses-devel \
                    gtk4-devel libadwaita-devel libxml2-devel libzstd-devel \
-                   xz-devel bzip2-devel gobject-introspection-devel
+                   xz-devel bzip2-devel gobject-introspection-devel dbus-daemon
 
 DEPS_LIB := glib-2.0 gobject-2.0 gio-2.0 libsoup-3.0 json-glib-1.0 yaml-0.1 sqlite3
 DEPS_TOOLS := libxml-2.0 libzstd liblzma

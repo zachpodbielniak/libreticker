@@ -95,6 +95,104 @@ Flags: =read-only=
 libreticker account reconcile Individual
 #+end_src
 
+* alert
+
+** =alert.add=
+Add an alert.
+
+Adds an alert rule. price-above, price-below: a price; change-beyond: a day's move in percent, either way; yield-above: a forward yield as a fraction (0.05); ex-dividend-within: days to the next ex-day; drift-beyond: a portfolio's sleeve drift in percent points. --notify names a command run when it fires, with the message as its last argument (the daemon runs it; so does alert check --notify).
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =alert= | string | plain | yes | yes |  | The alert's name |
+| =kind= | choice ["price-above","price-below","change-beyond","yield-above","ex-dividend-within","drift-beyond"] | plain | yes |  | price-above | price-above, price-below, change-beyond, yield-above, ex-dividend-within or drift-beyond |
+| =threshold= | string | decimal | yes |  |  | The threshold |
+| =symbol= | string | symbol |  |  |  | The symbol watched |
+| =portfolio= | string | plain |  |  |  | The portfolio watched (drift-beyond) |
+| =notify= | string | plain |  |  |  | A command to run when it fires |
+
+#+begin_src sh
+libreticker alert add o-cheap --kind price-below --symbol O --threshold 52
+libreticker alert add ko-ex --kind ex-dividend-within --symbol KO --threshold 7 --notify receipt-print
+libreticker alert add rebalance --kind drift-beyond --portfolio Bridge --threshold 5 --notify 'notify-send libreticker'
+#+end_src
+
+** =alert.check=
+Check the alerts now.
+
+Checks every enabled alert that has not fired today (all of them with --force) and lists those that fire; each fires at most once a day. --notify runs their notify commands too.
+
+Flags: =mutates= =network=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =force= | boolean | plain |  |  | false | Check alerts that fired today again |
+| =notify= | boolean | plain |  |  | false | Run the notify commands of those that fire |
+| =today= | string | day |  |  |  | Check as of this day |
+
+#+begin_src sh
+libreticker alert check
+libreticker alert check --force --notify
+#+end_src
+
+** =alert.delete=
+Delete an alert.
+
+Deletes an alert rule.
+
+Flags: =mutates= =destructive=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =alert= | string | plain | yes | yes |  | The alert's name |
+
+#+begin_src sh
+libreticker --yes alert delete o-cheap
+#+end_src
+
+** =alert.disable=
+Disable an alert.
+
+Stops checking an alert, keeping it.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =alert= | string | plain | yes | yes |  | The alert's name |
+
+#+begin_src sh
+libreticker alert disable o-cheap
+#+end_src
+
+** =alert.enable=
+Enable an alert.
+
+Checks an alert again after it was disabled.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =alert= | string | plain | yes | yes |  | The alert's name |
+
+#+begin_src sh
+libreticker alert enable o-cheap
+#+end_src
+
+** =alert.list=
+List the alerts.
+
+Every alert rule: what it watches, its threshold, whether it is enabled, when it last fired and the command it runs.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker alert list
+#+end_src
+
 * command
 
 ** =command.describe=

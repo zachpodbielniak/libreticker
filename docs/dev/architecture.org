@@ -3,7 +3,7 @@
 
 * The shape
 #+begin_example
- libreticker (CLI)   libreticker-tui   libreticker-gtk   libreticker-mcp   [later: daemon, cmacs]
+ libreticker (CLI)   libreticker-tui   libreticker-gtk   libreticker-mcp   libretickerd   [later: cmacs]
         \                  |                 /                     /
          +-----------  TickerCommandRegistry  -------------------+
                                |
@@ -65,6 +65,11 @@ Everything that decides something lives in =libticker-1.0=. A client parses its 
 
 * The MCP server
 =clients/mcp/= turns the registry into MCP tools with mcp-glib: a tool a command, its JSON Schema from =ticker_command_dup_json_schema()=, hints from its flags, a =confirm= argument on destructive ones. Tools are deferred: a call converts its JSON arguments to an =LqlRecord= (=ticker_command_request_set_from_record()=), invokes the command through the context with the call's cancellable, and answers when it completes, with =ticker_command_result_format()='s JSON. Adding a command adds a tool; there is nothing MCP-specific to write.
+
+* Alerts and the daemon
+=src/alert/= holds the rules (=TickerAlerts=, store migration 5) and the check: quotes for price and move rules, the dividend record for yield and ex-dividend rules, a valuation for drift rules, each fetched once per check for every rule that needs it. =ticker_context_check_alerts_async()= is the one way alerts are checked -- by the =alert.check= command and by the daemon -- so every firing becomes an =alert-fired= event and, when asked, runs the rule's notify command.
+
+=src/service/= is the daemon as a library, so cmacs could embed it as well: =TickerScheduler= runs the refresh and alert timers on the thread-default main context it was started on; =TickerDBusService= exports the command system on any =GDBusConnection= -- =Run= parses its words with =ticker_command_line_parse()=, the parser the CLI and the TUI's =:= line use, and forwards every context event as a signal -- and =ticker_dbus_run_sync()= is the client side, with =TICKER_ERROR= codes registered as D-Bus error names in both directions. =clients/daemon/= only owns the bus name, wires the two together and handles signals; =libreticker --remote= is the CLI sending its words to =Run=.
 
 * The GTK client
 =clients/gtk/= is private code over the library; nothing in it decides anything:

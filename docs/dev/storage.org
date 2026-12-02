@@ -52,6 +52,8 @@ Migration 4, collections:
 | =tags=               | symbol, tag, source          | tags: =user= or =computed=                               |
 | =screens=            | id (name unique)             | saved LQL screens                                        |
 
+Migration 5, alerts: =alerts= (id, name unique) holds the rules: kind, symbol or portfolio, threshold (a REAL: thresholds are limits, not amounts), notify command, enabled, and =last_fired= (a day).
+
 Every amount, price and quantity is an INTEGER of millionths (=TickerDecimal=). Holdings, lots, cash and income are never stored: the ledger works them out from =transactions=.
 
 * Adding a migration

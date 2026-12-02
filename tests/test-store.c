@@ -82,7 +82,7 @@ test_open_and_reopen(
 	g_autoptr(TickerProfile) back = NULL;
 
 	(void)data;
-	g_assert_cmpint(ticker_store_get_schema_version(fixture->store), ==, 4);
+	g_assert_cmpint(ticker_store_get_schema_version(fixture->store), ==, 5);
 
 	profile = ticker_profile_new("O", TICKER_INSTRUMENT_KIND_EQUITY);
 	ticker_profile_set_string(profile, "name", "Realty Income");
@@ -91,7 +91,7 @@ test_open_and_reopen(
 	/* a second connection sees the data and does not re-run migrations */
 	again = ticker_store_new(fixture->path, &error);
 	g_assert_no_error(error);
-	g_assert_cmpint(ticker_store_get_schema_version(again), ==, 4);
+	g_assert_cmpint(ticker_store_get_schema_version(again), ==, 5);
 	back = ticker_store_get_profile(again, "O", &error);
 	g_assert_no_error(error);
 	g_assert_cmpstr(back->name, ==, "Realty Income");
@@ -374,7 +374,7 @@ test_memory(
 
 	store = ticker_store_new(":memory:", &error);
 	g_assert_no_error(error);
-	g_assert_cmpint(ticker_store_get_schema_version(store), ==, 4);
+	g_assert_cmpint(ticker_store_get_schema_version(store), ==, 5);
 }
 
 #define ADD(path, func) \

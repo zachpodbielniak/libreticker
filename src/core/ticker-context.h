@@ -26,6 +26,7 @@
 #include "../portfolio/ticker-collections.h"
 #include "../portfolio/ticker-classifier.h"
 #include "../strategy/ticker-strategy.h"
+#include "../alert/ticker-alerts.h"
 #include "../command/ticker-command-registry.h"
 
 G_BEGIN_DECLS
@@ -38,6 +39,8 @@ G_BEGIN_DECLS
  *   names it, e.g. "theme")
  * @TICKER_EVENT_DATA_CHANGED: stored data changed (the detail names the
  *   kind of record)
+ * @TICKER_EVENT_ALERT_FIRED: an alert fired (the symbol is the one it
+ *   watches, if any; the detail is its message)
  *
  * What an event announces.
  */
@@ -45,7 +48,8 @@ typedef enum
 {
 	TICKER_EVENT_MARKET_UPDATED = 0,
 	TICKER_EVENT_CONFIG_CHANGED,
-	TICKER_EVENT_DATA_CHANGED
+	TICKER_EVENT_DATA_CHANGED,
+	TICKER_EVENT_ALERT_FIRED
 } TickerEventKind;
 
 GType
@@ -135,6 +139,30 @@ ticker_context_get_commands(
 GPtrArray *
 ticker_context_get_catalog_problems(
 	TickerContext *self
+);
+
+TickerAlerts *
+ticker_context_get_alerts(
+	TickerContext *self
+);
+
+void
+ticker_context_check_alerts_async(
+	TickerContext       *self,
+	TickerDay            today,
+	gboolean             force,
+	gboolean             notify,
+	GCancellable        *cancellable,
+	GAsyncReadyCallback  callback,
+	gpointer             user_data
+);
+
+GPtrArray *
+ticker_context_check_alerts_finish(
+	TickerContext  *self,
+	GAsyncResult   *result,
+	GStrv          *failures,
+	GError        **error
 );
 
 GPtrArray *

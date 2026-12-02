@@ -772,7 +772,8 @@ static const GActionEntry window_actions[] = {
 	{ "sidebar", action_sidebar, NULL, NULL, NULL, { 0 } }
 };
 
-/* catalogue changes (a widget or dashboard saved or deleted): the sidebar
+/* an alert fired: a toast with its message. Catalogue changes (a widget
+ * or dashboard saved or deleted): the sidebar
  * lists the dashboards again, and every page built from the catalogues
  * but not shown is dropped, to be built again from what is saved now */
 static void
@@ -789,6 +790,11 @@ on_context_event(
 	guint i;
 
 	(void)context;
+	/* an alert that fired here (alert check) says so */
+	if (event->kind == TICKER_EVENT_ALERT_FIRED && event->detail != NULL) {
+		ticker_gtk_window_toast(self, event->detail);
+		return;
+	}
 	if (event->kind != TICKER_EVENT_DATA_CHANGED || g_strcmp0(event->detail, "catalogs") != 0)
 		return;
 	stale = g_ptr_array_new_with_free_func(g_free);

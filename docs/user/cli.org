@@ -22,6 +22,7 @@ Global options come *before* the command.
 | =--demo=, =--no-demo=      | Serve the synthetic demo market first, or not                           |
 | =-y=, =--yes=              | Confirm a command that deletes or overwrites data                       |
 | =-q=, =--quiet=            | Do not print warnings                                                    |
+| =-r=, =--remote=           | Run the command in =libretickerd= over the session bus ([[file:daemon.org][the daemon]]); =--database=, =--config= and =--demo= do not apply |
 
 * Command arguments
 | Form                          | Meaning                                                                  |

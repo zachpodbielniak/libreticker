@@ -23,6 +23,9 @@ libreticker strategy compare 30-30-30-10 sp500 --monthly 2000 --target-income 40
 libreticker forecast run KO --metric dividends  # five more years of dividends
 libreticker-tui --page dashboard:strategy-lab   # the same dashboards in a terminal
 libreticker-mcp --list-tools                    # every command as an MCP tool for AI clients
+libreticker alert add ko-ex --kind ex-dividend-within --symbol KO --threshold 7 --notify receipt-print
+libretickerd                                    # refreshes, alerts, every command on D-Bus
+libreticker --remote alert check                # run by the daemon
 libreticker-gtk                                 # dashboards, lookup, LQL widgets
 #+end_src
 

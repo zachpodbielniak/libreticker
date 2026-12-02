@@ -31,6 +31,7 @@
 #include "provider/ticker-provider.h"
 #include "provider/ticker-local-provider.h"
 #include "providers/ticker-fixture-provider.h"
+#include "providers/ticker-demo-provider.h"
 
 #undef TICKER_INSIDE
 

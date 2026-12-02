@@ -18,7 +18,8 @@
 G_DEFINE_ENUM_TYPE(TickerEventKind, ticker_event_kind,
 	G_DEFINE_ENUM_VALUE(TICKER_EVENT_MARKET_UPDATED, "market-updated"),
 	G_DEFINE_ENUM_VALUE(TICKER_EVENT_CONFIG_CHANGED, "config-changed"),
-	G_DEFINE_ENUM_VALUE(TICKER_EVENT_DATA_CHANGED, "data-changed"))
+	G_DEFINE_ENUM_VALUE(TICKER_EVENT_DATA_CHANGED, "data-changed"),
+	G_DEFINE_ENUM_VALUE(TICKER_EVENT_ALERT_FIRED, "alert-fired"))
 
 G_DEFINE_BOXED_TYPE(TickerEvent, ticker_event, ticker_event_ref, ticker_event_unref)
 
@@ -97,6 +98,8 @@ struct _TickerContext
 	gulong                 ledger_handler;
 	TickerCollections     *collections;
 	gulong                 collections_handler;
+	TickerAlerts          *alerts;
+	gulong                 alerts_handler;
 	GPtrArray             *importers;       /* loaded on first use */
 	GPtrArray             *classifiers;     /* loaded on first use */
 	GPtrArray             *screens;         /* the screen catalogue, loaded on first use */
@@ -131,6 +134,10 @@ ticker_context_dispose(
 		g_signal_handler_disconnect(self->collections, self->collections_handler);
 	self->collections_handler = 0;
 	g_clear_object(&self->collections);
+	if (self->alerts != NULL && self->alerts_handler != 0)
+		g_signal_handler_disconnect(self->alerts, self->alerts_handler);
+	self->alerts_handler = 0;
+	g_clear_object(&self->alerts);
 	g_clear_pointer(&self->importers, g_ptr_array_unref);
 	g_clear_pointer(&self->classifiers, g_ptr_array_unref);
 	g_clear_pointer(&self->screens, g_ptr_array_unref);
@@ -235,6 +242,18 @@ add_http_provider(
 	g_object_unref(provider);
 }
 
+/* alert rules changed: a DATA_CHANGED event, detail "alerts" */
+static void
+on_alerts_changed(
+	TickerAlerts *alerts,
+	gpointer      user_data
+){
+	g_autoptr(TickerEvent) event = ticker_event_new(TICKER_EVENT_DATA_CHANGED, NULL, "alerts");
+
+	(void)alerts;
+	ticker_context_emit_event(user_data, event);
+}
+
 /* watchlists, portfolios, tags or screens changed: a DATA_CHANGED event
  * whose detail says which */
 static void
@@ -315,6 +334,8 @@ ticker_context_new(
 	self->collections = ticker_collections_new(self->store);
 	self->collections_handler = g_signal_connect(self->collections, "changed", G_CALLBACK(on_collections_changed),
 		self);
+	self->alerts = ticker_alerts_new(self->store);
+	self->alerts_handler = g_signal_connect(self->alerts, "changed", G_CALLBACK(on_alerts_changed), self);
 
 	self->commands = ticker_command_registry_new();
 	ticker_commands_register_builtin(self->commands);
@@ -653,6 +674,144 @@ ticker_context_get_catalog_problems(
 	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
 
 	return self->problems;
+}
+
+/**
+ * ticker_context_get_alerts:
+ * @self: a context
+ *
+ * Returns: (transfer none): the alert rules
+ */
+TickerAlerts *
+ticker_context_get_alerts(
+	TickerContext *self
+){
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+
+	return self->alerts;
+}
+
+typedef struct
+{
+	gboolean  notify;
+	GStrv     failures;
+} AlertCheck;
+
+static void
+alert_check_free(
+	gpointer data
+){
+	AlertCheck *check = data;
+
+	g_strfreev(check->failures);
+	g_free(check);
+}
+
+/* each alert fired: an event, and its notify command when asked */
+static void
+alerts_checked(
+	GObject      *source,
+	GAsyncResult *result,
+	gpointer      user_data
+){
+	g_autoptr(GTask) task = user_data;
+	TickerContext *self = g_task_get_source_object(task);
+	AlertCheck *check = g_task_get_task_data(task);
+	g_autoptr(GPtrArray) fired = NULL;
+	g_autoptr(GStrvBuilder) failures = g_strv_builder_new();
+	GError *error = NULL;
+	guint i;
+
+	fired = ticker_alerts_check_finish(TICKER_ALERTS(source), result, &error);
+	if (fired == NULL) {
+		g_task_return_error(task, error);
+		return;
+	}
+	for (i = 0; i < fired->len; i++) {
+		TickerAlert *alert = g_ptr_array_index(fired, i);
+		g_autoptr(TickerEvent) event = ticker_event_new(TICKER_EVENT_ALERT_FIRED, alert->rule->symbol,
+			alert->message);
+		g_autoptr(GError) failed = NULL;
+
+		g_message("alert %s: %s", alert->rule->name, alert->message);
+		ticker_context_emit_event(self, event);
+		if (check->notify && !ticker_alert_notify(alert, &failed)) {
+			g_warning("%s", failed->message);
+			g_strv_builder_add(failures, failed->message);
+		}
+	}
+	check->failures = g_strv_builder_end(failures);
+	g_task_return_pointer(task, g_steal_pointer(&fired), (GDestroyNotify)g_ptr_array_unref);
+}
+
+/**
+ * ticker_context_check_alerts_async:
+ * @self: a context
+ * @today: the day checked; %TICKER_DAY_NONE for today
+ * @force: whether alerts that fired today are checked again
+ * @notify: whether the notify commands of those that fire are run
+ * @cancellable: (nullable): a cancellable
+ * @callback: called when done
+ * @user_data: for @callback
+ *
+ * Checks the alerts (ticker_alerts_check_async()) and announces each that
+ * fires with a %TICKER_EVENT_ALERT_FIRED event and a log message, running
+ * its notify command when @notify is set. The alert.check command and the
+ * daemon's schedule both come through here.
+ */
+void
+ticker_context_check_alerts_async(
+	TickerContext       *self,
+	TickerDay            today,
+	gboolean             force,
+	gboolean             notify,
+	GCancellable        *cancellable,
+	GAsyncReadyCallback  callback,
+	gpointer             user_data
+){
+	GTask *task;
+	AlertCheck *check;
+
+	g_return_if_fail(TICKER_IS_CONTEXT(self));
+
+	task = g_task_new(self, cancellable, callback, user_data);
+	g_task_set_source_tag(task, ticker_context_check_alerts_async);
+	check = g_new0(AlertCheck, 1);
+	check->notify = notify;
+	g_task_set_task_data(task, check, alert_check_free);
+	ticker_alerts_check_async(self->alerts, self->market, self->collections, self->ledger, today, force, cancellable,
+		alerts_checked, task);
+}
+
+/**
+ * ticker_context_check_alerts_finish:
+ * @self: a context
+ * @result: the result
+ * @failures: (out) (optional) (transfer full): the notify commands that
+ *   could not be run, as messages
+ * @error: return location for an error
+ *
+ * Returns: (transfer full) (element-type TickerAlert) (nullable): the
+ *   alerts that fired
+ */
+GPtrArray *
+ticker_context_check_alerts_finish(
+	TickerContext  *self,
+	GAsyncResult   *result,
+	GStrv          *failures,
+	GError        **error
+){
+	GPtrArray *fired;
+
+	g_return_val_if_fail(g_task_is_valid(result, self), NULL);
+
+	fired = g_task_propagate_pointer(G_TASK(result), error);
+	if (failures != NULL) {
+		AlertCheck *check = g_task_get_task_data(G_TASK(result));
+
+		*failures = fired != NULL ? g_steal_pointer(&check->failures) : NULL;
+	}
+	return fired;
 }
 
 /**

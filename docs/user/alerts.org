@@ -1,0 +1,52 @@
+#+title: Alerts
+#+description: Price, move, yield, ex-dividend and drift alerts, once a day, with a command run when they fire
+
+* In short
+An alert is a rule about one symbol or one portfolio. Checking runs every enabled rule; a rule that fires is listed (and announced to every client as an =alert-fired= event), remembers the day, and does not fire again that day. A rule may name a command to run when it fires -- =receipt-print=, =notify-send=, a podomation hook. =libretickerd= checks on a schedule; =alert check= checks now.
+#+begin_src sh
+libreticker alert add o-cheap --kind price-below --symbol O --threshold 52
+libreticker alert add ko-ex --kind ex-dividend-within --symbol KO --threshold 7 --notify receipt-print
+libreticker alert add rebalance --kind drift-beyond --portfolio Bridge --threshold 5 --notify 'notify-send libreticker'
+libreticker alert check                 # what fires now
+libreticker alert check --force --notify   # again today, running the notify commands
+libreticker alert list
+#+end_src
+
+* Kinds
+| Kind                 | Watches     | Fires when                                                         | Threshold            |
+|----------------------+-------------+--------------------------------------------------------------------+----------------------|
+| =price-above=        | a symbol    | the latest price is above the threshold                            | a price              |
+| =price-below=        | a symbol    | the latest price is below it                                       | a price              |
+| =change-beyond=      | a symbol    | today's move from the previous close exceeds it, up or down        | percent (=2= is 2%)  |
+| =yield-above=        | a symbol    | the forward dividend yield is above it                             | a fraction (=0.05=)  |
+| =ex-dividend-within= | a symbol    | the next ex-dividend day (announced or projected) is within it     | days                 |
+| =drift-beyond=       | a portfolio | a target sleeve is further from its weight than it                 | percent points       |
+
+A rule is checked when it is added: a symbol (or a portfolio for =drift-beyond=), a threshold above zero, and a yield between 0 and 1. Symbols are normalized (=ko= is =KO=); names are unique in any case.
+
+Data that is missing fires nothing: a symbol no provider knows, a portfolio deleted since, an empty portfolio (which has no allocation to drift from), a symbol with no dividend announced or projected.
+
+* Once a day
+A rule that fires stores the day (=last_fired= in =alert list=) and is skipped on later checks that day; =alert check --force= checks it again. The next day it fires again while its condition holds. =alert disable NAME= keeps a rule without checking it; =alert enable NAME= resumes. =alert delete NAME= needs =--yes=.
+
+* Notify commands
+=--notify= is a command line, split like a shell would (no shell runs it). When the rule fires the command runs, not waited for, with the message as its *last argument* and the alert in its environment:
+
+| Variable               | Value                                        |
+|------------------------+----------------------------------------------|
+| =TICKER_ALERT_NAME=    | the rule's name                              |
+| =TICKER_ALERT_MESSAGE= | the message, e.g. =KO is at 70.2, above 60=  |
+| =TICKER_ALERT_SYMBOL=  | the symbol watched (the portfolio for drift) |
+| =TICKER_ALERT_VALUE=   | the value that crossed the threshold         |
+
+#+begin_src sh
+libreticker alert add ko-high --kind price-above --symbol KO --threshold 75 --notify receipt-print
+libreticker alert add o-yield --kind yield-above --symbol O --threshold 0.06 \
+    --notify "sh -c 'echo \"\$1\" >> ~/Documents/notes/00_inbox/alerts.org' sh"
+#+end_src
+Notify commands run from the daemon's schedule and from =alert check --notify=; plain =alert check= only lists. A command that cannot be started is reported as a warning and logged.
+
+* Where alerts show
+- =alert check= lists what fired: alert, kind, value, message.
+- Every client hears an =alert-fired= event: the GTK client shows a toast; =libretickerd= forwards it as a D-Bus =Event= signal ([[file:daemon.org][the daemon]]).
+- LQL has no alert source yet; =alert list --format csv= feeds other tools.

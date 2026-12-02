@@ -350,6 +350,7 @@ ticker_commands_register_builtin(
 	ticker_commands_register_ledger(registry);
 	ticker_commands_register_collections(registry);
 	ticker_commands_register_strategy(registry);
+	ticker_commands_register_alert(registry);
 	ticker_commands_register_query(registry);
 	ticker_commands_register_dashboard(registry);
 }

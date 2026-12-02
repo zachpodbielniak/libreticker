@@ -155,6 +155,15 @@ static const gchar migration_4_down[] =
 	"DROP TABLE screens; DROP TABLE tags; DROP TABLE portfolio_targets; DROP TABLE portfolio_holdings;"
 	"DROP TABLE portfolio_accounts; DROP TABLE portfolios; DROP TABLE watchlist_items; DROP TABLE watchlists;";
 
+/* 5: alert rules */
+static const gchar migration_5_up[] =
+	"CREATE TABLE alerts ("
+	"  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, symbol TEXT, portfolio TEXT,"
+	"  threshold REAL NOT NULL, notify TEXT, enabled INTEGER NOT NULL DEFAULT 1, last_fired INTEGER,"
+	"  created_at INTEGER NOT NULL);";
+
+static const gchar migration_5_down[] = "DROP TABLE alerts;";
+
 /*
  * migrate:
  * Applies every pending migration.
@@ -167,7 +176,7 @@ migrate(
 	g_autoptr(OrmMigrator) migrator = NULL;
 	g_autoptr(GArray) applied = NULL;
 	g_autoptr(GArray) pending = NULL;
-	OrmMigration *migrations[4];
+	OrmMigration *migrations[5];
 	GError *cause;
 	gboolean ok;
 	guint i;
@@ -176,6 +185,7 @@ migrate(
 	migrations[1] = orm_migration_new(2, "dividend merge notes", migration_2_up, migration_2_down);
 	migrations[2] = orm_migration_new(3, "accounts and transactions", migration_3_up, migration_3_down);
 	migrations[3] = orm_migration_new(4, "watchlists, portfolios, tags, screens", migration_4_up, migration_4_down);
+	migrations[4] = orm_migration_new(5, "alert rules", migration_5_up, migration_5_down);
 
 	cause = NULL;
 	migrator = orm_migrator_new(self->connection, (OrmMigration * const *)migrations,

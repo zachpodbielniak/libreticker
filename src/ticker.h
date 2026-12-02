@@ -49,6 +49,7 @@
 #include "portfolio/ticker-valuation.h"
 #include "strategy/ticker-strategy.h"
 #include "forecast/ticker-forecast.h"
+#include "alert/ticker-alerts.h"
 
 #include "store/ticker-store.h"
 

@@ -15,6 +15,7 @@ Each guide is added in the same change as the feature it describes; the [[file:.
 - [[file:screens.org][Tags, classifiers and screens]] -- tags yours and computed, dividend streaks, screens that find securities.
 - [[file:strategies.org][Strategies, backtests and projections]] -- strategies in YAML, replayed over history, projected forward, compared; the Strategy Lab.
 - [[file:forecasting.org][Forecasting]] -- price, dividends, EPS, revenue and P/E forecasts with LQL's forecast command.
+- [[file:derivatives.org][Options and futures]] -- option and futures symbols, options held, Black-Scholes and binomial values, greeks, implied volatility, payoffs, the futures catalog.
 - [[file:alerts.org][Alerts]] -- price, move, yield, ex-dividend and drift alerts; commands run when they fire.
 - [[file:daemon.org][The daemon]] -- =libretickerd=: commands on D-Bus, scheduled refreshes and alert checks; =libreticker --remote=.
 - [[file:tui.org][The terminal client]] -- dashboards as text charts and tables, the Query page, every command on a ':' line.

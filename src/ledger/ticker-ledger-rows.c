@@ -134,8 +134,13 @@ ticker_rows_holding(
 	lql_record_take(row, "average_cost", position->basis_known && ticker_position_average_cost(position, &average) ?
 		ticker_rows_decimal(&average) : lql_value_new_null());
 	if (quote != NULL) {
+		TickerDecimal multiplier;
 		gdouble price = ticker_decimal_to_double(&quote->price);
-		gdouble value = price * quantity;
+		gdouble value;
+
+		/* contracts count their multiplier */
+		ticker_symbol_get_multiplier(position->symbol, &multiplier);
+		value = price * quantity * ticker_decimal_to_double(&multiplier);
 
 		lql_record_take(row, "price", lql_value_new_double(price));
 		lql_record_take(row, "value", lql_value_new_double(value));
@@ -146,7 +151,8 @@ ticker_rows_holding(
 			TickerDecimal change;
 
 			ticker_decimal_sub(&quote->price, &quote->previous_close, &change, NULL);
-			lql_record_take(row, "day_change", lql_value_new_double(ticker_decimal_to_double(&change) * quantity));
+			lql_record_take(row, "day_change", lql_value_new_double(ticker_decimal_to_double(&change) * quantity *
+				ticker_decimal_to_double(&multiplier)));
 		} else {
 			lql_record_take(row, "day_change", lql_value_new_null());
 		}

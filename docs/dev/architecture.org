@@ -71,6 +71,9 @@ Everything that decides something lives in =libticker-1.0=. A client parses its 
 
 =src/service/= is the daemon as a library, so cmacs could embed it as well: =TickerScheduler= runs the refresh and alert timers on the thread-default main context it was started on; =TickerDBusService= exports the command system on any =GDBusConnection= -- =Run= parses its words with =ticker_command_line_parse()=, the parser the CLI and the TUI's =:= line use, and forwards every context event as a signal -- and =ticker_dbus_run_sync()= is the client side, with =TICKER_ERROR= codes registered as D-Bus error names in both directions. =clients/daemon/= only owns the bus name, wires the two together and handles signals; =libreticker --remote= is the CLI sending its words to =Run=.
 
+* Options and futures
+=src/instrument/ticker-derivatives.c= adds =TickerOption= and =TickerFuture= (registered for the OPTION and FUTURE kinds) and the futures catalog; their symbols carry their terms. =ticker_symbol_get_multiplier()= / =ticker_symbol_value()= are what every valuation calls -- the ledger's lot costs, holdings rows, portfolio valuations -- so a contract counts its multiplier wherever a quantity meets a price. =ticker-option-pricing.c= is the models (Black-Scholes-Merton, the CRR tree), implied volatility and historical volatility; the =option.*= commands gather the inputs a model needs from the market service and name every estimate.
+
 * Plugins
 =src/plugin/= finds shared objects on the plugin path, checks their =TickerPluginInfo= (API version, name), honours =plugins.disabled= and calls their register function; =ticker_context_new()= adds the providers they offer to the market service and puts them first in the default order. The executables are linked with =--export-dynamic= (=HOST_LINK=) so plugins resolve =ticker_*= to the program's copy and share its GTypes. See [[file:plugins.org][provider plugins]].
 

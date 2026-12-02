@@ -21,10 +21,14 @@
  * (Cash)", "DIVIDEND RECEIVED ...", "REINVESTMENT ..."); see action_kinds
  * below for how each is read. The core money market (SPAXX, FDRXX, FZFXX,
  * SPRXX, FCASH, CORE) is cash: buying or selling it is a sweep, its
- * dividends are interest-like income. Rows still processing, option
- * contracts (not supported yet) and rows that cannot be read are left out
- * with a warning; an Action not recognised is kept as "other" (its cash
- * counts) with a warning: nothing is dropped silently.
+ * dividends are interest-like income. Option contracts are kept under
+ * their OCC symbol ("-KO261218C70" becomes KO261218C00070000): options
+ * bought are positions (100 shares a contract), closed by a sale or by
+ * expiring; options written (sold to open, bought to close, expiring or
+ * assigned short) count for their cash only, with a warning, as short
+ * positions are not tracked. Rows still processing and rows that cannot be
+ * read are left out with a warning; an Action not recognised is kept as
+ * "other" (its cash counts) with a warning: nothing is dropped silently.
  */
 
 #include <string.h>
@@ -133,6 +137,7 @@ static const struct {
 	{ "CHECK RECEIVED", TICKER_TRANSACTION_KIND_DEPOSIT },
 	{ "WIRE TRANSFER FROM", TICKER_TRANSACTION_KIND_DEPOSIT },
 	{ "WIRE TRANSFER TO", TICKER_TRANSACTION_KIND_WITHDRAWAL },
+	{ "EXPIRED", TICKER_TRANSACTION_KIND_SELL },
 	{ "PARTIAL DISTRIBUTION", TICKER_TRANSACTION_KIND_WITHDRAWAL },
 	{ "NORMAL DISTRIBUTION", TICKER_TRANSACTION_KIND_WITHDRAWAL },
 	{ "WITHDRAWAL", TICKER_TRANSACTION_KIND_WITHDRAWAL },
@@ -306,6 +311,8 @@ history_parse(
 		const gchar *action = ticker_csv_field(row, c.action);
 		const gchar *symbol = ticker_csv_field(row, c.symbol);
 		const gchar *settle_text = ticker_csv_field(row, c.settlement);
+		g_autofree gchar *occ = NULL;
+		gboolean written = FALSE;
 		g_autofree gchar *number = NULL;
 		g_autofree gchar *account_name = NULL;
 		g_autofree gchar *identity = NULL;
@@ -358,11 +365,18 @@ history_parse(
 			ticker_import_batch_warn(batch, row->line, "still processing (%s): left out until it settles", settle_text);
 			continue;
 		}
+		/* an option contract: its OCC symbol */
 		if (is_option(symbol)) {
-			batch->skipped++;
-			ticker_import_batch_warn(batch, row->line, "option contract %s: options are not supported yet; left out",
-				symbol);
-			continue;
+			g_autoptr(GError) unreadable = NULL;
+
+			occ = ticker_option_normalize_symbol(symbol, &unreadable);
+			if (occ == NULL) {
+				batch->skipped++;
+				ticker_import_batch_warn(batch, row->line, "option contract %s: %s; left out", symbol,
+					unreadable->message);
+				continue;
+			}
+			symbol = occ;
 		}
 
 		if (!ticker_csv_amount(ticker_csv_field(row, c.quantity), &quantity, &has_quantity) ||
@@ -387,6 +401,21 @@ history_parse(
 		if (kind == TICKER_TRANSACTION_KIND_TRANSFER_IN &&
 		    (ticker_decimal_sign(&quantity) < 0 || (!has_quantity && ticker_decimal_sign(&amount) < 0)))
 			kind = TICKER_TRANSACTION_KIND_TRANSFER_OUT;
+		/* options written: opened by a sale, closed by a purchase, or
+		 * expiring or assigned while short (contracts coming back in) */
+		if (occ != NULL) {
+			gboolean opening_sale = strstr(action, "SOLD OPENING") != NULL;
+			gboolean closing_buy = strstr(action, "BOUGHT CLOSING") != NULL;
+			gboolean short_end = (strstr(action, "EXPIRED") != NULL || strstr(action, "ASSIGNED") != NULL) &&
+				ticker_decimal_sign(&quantity) > 0;
+
+			if (opening_sale || closing_buy || short_end || strstr(action, "ASSIGNED") != NULL) {
+				written = TRUE;
+				kind = TICKER_TRANSACTION_KIND_OTHER;
+				ticker_import_batch_warn(batch, row->line, "option %s written: short positions are not tracked; "
+					"its cash counts", symbol);
+			}
+		}
 		/* the core money market is cash */
 		if (is_core(symbol) && (kind == TICKER_TRANSACTION_KIND_BUY || kind == TICKER_TRANSACTION_KIND_SELL ||
 		                        kind == TICKER_TRANSACTION_KIND_REINVEST))
@@ -395,7 +424,7 @@ history_parse(
 		t = ticker_transaction_new(kind, day);
 		t->settle_day = settle;
 		/* the core fund's dividends are the cash's income: no holding */
-		ticker_transaction_set_symbol(t, *symbol != '\0' && !is_core(symbol) ? symbol : NULL);
+		ticker_transaction_set_symbol(t, *symbol != '\0' && !is_core(symbol) && !written ? symbol : NULL);
 		/* shares in or out, whatever sign the file used for them */
 		if (kind == TICKER_TRANSACTION_KIND_BUY || kind == TICKER_TRANSACTION_KIND_REINVEST ||
 		    kind == TICKER_TRANSACTION_KIND_TRANSFER_IN)
@@ -584,6 +613,7 @@ positions_parse(
 		TickerCsvRow *row = g_ptr_array_index(rows, i);
 		const gchar *number = ticker_csv_field(row, number_column);
 		const gchar *symbol = ticker_csv_field(row, symbol_column);
+		g_autofree gchar *occ = NULL;
 		TickerPosition *position;
 		TickerDecimal quantity;
 		TickerDecimal cost;
@@ -606,10 +636,18 @@ positions_parse(
 			batch->skipped++;
 			continue;
 		}
+		/* an option contract: its OCC symbol */
 		if (is_option(symbol)) {
-			batch->skipped++;
-			ticker_import_batch_warn(batch, row->line, "option contract %s: left out", symbol);
-			continue;
+			g_autoptr(GError) unreadable = NULL;
+
+			occ = ticker_option_normalize_symbol(symbol, &unreadable);
+			if (occ == NULL) {
+				batch->skipped++;
+				ticker_import_batch_warn(batch, row->line, "option contract %s: %s; left out", symbol,
+					unreadable->message);
+				continue;
+			}
+			symbol = occ;
 		}
 		if (is_core(symbol)) {
 			/* the core fund is the account's cash */
@@ -620,6 +658,12 @@ positions_parse(
 		    !ticker_csv_amount(ticker_csv_field(row, cost_column), &cost, &has_cost)) {
 			batch->skipped++;
 			ticker_import_batch_warn(batch, row->line, "%s: the quantity or cost cannot be read: left out", symbol);
+			continue;
+		}
+		if (occ != NULL && ticker_decimal_sign(&quantity) < 0) {
+			batch->skipped++;
+			ticker_import_batch_warn(batch, row->line, "option %s written: short positions are not tracked; left out",
+				symbol);
 			continue;
 		}
 		position = g_new0(TickerPosition, 1);

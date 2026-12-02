@@ -267,7 +267,8 @@ transaction_add_run(
 	    (t->kind == TICKER_TRANSACTION_KIND_BUY || t->kind == TICKER_TRANSACTION_KIND_SELL)) {
 		TickerDecimal gross;
 
-		ticker_decimal_mul_round(&t->quantity, &t->price, TICKER_ROUND_HALF_EVEN, &gross, NULL);
+		/* an option's price is per share: 100 of them to a contract */
+		ticker_symbol_value(t->symbol, &t->quantity, &t->price, &gross, NULL);
 		if (t->kind == TICKER_TRANSACTION_KIND_BUY) {
 			ticker_decimal_add(&gross, &t->fees, &t->amount, NULL);
 			ticker_decimal_neg(&t->amount, &t->amount, NULL);

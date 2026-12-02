@@ -250,8 +250,8 @@ test_import(
 	run = cli("--format", "csv", "import", "file", history, "--dry-run", NULL);
 	g_assert_cmpint(run.status, ==, 0);
 	g_assert_nonnull(strstr(run.out, "dry_run,true"));
-	g_assert_nonnull(strstr(run.out, "added,16"));
-	g_assert_nonnull(strstr(run.err, "options are not supported"));
+	g_assert_nonnull(strstr(run.out, "added,20"));
+	g_assert_nonnull(strstr(run.err, "short positions are not tracked"));
 	run_clear(&run);
 	run = cli("--format", "csv", "account", "list", NULL);
 	g_assert_cmpstr(run.out, ==, "account,id,broker,number,type,cost_method,currency,opened,closed\n");
@@ -259,12 +259,12 @@ test_import(
 
 	run = cli("--quiet", "--format", "csv", "import", "file", history, NULL);
 	g_assert_cmpint(run.status, ==, 0);
-	g_assert_nonnull(strstr(run.out, "added,16"));
+	g_assert_nonnull(strstr(run.out, "added,20"));
 	g_assert_cmpstr(run.err, ==, "");
 	run_clear(&run);
 	run = cli("--quiet", "--format", "csv", "import", "file", history, NULL);
 	g_assert_nonnull(strstr(run.out, "added,0"));
-	g_assert_nonnull(strstr(run.out, "duplicates,16"));
+	g_assert_nonnull(strstr(run.out, "duplicates,20"));
 	run_clear(&run);
 
 	/* account numbers are never shown whole */
@@ -287,7 +287,16 @@ test_import(
 	g_assert_cmpint(run.status, ==, 0);
 	run_clear(&run);
 	run = cli("--format", "csv", "account", "reconcile", "Individual", NULL);
-	g_assert_null(strstr(run.out, "differs"));
+	/* only the put the broker holds and this history never traded differs */
+	{
+		g_auto(GStrv) lines = g_strsplit(run.out, "\n", -1);
+		guint line;
+
+		for (line = 0; lines[line] != NULL; line++)
+			g_assert_true((strstr(lines[line], "differs") != NULL) ==
+				(strstr(lines[line], "O270115P00050000") != NULL));
+		g_assert_nonnull(strstr(run.out, "O270115P00050000"));
+	}
 	run_clear(&run);
 
 	/* a purchase by hand: its cost is quantity times price, fees added */

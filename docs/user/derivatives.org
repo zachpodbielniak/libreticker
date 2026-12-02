@@ -1,0 +1,83 @@
+#+title: Options and futures
+#+description: Option and futures symbols, holding options, valuing them (Black-Scholes, binomial, greeks, implied volatility), payoffs, the futures contract catalog
+
+* In short
+Options and futures are instruments written on an underlying, with a multiplier: one equity option controls 100 shares, one E-mini S&P 500 future 50 times the index. libreticker reads their symbols, holds options bought in your accounts (imported from Fidelity, or added by hand) and values them at the multiplier, and values options with a model when you want to know what one should be worth.
+#+begin_src sh
+libreticker option describe -KO261218C70                         # the terms a symbol carries
+libreticker option price KO261218C00070000                        # model value, greeks; inputs looked up
+libreticker option price --underlying O --expiration 2027-01-15 --strike 55 --right put --volatility 0.18
+libreticker option implied KO261218C00070000 --premium 2.15        # the volatility a price implies
+libreticker option payoff KO261218C00075000 --premium 0.50 --quantity -1   # a covered call's short leg
+libreticker future describe /ESZ26 --price 6050.25
+libreticker future specs
+#+end_src
+
+* Option symbols
+libreticker writes options as OCC (OSI) symbols without padding: the underlying's root, the expiration as =YYMMDD=, =C= or =P=, and the strike in thousandths on eight digits.
+
+| Written                    | Read as                | Meaning                          |
+|----------------------------+------------------------+----------------------------------|
+| =KO261218C00070000=        | itself                 | KO, 2026-12-18, call, strike 70  |
+| =KO    261218C00070000=    | =KO261218C00070000=    | padded OCC                       |
+| =-KO261218C70=             | =KO261218C00070000=    | Fidelity and most brokers        |
+| =O270115P52.5=             | =O270115P00052500=     | a strike with decimals           |
+| =KO1261218P00065000=       | itself                 | an adjusted option (root =KO1=)  |
+
+The root is 1-6 letters or digits starting with a letter; strikes go to three decimals. Options are American by default (US equity options); =--style european= for index options. =option describe= shows the terms and the days left.
+
+* Holding options
+- *Imports.* The [[file:importing.org][Fidelity importers]] keep option rows under their OCC symbol. Options *bought* are positions: opened by a purchase, closed by a sale or by expiring (worth nothing, its cost a realized loss). Options *written* (sold to open: covered calls, cash-secured puts) count for their cash -- the premium received, the cost to buy them back -- with a warning, because short positions are not tracked yet; a positions export's short option rows are left out the same way.
+- *By hand.* =libreticker transaction add --kind buy --symbol KO261218C00070000 --quantity 2 --price 1.25= records 2 contracts costing 250: the price is per share, the multiplier applies.
+- *Values.* Every valuation -- holdings, portfolios, drift, the dashboards -- counts quantity x price x multiplier, so 2 contracts quoted at 1.10 are worth 220. A provider must quote the option's symbol for it to be valued; the keyless providers seldom do, so an option you hold may show "no price" until one does (a [[file:../dev/plugins.org][plugin]] can add a source).
+
+* Valuing an option
+=option price= gives the model value per share and per contract, the intrinsic and time value, and the greeks:
+
+| Greek   | Meaning                                                      |
+|---------+--------------------------------------------------------------|
+| =delta= | the change in value per 1.00 move of the underlying          |
+| =gamma= | the change in delta per 1.00 move                           |
+| =theta= | the value lost per calendar day that passes                 |
+| =vega=  | the change in value per 1 point of volatility (20% to 21%)  |
+| =rho=   | the change in value per 1 point of the rate                 |
+
+*Models.* European options: Black-Scholes-Merton with a continuous dividend yield. American options: a 500-step Cox-Ross-Rubinstein binomial tree, which values early exercise (a deep put, a call before a large dividend); its delta, gamma and theta come from the tree, vega and rho from repricing half a point either way. An expired option is worth what exercise gives.
+
+*Inputs.* Given, or looked up -- and every estimate is named in the result and in a warning:
+
+| Input              | Option              | When not given                                        |
+|--------------------+---------------------+-------------------------------------------------------|
+| underlying price   | =--spot=            | its quote                                             |
+| volatility         | =--volatility=      | historical: a year of daily log returns, annualized  |
+| dividend yield     | =--dividend-yield=  | its forward yield from the dividend record; else 0   |
+| risk-free rate     | =--rate=            | 0.04                                                  |
+| day                | =--today=           | today                                                 |
+
+Historical volatility looks backward; the market's view is the *implied* volatility: =option implied ... --premium P= solves for the volatility at which the model gives =P=, and shows the greeks there. A premium below what the option is worth at any volatility (below intrinsic value) is refused with the range the model allows.
+
+Model values are estimates: they are shown as plain numbers, not as exact amounts.
+
+* Payoff at expiration
+=option payoff= lists, across the underlying's prices at expiration (=--from=, =--to=, =--steps=; by default half to one and a half times the strike), what the position is worth and its profit after the premium, and notes the breakeven. =--quantity= is in contracts; negative for a position written, whose premium was received.
+
+* Futures
+Futures symbols start with =/=, as most brokers write them, so they are never mistaken for a stock: =/ESZ26= is the E-mini S&P 500 for December 2026 (=/ESZ2026= is read too). Month codes: F G H J K M N Q U V X Z for January to December.
+
+=future describe= gives the contract, its month, its last trading day (the third Friday for equity index futures; holidays are not taken into account; other contracts show none), the multiplier, the tick size and what a tick is worth, and with =--price= the notional one contract controls. =future specs= lists the catalog:
+
+| Roots                         | Contracts                                       |
+|-------------------------------+-------------------------------------------------|
+| ES, MES, NQ, MNQ, YM, MYM, RTY, M2K | equity index futures and their micros     |
+| CL, MCL, NG                   | crude oil, natural gas                          |
+| GC, MGC, SI, HG               | gold, silver, copper                            |
+| ZN, ZB, ZF                    | Treasury notes and bonds                        |
+| ZC, ZS, ZW                    | corn, soybeans, wheat (cents a bushel)          |
+| 6E                            | the euro                                        |
+
+A future held is valued at its multiplier like an option. Plugins and programs add contracts with =ticker_future_spec_register()=.
+
+* Limits
+- Short option positions (written options) are not tracked as positions: their cash is.
+- Exercise and assignment are not turned into the stock trades they cause; record those by hand.
+- Futures are not marked to market daily, and margin is not modelled.

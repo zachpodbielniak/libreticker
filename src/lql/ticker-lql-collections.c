@@ -366,8 +366,12 @@ holdings_rows(
 		LqlRecord *row = lql_record_new();
 		gdouble cost = position->basis_known ? ticker_decimal_to_double(&position->cost) : NAN;
 		gdouble price = quote != NULL ? ticker_decimal_to_double(&quote->price) : NAN;
-		gdouble value = price * ticker_decimal_to_double(&position->quantity);
+		TickerDecimal multiplier;
+		gdouble value;
 		gdouble total = ticker_decimal_to_double(&valuation->value);
+
+		ticker_symbol_get_multiplier(position->symbol, &multiplier);
+		value = price * ticker_decimal_to_double(&position->quantity) * ticker_decimal_to_double(&multiplier);
 
 		lql_record_take(row, "portfolio", lql_value_new_string(valuation->portfolio->name));
 		lql_record_take(row, "symbol", lql_value_new_string(position->symbol));

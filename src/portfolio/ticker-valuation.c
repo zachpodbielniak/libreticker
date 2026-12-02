@@ -349,7 +349,8 @@ ticker_valuation_compute(
 				position->symbol));
 			continue;
 		}
-		if (!ticker_decimal_mul_round(&position->quantity, &quote->price, TICKER_ROUND_HALF_EVEN, &value, &error)) {
+		/* contracts count their multiplier: 2 options at 1.25 are 250 */
+		if (!ticker_symbol_value(position->symbol, &position->quantity, &quote->price, &value, &error)) {
 			self->unvalued++;
 			g_ptr_array_add(self->issues, g_strdup_printf("%s: %s", position->symbol, error->message));
 			continue;

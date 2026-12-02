@@ -18,7 +18,8 @@ Every row gets a fingerprint from its own fields (account, date, action, symbol,
 | Row                                   | What happens                                                       |
 |---------------------------------------+--------------------------------------------------------------------|
 | still processing (settlement "Processing", "Pending") | left out with a warning: import again once it settles (its fingerprint changes when it does) |
-| an option contract (=-AAPL250117C150=) | left out with a warning: options are not supported yet            |
+| an option bought (=-AAPL250117C150=)   | kept under its OCC symbol (=AAPL250117C00150000=): a position, 100 shares a contract; closed by a sale or by expiring ([[file:derivatives.org][options and futures]]) |
+| an option written (sold to open)       | its cash counts, with a warning: short positions are not tracked yet |
 | an amount that cannot be read          | left out with a warning naming the line                            |
 | an activity nobody recognises          | kept as =other= (its cash counts, not its shares), with a warning  |
 | the core money market (SPAXX, FDRXX, FZFXX, SPRXX, FCASH) | cash: buying or selling it is a =sweep=; its dividends are income |

@@ -25,6 +25,8 @@
 
 #include "instrument/ticker-instrument.h"
 #include "instrument/ticker-instruments.h"
+#include "instrument/ticker-derivatives.h"
+#include "instrument/ticker-option-pricing.h"
 
 #include "market/ticker-market.h"
 

@@ -647,7 +647,7 @@ acquire(
 	if (ticker_decimal_sign(&t->amount) < 0) {
 		ticker_decimal_neg(&t->amount, &lot->cost, NULL);
 	} else if (ticker_decimal_sign(&t->price) > 0) {
-		ticker_decimal_mul_round(&t->price, &t->quantity, TICKER_ROUND_HALF_EVEN, &lot->cost, NULL);
+		ticker_symbol_value(t->symbol, &t->quantity, &t->price, &lot->cost, NULL);
 	} else {
 		g_autofree gchar *day = ticker_day_to_iso(t->day);
 

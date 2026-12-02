@@ -690,6 +690,8 @@ ensure_builtin_kinds(
 		ticker_instrument_kind_register(TICKER_INSTRUMENT_KIND_CASH_EQUIVALENT,
 			TICKER_TYPE_CASH_EQUIVALENT, NULL);
 		ticker_instrument_kind_register(TICKER_INSTRUMENT_KIND_INDEX, TICKER_TYPE_INDEX, NULL);
+		ticker_instrument_kind_register(TICKER_INSTRUMENT_KIND_OPTION, TICKER_TYPE_OPTION, NULL);
+		ticker_instrument_kind_register(TICKER_INSTRUMENT_KIND_FUTURE, TICKER_TYPE_FUTURE, NULL);
 		g_once_init_leave(&done, 1);
 	}
 }

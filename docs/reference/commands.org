@@ -434,6 +434,36 @@ Flags: =read-only= =network=
 libreticker fundamentals get JNJ
 #+end_src
 
+* future
+
+** =future.describe=
+Read a futures symbol.
+
+A futures contract's terms from its symbol (/ESZ26): the contract, its month, last trading day where its rule is known, multiplier, tick size and tick value; with --price, the notional one contract controls.
+
+Flags: =read-only=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =future= | string | plain | yes | yes |  | The futures symbol (/ESZ26) |
+| =price= | string | decimal |  |  |  | A price, for the notional |
+| =today= | string | day |  |  |  | Count days from this day |
+
+#+begin_src sh
+libreticker future describe /ESZ26 --price 6050.25
+#+end_src
+
+** =future.specs=
+List the futures contracts known.
+
+The futures contract catalog: root, name, exchange, multiplier, tick size and value, and how the last trading day is found. Plugins can add contracts.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker future specs
+#+end_src
+
 * gains
 
 ** =gains.realized=
@@ -590,6 +620,108 @@ Flags: =read-only= =network=
 #+begin_src sh
 libreticker metric get KO eps_diluted
 libreticker metric get KO dividends_per_share
+#+end_src
+
+* option
+
+** =option.describe=
+Read an option's symbol.
+
+The terms an option symbol carries: underlying, expiration, call or put, strike, and the days left. Symbols are OCC (KO261218C00070000), padded OCC, or as brokers write them (-KO261218C70).
+
+Flags: =read-only=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =option= | string | plain |  | yes |  | The option's symbol (KO261218C00070000, -KO261218C70) |
+| =underlying= | string | symbol |  |  |  | Or: the underlying's symbol |
+| =expiration= | string | day |  |  |  | ... its expiration day |
+| =strike= | string | decimal |  |  |  | ... its strike |
+| =right= | choice ["call","put"] | plain |  |  | call | ... call or put |
+| =style= | choice ["american","european"] | plain |  |  | american | american (a binomial tree) or european (Black-Scholes-Merton) |
+| =today= | string | day |  |  |  | Value it as of this day |
+
+#+begin_src sh
+libreticker option describe KO261218C00070000
+libreticker option describe -O270115P52.5
+#+end_src
+
+** =option.implied=
+The volatility an option's price implies.
+
+Solves for the volatility at which the model gives --premium, and the greeks at that volatility.
+
+Flags: =read-only= =network=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =option= | string | plain |  | yes |  | The option's symbol (KO261218C00070000, -KO261218C70) |
+| =underlying= | string | symbol |  |  |  | Or: the underlying's symbol |
+| =expiration= | string | day |  |  |  | ... its expiration day |
+| =strike= | string | decimal |  |  |  | ... its strike |
+| =right= | choice ["call","put"] | plain |  |  | call | ... call or put |
+| =style= | choice ["american","european"] | plain |  |  | american | american (a binomial tree) or european (Black-Scholes-Merton) |
+| =today= | string | day |  |  |  | Value it as of this day |
+| =spot= | string | decimal |  |  |  | The underlying's price (default: its quote) |
+| =rate= | number | plain |  |  | 0.04 | The risk-free rate, a fraction a year |
+| =dividend-yield= | string | decimal |  |  |  | The underlying's dividend yield, a fraction (default: its forward yield) |
+| =premium= | string | decimal | yes |  |  | The option's price per share |
+
+#+begin_src sh
+libreticker option implied KO261218C00070000 --premium 2.15
+#+end_src
+
+** =option.payoff=
+An option position at expiration.
+
+What a position is worth, and its profit after the premium, across the underlying's prices at expiration; the breakeven is noted. A negative --quantity is a position written (premium received).
+
+Flags: =read-only=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =option= | string | plain |  | yes |  | The option's symbol (KO261218C00070000, -KO261218C70) |
+| =underlying= | string | symbol |  |  |  | Or: the underlying's symbol |
+| =expiration= | string | day |  |  |  | ... its expiration day |
+| =strike= | string | decimal |  |  |  | ... its strike |
+| =right= | choice ["call","put"] | plain |  |  | call | ... call or put |
+| =style= | choice ["american","european"] | plain |  |  | american | american (a binomial tree) or european (Black-Scholes-Merton) |
+| =today= | string | day |  |  |  | Value it as of this day |
+| =premium= | string | decimal | yes |  |  | The premium per share paid (or received) |
+| =quantity= | string | decimal |  |  |  | Contracts; negative when written (default 1) |
+| =from= | string | decimal |  |  |  | The lowest underlying price (default: half the strike) |
+| =to= | string | decimal |  |  |  | The highest (default: one and a half times the strike) |
+| =steps= | integer | plain |  |  | 20 | Prices between them |
+
+#+begin_src sh
+libreticker option payoff KO261218C00070000 --premium 2.15
+libreticker option payoff KO261218C00075000 --premium 0.50 --quantity -1
+#+end_src
+
+** =option.price=
+Value an option and its greeks.
+
+An option's model value per share and per contract, its intrinsic and time value, and its greeks (delta, gamma, theta a day, vega and rho a point). American options use a binomial tree, European ones Black-Scholes-Merton. The underlying's price, volatility (a year of daily prices) and dividend yield are looked up when not given; each estimate is noted.
+
+Flags: =read-only= =network=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =option= | string | plain |  | yes |  | The option's symbol (KO261218C00070000, -KO261218C70) |
+| =underlying= | string | symbol |  |  |  | Or: the underlying's symbol |
+| =expiration= | string | day |  |  |  | ... its expiration day |
+| =strike= | string | decimal |  |  |  | ... its strike |
+| =right= | choice ["call","put"] | plain |  |  | call | ... call or put |
+| =style= | choice ["american","european"] | plain |  |  | american | american (a binomial tree) or european (Black-Scholes-Merton) |
+| =today= | string | day |  |  |  | Value it as of this day |
+| =spot= | string | decimal |  |  |  | The underlying's price (default: its quote) |
+| =rate= | number | plain |  |  | 0.04 | The risk-free rate, a fraction a year |
+| =dividend-yield= | string | decimal |  |  |  | The underlying's dividend yield, a fraction (default: its forward yield) |
+| =volatility= | string | decimal |  |  |  | The volatility, a fraction a year (default: historical) |
+
+#+begin_src sh
+libreticker option price KO261218C00070000
+libreticker option price --underlying O --expiration 2027-01-15 --strike 55 --right put --volatility 0.18
 #+end_src
 
 * plugin

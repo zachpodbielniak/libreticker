@@ -84,7 +84,7 @@ test_instruments(
 	g_assert_cmpfloat(ticker_fund_get_expense_ratio(TICKER_FUND(fund)), ==, -1.0);
 
 	/* reserved kinds are unsupported until something registers them */
-	none = ticker_instrument_new(TICKER_INSTRUMENT_KIND_OPTION, "AAPL", &error);
+	none = ticker_instrument_new(TICKER_INSTRUMENT_KIND_BOND, "AAPL", &error);
 	g_assert_null(none);
 	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_UNSUPPORTED);
 	g_clear_error(&error);

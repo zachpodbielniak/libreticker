@@ -29,8 +29,8 @@ G_BEGIN_DECLS
  * @TICKER_INSTRUMENT_KIND_EQUITY: a share of a company (common, REIT, MLP unit, BDC, ADR)
  * @TICKER_INSTRUMENT_KIND_FUND: a pooled fund (ETF, mutual fund, closed-end fund)
  * @TICKER_INSTRUMENT_KIND_CASH_EQUIVALENT: cash and near-cash (money market, sweep, T-bill fund)
- * @TICKER_INSTRUMENT_KIND_OPTION: an option contract (reserved)
- * @TICKER_INSTRUMENT_KIND_FUTURE: a futures contract (reserved)
+ * @TICKER_INSTRUMENT_KIND_OPTION: an option contract (#TickerOption)
+ * @TICKER_INSTRUMENT_KIND_FUTURE: a futures contract (#TickerFuture)
  * @TICKER_INSTRUMENT_KIND_BOND: a bond (reserved)
  * @TICKER_INSTRUMENT_KIND_CRYPTO: a crypto asset (reserved)
  * @TICKER_INSTRUMENT_KIND_INDEX: an index, quoted but not held

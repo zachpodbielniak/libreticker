@@ -325,9 +325,9 @@ test_fidelity_history(
 	batch = ticker_importer_parse(TICKER_IMPORTER(importer), data, &error);
 	g_assert_no_error(error);
 	g_assert_cmpstr(batch->format, ==, "fidelity-history");
-	g_assert_cmpuint(batch->rows, ==, 18);
-	g_assert_cmpuint(batch->skipped, ==, 2);          /* processing, option */
-	g_assert_cmpuint(batch->transactions->len, ==, 16);
+	g_assert_cmpuint(batch->rows, ==, 21);
+	g_assert_cmpuint(batch->skipped, ==, 1);          /* processing */
+	g_assert_cmpuint(batch->transactions->len, ==, 20);
 	g_assert_cmpuint(batch->accounts->len, ==, 2);
 	g_assert_cmpstr(((TickerAccount *)g_ptr_array_index(batch->accounts, 0))->number, ==, "X12345678");
 
@@ -368,7 +368,55 @@ test_fidelity_history(
 		    g_str_has_prefix(g_ptr_array_index(batch->warnings, i), "line "))
 			unknown_warned = TRUE;
 	g_assert_true(unknown_warned);
-	g_assert_cmpuint(batch->warnings->len, ==, 3);
+	g_assert_cmpuint(batch->warnings->len, ==, 3);   /* processing, the written call, the unknown */
+
+	/* options bought: under their OCC symbol, opened, closed, expired */
+	t = find_tx(batch, TICKER_TRANSACTION_KIND_BUY, "O260918P00050000", 0);
+	g_assert_nonnull(t);
+	assert_decimal(&t->quantity, "2");
+	assert_decimal(&t->price, "1.25");
+	assert_decimal(&t->amount, "-251.30");
+	/* newest first: the expiry (nothing back), then the sale */
+	t = find_tx(batch, TICKER_TRANSACTION_KIND_SELL, "O260918P00050000", 0);
+	g_assert_nonnull(t);
+	assert_decimal(&t->quantity, "-1");
+	assert_decimal(&t->amount, "0");
+	t = find_tx(batch, TICKER_TRANSACTION_KIND_SELL, "O260918P00050000", 1);
+	assert_decimal(&t->quantity, "-1");
+	assert_decimal(&t->amount, "179.35");
+	/* ... replayed: 251.30 for two, one sold for 179.35, one expired worthless */
+	{
+		g_autoptr(GPtrArray) list = g_ptr_array_new();
+		g_autoptr(TickerLedgerState) state = NULL;
+		const TickerPosition *put;
+
+		/* the file is newest first: replay it oldest first */
+		for (i = batch->transactions->len; i > 0; i--) {
+			TickerTransaction *each = g_ptr_array_index(batch->transactions, i - 1);
+
+			if (g_strcmp0(each->symbol, "O260918P00050000") == 0)
+				g_ptr_array_add(list, each);
+		}
+		state = ticker_lots_compute(list, TICKER_COST_METHOD_FIFO, TICKER_DAY_NONE);
+		g_assert_cmpuint(state->issues->len, ==, 0);
+		put = ticker_ledger_state_find(state, "O260918P00050000");
+		if (put != NULL) {
+			assert_decimal(&put->quantity, "0");
+			assert_decimal(&put->realized, "-71.95");
+		}
+	}
+	/* an option written: its cash, no position, a warning */
+	g_assert_null(find_tx(batch, TICKER_TRANSACTION_KIND_SELL, "KO261218C00075000", 0));
+	t = find_tx(batch, TICKER_TRANSACTION_KIND_OTHER, NULL, 0);
+	g_assert_nonnull(t);
+	{
+		gboolean written_warned = FALSE;
+
+		for (i = 0; i < batch->warnings->len; i++)
+			written_warned |= strstr(g_ptr_array_index(batch->warnings, i),
+				"option KO261218C00075000 written: short positions are not tracked") != NULL;
+		g_assert_true(written_warned);
+	}
 	g_clear_pointer(&batch, ticker_import_batch_unref);
 
 	/* parsing twice gives the same fingerprints */
@@ -419,17 +467,22 @@ test_fidelity_positions(
 	g_assert_no_error(error);
 	g_assert_cmpint(batch->snapshot_day, ==, day("2026-12-02"));
 	/* the core fund and pending activity are not holdings */
-	g_assert_cmpuint(batch->positions->len, ==, 4);
-	g_assert_cmpuint(batch->skipped, ==, 2);
+	g_assert_cmpuint(batch->positions->len, ==, 5);
+	g_assert_cmpuint(batch->skipped, ==, 3);         /* the core fund, pending, a written call */
 	position = g_ptr_array_index(batch->positions, 0);
 	g_assert_cmpstr(position->symbol, ==, "O");
 	assert_decimal(&position->quantity, "10.471");
 	assert_decimal(&position->cost, "599.96");
-	/* "--" is an unknown cost */
+	/* an option held: its OCC symbol, contracts, cost */
 	position = g_ptr_array_index(batch->positions, 3);
+	g_assert_cmpstr(position->symbol, ==, "O270115P00050000");
+	assert_decimal(&position->quantity, "2");
+	assert_decimal(&position->cost, "251.30");
+	/* "--" is an unknown cost */
+	position = g_ptr_array_index(batch->positions, 4);
 	g_assert_cmpstr(position->symbol, ==, "SCHD");
 	g_assert_false(position->basis_known);
-	g_assert_cmpstr(g_ptr_array_index(batch->position_accounts, 3), ==, "Y87654321");
+	g_assert_cmpstr(g_ptr_array_index(batch->position_accounts, 4), ==, "Y87654321");
 }
 
 static void
@@ -523,7 +576,7 @@ test_ledger_import(
 	report = ticker_ledger_import(ledger, batch, NULL, "history.csv", TRUE, &error);
 	g_assert_no_error(error);
 	g_assert_true(report->dry_run);
-	g_assert_cmpuint(report->added, ==, 16);
+	g_assert_cmpuint(report->added, ==, 20);
 	g_assert_cmpuint(report->accounts_created->len, ==, 2);
 	accounts = ticker_ledger_list_accounts(ledger, &error);
 	g_assert_cmpuint(accounts->len, ==, 0);
@@ -533,18 +586,18 @@ test_ledger_import(
 	/* the import, then the same file again: nothing added */
 	report = ticker_ledger_import(ledger, batch, NULL, "history.csv", FALSE, &error);
 	g_assert_no_error(error);
-	g_assert_cmpuint(report->added, ==, 16);
+	g_assert_cmpuint(report->added, ==, 20);
 	g_assert_cmpuint(report->duplicates, ==, 0);
 	g_assert_cmpint(report->import_id, >, 0);
 	g_clear_pointer(&report, ticker_import_report_unref);
 	report = ticker_ledger_import(ledger, batch, NULL, "history.csv", FALSE, &error);
 	g_assert_cmpuint(report->added, ==, 0);
-	g_assert_cmpuint(report->duplicates, ==, 16);
+	g_assert_cmpuint(report->duplicates, ==, 20);
 	g_assert_cmpuint(report->accounts_created->len, ==, 0);
 	g_clear_pointer(&report, ticker_import_report_unref);
 	/* a dry run now sees duplicates */
 	report = ticker_ledger_import(ledger, batch, NULL, "history.csv", TRUE, &error);
-	g_assert_cmpuint(report->duplicates, ==, 16);
+	g_assert_cmpuint(report->duplicates, ==, 20);
 	g_clear_pointer(&report, ticker_import_report_unref);
 
 	accounts = ticker_ledger_list_accounts(ledger, &error);
@@ -574,13 +627,17 @@ test_ledger_import(
 	batch = ticker_importer_parse(TICKER_IMPORTER(holdings), report_data, &error);
 	report = ticker_ledger_import(ledger, batch, NULL, "positions.csv", FALSE, &error);
 	g_assert_no_error(error);
-	g_assert_cmpuint(report->positions, ==, 4);
+	g_assert_cmpuint(report->positions, ==, 5);
 	items = ticker_ledger_reconcile(ledger, individual->id, &reported, &error);
 	g_assert_no_error(error);
 	g_assert_cmpint(reported, ==, day("2026-12-02"));
-	g_assert_cmpuint(items->len, ==, 3);
-	for (i = 0; i < items->len; i++)
-		g_assert_true(((TickerReconcileItem *)g_ptr_array_index(items, i))->agrees);
+	/* O, KO and ACME agree; the put the broker reports has no trades in this history */
+	for (i = 0; i < items->len; i++) {
+		TickerReconcileItem *item = g_ptr_array_index(items, i);
+
+		g_assert_true(item->agrees == (g_strcmp0(item->symbol, "O270115P00050000") != 0));
+	}
+	g_assert_cmpuint(items->len, ==, 4);
 	(void)changes;
 }
 

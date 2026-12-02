@@ -26,6 +26,7 @@ libreticker-mcp --list-tools                    # every command as an MCP tool f
 libreticker alert add ko-ex --kind ex-dividend-within --symbol KO --threshold 7 --notify receipt-print
 libretickerd                                    # refreshes, alerts, every command on D-Bus
 libreticker plugin list                         # provider plugins (e.g. stable-nav: money market funds at $1.00)
+libreticker option price KO261218C00070000      # an option's model value and greeks
 libreticker --remote alert check                # run by the daemon
 libreticker-gtk                                 # dashboards, lookup, LQL widgets
 #+end_src

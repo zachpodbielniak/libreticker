@@ -12,6 +12,7 @@ items:
   - instrument.valuation
   - instrument.price
   - instrument.forecast
+  - { widget: instrument.dividend_record, size: [4, 1] }
   - instrument.dividends
   - instrument.payments
   - instrument.eps

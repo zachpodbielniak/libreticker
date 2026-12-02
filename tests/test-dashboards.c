@@ -47,6 +47,7 @@ setup(
 	path = g_build_filename(fixture->dir, "config.yaml", NULL);
 	config = ticker_config_load(path, NULL);
 	ticker_config_set_database(config, ":memory:");
+	ticker_config_set_demo(config, TRUE);
 	fixture->context = ticker_context_new(config, NULL);
 	g_assert_nonnull(fixture->context);
 }
@@ -159,6 +160,35 @@ test_sources(
 
 			g_assert_cmpint(day, >=, ticker_day_parse("2020-01-01", NULL));
 			g_assert_cmpint(day, <=, ticker_day_parse("2022-12-31", NULL));
+		}
+	}
+	g_clear_pointer(&table, lql_table_unref);
+
+	/* dividend statistics: one row per symbol, unknown ones left out */
+	table = query(fixture, "dividend_stats \"KO\", \"ET\", \"NOPE\" | sort symbol", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 2);
+	row = lql_table_get_row(table, 0);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(row, "symbol")), ==, "ET");
+	/* the demo's ET cut its distribution in 2020 */
+	g_assert_cmpint(lql_value_get_int(lql_record_get(row, "last_cut_year")), >=, 2020);
+	g_assert_true(lql_table_has_column(table, "growth_5y"));
+	g_clear_pointer(&table, lql_table_unref);
+
+	/* the calendar: a window, statuses, ex-date order */
+	table = query(fixture, "dividend_calendar \"O\", \"KO\", from: \"2026-12-01\", to: \"2027-03-01\"", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), >=, 4);
+	g_assert_true(lql_table_has_column(table, "status"));
+	{
+		gint64 last = G_MININT64;
+		guint i;
+
+		for (i = 0; i < lql_table_get_n_rows(table); i++) {
+			gint64 ex = lql_value_get_timestamp(lql_record_get(lql_table_get_row(table, i), "ex_date"));
+
+			g_assert_cmpint(ex, >=, last);
+			last = ex;
 		}
 	}
 	g_clear_pointer(&table, lql_table_unref);

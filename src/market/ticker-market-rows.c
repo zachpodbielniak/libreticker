@@ -325,3 +325,84 @@ ticker_rows_profile(
 	lql_record_take(row, "provider", ticker_rows_string(profile->provider));
 	return row;
 }
+
+/* ---------------------------------------------------------------------------
+ * Dividend statistics
+ * ------------------------------------------------------------------------- */
+
+/* a fraction or NULL when unknown */
+static LqlValue *
+maybe(
+	gdouble value
+){
+	return isfinite(value) ? lql_value_new_double(value) : lql_value_new_null();
+}
+
+void
+ticker_rows_dividend_stats_columns(
+	LqlTable *table
+){
+	lql_table_add_column(table, "symbol", LQL_VALUE_TYPE_STRING);
+	lql_table_add_column(table, "frequency", LQL_VALUE_TYPE_STRING);
+	lql_table_add_column(table, "ttm", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "forward", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "yield", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "growth_1y", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "growth_3y", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "growth_5y", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "growth_10y", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "growth_20y", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "years_of_increases", LQL_VALUE_TYPE_INT);
+	lql_table_add_column(table, "years_without_cut", LQL_VALUE_TYPE_INT);
+	lql_table_add_column(table, "last_cut_year", LQL_VALUE_TYPE_INT);
+	lql_table_add_column(table, "payout_ratio", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "chowder", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "last_ex_date", LQL_VALUE_TYPE_TIMESTAMP);
+	lql_table_add_column(table, "last_pay_date", LQL_VALUE_TYPE_TIMESTAMP);
+	lql_table_add_column(table, "last_amount", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "next_ex_date", LQL_VALUE_TYPE_TIMESTAMP);
+	lql_table_add_column(table, "next_pay_date", LQL_VALUE_TYPE_TIMESTAMP);
+	lql_table_add_column(table, "next_amount", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "next_announced", LQL_VALUE_TYPE_BOOLEAN);
+	lql_table_add_column(table, "payments", LQL_VALUE_TYPE_INT);
+	lql_table_add_column(table, "first_ex_date", LQL_VALUE_TYPE_TIMESTAMP);
+}
+
+LqlRecord *
+ticker_rows_dividend_stats(
+	const TickerDividendStats *stats
+){
+	LqlRecord *row;
+	gboolean paid;
+
+	paid = stats->payments > 0;
+	row = lql_record_new();
+	lql_record_take(row, "symbol", lql_value_new_string(stats->symbol));
+	lql_record_take(row, "frequency", lql_value_new_string(
+		ticker_enum_to_nick(TICKER_TYPE_DIVIDEND_FREQUENCY, stats->frequency)));
+	lql_record_take(row, "ttm", ticker_rows_decimal(&stats->ttm));
+	lql_record_take(row, "forward", ticker_rows_decimal(&stats->forward));
+	lql_record_take(row, "yield", maybe(stats->yield));
+	lql_record_take(row, "growth_1y", maybe(stats->growth_1y));
+	lql_record_take(row, "growth_3y", maybe(stats->growth_3y));
+	lql_record_take(row, "growth_5y", maybe(stats->growth_5y));
+	lql_record_take(row, "growth_10y", maybe(stats->growth_10y));
+	lql_record_take(row, "growth_20y", maybe(stats->growth_20y));
+	lql_record_take(row, "years_of_increases", lql_value_new_int(stats->years_of_increases));
+	lql_record_take(row, "years_without_cut", lql_value_new_int(stats->years_without_cut));
+	lql_record_take(row, "last_cut_year", stats->last_cut_year != 0 ? lql_value_new_int(stats->last_cut_year) :
+		lql_value_new_null());
+	lql_record_take(row, "payout_ratio", maybe(stats->payout_ratio));
+	lql_record_take(row, "chowder", maybe(stats->chowder));
+	lql_record_take(row, "last_ex_date", ticker_rows_day(stats->last_ex_day));
+	lql_record_take(row, "last_pay_date", ticker_rows_day(stats->last_pay_day));
+	lql_record_take(row, "last_amount", paid ? ticker_rows_decimal(&stats->last_amount) : lql_value_new_null());
+	lql_record_take(row, "next_ex_date", ticker_rows_day(stats->next_ex_day));
+	lql_record_take(row, "next_pay_date", ticker_rows_day(stats->next_pay_day));
+	lql_record_take(row, "next_amount", ticker_day_is_valid(stats->next_ex_day) ?
+		ticker_rows_decimal(&stats->next_amount) : lql_value_new_null());
+	lql_record_take(row, "next_announced", lql_value_new_boolean(stats->next_announced));
+	lql_record_take(row, "payments", lql_value_new_int(stats->payments));
+	lql_record_take(row, "first_ex_date", ticker_rows_day(stats->first_ex_day));
+	return row;
+}

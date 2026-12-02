@@ -107,6 +107,17 @@ ticker_rows_string(
 	const gchar *text
 );
 
+/* dividend statistics: one row per symbol (see ticker-dividends.h) */
+void
+ticker_rows_dividend_stats_columns(
+	LqlTable *table
+);
+
+LqlRecord *
+ticker_rows_dividend_stats(
+	const TickerDividendStats *stats
+);
+
 G_END_DECLS
 
 #endif /* TICKER_MARKET_ROWS_PRIVATE_H */

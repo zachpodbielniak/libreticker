@@ -225,6 +225,7 @@ provider_list_run(
 	lql_table_add_column(table, "label", LQL_VALUE_TYPE_STRING);
 	lql_table_add_column(table, "quote_rank", LQL_VALUE_TYPE_INT);
 	lql_table_add_column(table, "capabilities", LQL_VALUE_TYPE_STRING);
+	lql_table_add_column(table, "key", LQL_VALUE_TYPE_STRING);
 	for (i = 0; i < providers->len; i++) {
 		g_autoptr(LqlRecord) row = NULL;
 		g_autoptr(GString) caps = NULL;
@@ -250,6 +251,12 @@ provider_list_run(
 		lql_record_take(row, "label", lql_value_new_string(ticker_provider_get_label(provider)));
 		lql_record_take(row, "quote_rank", rank > 0 ? lql_value_new_int(rank) : lql_value_new_null());
 		lql_record_take(row, "capabilities", lql_value_new_string(caps->str));
+		/* whether an API key is needed, and whether one is configured */
+		lql_record_take(row, "key", lql_value_new_string(
+			ticker_provider_is_synthetic(provider) ? "synthetic" :
+			!TICKER_IS_HTTP_PROVIDER(provider) || TICKER_IS_YAHOO_PROVIDER(provider) ||
+			TICKER_IS_STOOQ_PROVIDER(provider) || TICKER_IS_SEC_PROVIDER(provider) ? "none needed" :
+			ticker_http_provider_get_api_key(TICKER_HTTP_PROVIDER(provider)) != NULL ? "set" : "missing"));
 		lql_table_add_row(table, row);
 	}
 	g_type_class_unref(klass);
@@ -339,6 +346,7 @@ ticker_commands_register_builtin(
 ){
 	ticker_commands_register_system(registry);
 	ticker_commands_register_market(registry);
+	ticker_commands_register_dividends(registry);
 	ticker_commands_register_query(registry);
 	ticker_commands_register_dashboard(registry);
 }

@@ -116,6 +116,7 @@ command_setup(
 	(void)data;
 	config = ticker_config_new();
 	ticker_config_set_database(config, ":memory:");
+	ticker_config_set_demo(config, TRUE);
 	fixture->context = ticker_context_new(config, NULL);
 	fixture->registry = ticker_context_get_commands(fixture->context);
 
@@ -652,6 +653,95 @@ test_reference_current(
 		g_error("docs/reference/commands.org is stale: run 'make docs-reference'");
 }
 
+
+/* the dividend commands over the demo market, and relative date defaults */
+static void
+test_dividend_commands(
+	CommandFixture *fixture,
+	gconstpointer   data
+){
+	g_autoptr(TickerCommandRequest) request = NULL;
+	g_autoptr(TickerCommandResult) result = NULL;
+	g_autoptr(GError) error = NULL;
+	const gchar *symbols[] = { "KO", "o", "NOPE", "KO", NULL };
+	const gchar *nope[] = { "NOPE", NULL };
+	const gchar *payers[] = { "O", "KO", "JNJ", NULL };
+	LqlTable *table;
+	LqlRecord *row;
+	TickerDay today;
+	guint i;
+
+	(void)data;
+	today = ticker_day_today();
+
+	/* a summary: duplicates once, unknown symbols a warning */
+	request = ticker_command_request_new("dividends.summary");
+	ticker_command_request_set_strv(request, "symbols", symbols);
+	result = run(fixture, request, &error);
+	g_assert_no_error(error);
+	table = ticker_command_result_get_table(result);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 2);
+	g_assert_cmpuint(g_strv_length((gchar **)ticker_command_result_get_warnings(result)), ==, 1);
+	row = lql_table_get_row(table, 0);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(row, "symbol")), ==, "KO");
+	g_assert_cmpint(lql_value_get_int(lql_record_get(row, "years_of_increases")), >, 10);
+	g_assert_cmpfloat(lql_value_get_double(lql_record_get(row, "yield")), >, 0.0);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(row, "frequency")), ==, "quarterly");
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(lql_table_get_row(table, 1), "frequency")), ==, "monthly");
+	g_clear_pointer(&result, ticker_command_result_unref);
+	g_clear_pointer(&request, ticker_command_request_unref);
+
+	/* nothing known at all: an error */
+	request = ticker_command_request_new("dividends.summary");
+	ticker_command_request_set_strv(request, "symbols", nope);
+	g_assert_null(run(fixture, request, &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_NOT_FOUND);
+	g_clear_error(&error);
+	g_clear_pointer(&request, ticker_command_request_unref);
+
+	/* a calendar with its default window (today .. +3m) */
+	request = ticker_command_request_new("dividends.calendar");
+	ticker_command_request_set_strv(request, "symbols", payers);
+	result = run(fixture, request, &error);
+	g_assert_no_error(error);
+	table = ticker_command_result_get_table(result);
+	g_assert_cmpuint(lql_table_get_n_rows(table), >=, 4);
+	for (i = 0; i < lql_table_get_n_rows(table); i++) {
+		TickerDay ex;
+		const gchar *status;
+
+		row = lql_table_get_row(table, i);
+		ex = ticker_day_from_unix_usec(lql_value_get_timestamp(lql_record_get(row, "ex_date")));
+		status = lql_value_get_string(lql_record_get(row, "status"));
+		g_assert_cmpint(ex, >=, today);
+		g_assert_cmpint(ex, <=, ticker_day_add_months(today, 3));
+		g_assert_true(g_strcmp0(status, "projected") == 0 || g_strcmp0(status, "announced") == 0);
+	}
+	g_clear_pointer(&result, ticker_command_result_unref);
+	g_clear_pointer(&request, ticker_command_request_unref);
+
+	/* a window backwards */
+	request = ticker_command_request_new("dividends.calendar");
+	ticker_command_request_set_strv(request, "symbols", payers);
+	ticker_command_request_set_text(request, "from", "+1m");
+	ticker_command_request_set_text(request, "to", "today");
+	g_assert_null(run(fixture, request, &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT);
+	g_clear_error(&error);
+	g_clear_pointer(&request, ticker_command_request_unref);
+
+	/* history's default "-1y" applies (a relative default, not all history) */
+	request = ticker_command_request_new("history.get");
+	ticker_command_request_set_text(request, "symbol", "KO");
+	result = run(fixture, request, &error);
+	g_assert_no_error(error);
+	table = ticker_command_result_get_table(result);
+	g_assert_cmpuint(lql_table_get_n_rows(table), >, 200);
+	g_assert_cmpuint(lql_table_get_n_rows(table), <, 270);
+	g_assert_cmpint(ticker_day_from_unix_usec(lql_value_get_timestamp(lql_record_get(lql_table_get_row(table, 0),
+		"date"))), >=, ticker_day_add_years(today, -1));
+}
+
 #define ADD(path, func) \
 	g_test_add(path, CommandFixture, NULL, command_setup, func, command_teardown)
 
@@ -671,6 +761,7 @@ main(
 	ADD("/command/async-handler", test_async_handler);
 	ADD("/command/request-from-record", test_request_from_record);
 	ADD("/command/describe-and-schema", test_describe_and_schema);
+	ADD("/command/dividends", test_dividend_commands);
 	g_test_add_func("/command/relative-days", test_relative_days);
 	g_test_add_func("/command/formatting", test_formatting);
 	ADD("/cli/parse", test_cli_parse);

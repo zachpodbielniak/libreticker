@@ -111,6 +111,29 @@ ticker_store_put_dividends(
 	GError      **error
 );
 
+gboolean
+ticker_store_replace_dividends(
+	TickerStore  *self,
+	const gchar  *symbol,
+	GPtrArray    *dividends,
+	GError      **error
+);
+
+gboolean
+ticker_store_put_dividend_notes(
+	TickerStore  *self,
+	const gchar  *symbol,
+	GPtrArray    *notes,
+	GError      **error
+);
+
+GStrv
+ticker_store_get_dividend_notes(
+	TickerStore  *self,
+	const gchar  *symbol,
+	GError      **error
+);
+
 GPtrArray *
 ticker_store_get_dividends(
 	TickerStore  *self,

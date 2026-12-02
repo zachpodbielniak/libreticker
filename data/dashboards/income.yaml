@@ -11,6 +11,8 @@ items:
   - income.summary
   - { widget: market.yields, size: [2, 1] }
   - income.monthly
+  - income.upcoming
   - income.calendar
+  - income.streaks
   - income.growth_rate
   - { widget: income.growth, size: [4, 2], params: { symbols: [KO, JNJ, ABBV, O, SCHD] } }

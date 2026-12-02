@@ -94,12 +94,19 @@ The theme applies to the whole window and every chart at once and is remembered 
 An unknown =--page= is reported on stderr and the Market dashboard opens instead.
 
 * Screenshots
+=make screenshots= draws every page on the demo market into =build/<type>/screenshots/=, inside a private headless compositor (below), so nothing appears on the desktop.
+
 =--screenshot= renders the window offscreen once every card of the page has finished, writes a PNG and exits: no window manager or screen capture involved. With the demo market anchored to a date the picture is identical on every run:
 #+begin_src sh
 LIBRETICKER_DEMO_ANCHOR=2026-12-02 libreticker-gtk --demo --database :memory: \
     --page dashboard:income --theme nord --size 1600x1200 --screenshot income.png
 #+end_src
-It still needs a display (Wayland or X11) to start GTK, but the window may be on a hidden workspace: in screenshot mode animations are off and the window is laid out just before the picture, because a window the compositor is not showing gets no frames. The picture waits for every page built so far (and a search in progress) to finish; after a minute it is taken anyway, with a warning on stderr.
+It still needs a display to start GTK. Use a private headless one, so no window reaches the desktop:
+#+begin_src sh
+tools/headless.sh build/release/libreticker-gtk --demo --database :memory: \
+    --page dashboard:strategy-lab --size 1600x1200 --screenshot lab.png
+#+end_src
+=tools/headless.sh= runs a command inside gowl on wlroots' headless backend, in a fresh runtime directory under its own D-Bus session, with GTK's software renderer, and tears it all down afterwards. In screenshot mode animations are off and the window is laid out at =--size= just before the picture, whatever size the compositor gave it. The picture waits for every page built so far (and a search in progress) to finish; after a minute it is taken anyway, with a warning on stderr.
 
 * Keys
 | Key                        | Does                    |

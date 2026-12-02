@@ -50,6 +50,13 @@ Everything that decides something lives in =libticker-1.0=. A client parses its 
 - *LQL*: =ticker-lql-collections.c= registers =watchlists=, =portfolios=, =portfolio_holdings=, =portfolio_drift=, =tags=, =screens= and =has_tag()=, and resolves the =tag:=, =watchlist:=, =portfolio:= and =held:= parameters of every market source. The commands (=watchlist.*=, =portfolio.*=, =tag.*=, =screen.*=) show their results through these sources, so a command and a query see the same columns.
 - *Widgets and dashboards of one's own*: =ticker_context_save_widget()= and =ticker_context_save_dashboard()= check a definition (fields, query syntax, named widgets) and write it to the user's catalogue; deleting renames the file to =.yaml.deleted=. =widget.save= and =dashboard.save= build the YAML from their arguments, so neither the CLI nor the GTK editors write YAML.
 
+* Strategies and forecasts
+- *Strategies* (=src/strategy/ticker-strategy.c=): =TickerStrategy= -- sleeves (a target, a selector, optionally the securities a backtest buys), rebalancing, reinvestment, money in, cash yield -- loaded from the =strategies= catalogue, which also supplies the portfolio presets. =ticker_strategy_resolve()= turns selectors into securities (tags through the collections).
+- *Backtests* (=ticker-backtest.c=): =ticker_backtest_run()= is a pure, synchronous replay over bars, dividends and splits handed to it, so tests build synthetic histories; =ticker_backtest_async()= fetches what a strategy needs from the market service first. Figures are doubles: they are estimates, not ledger money.
+- *Projections* (=ticker-projection.c=): =ticker_projection_run()= bootstraps a backtest's monthly returns with a seeded =GRand=.
+- *Forecasts* (=src/forecast/=): =ticker_forecast_query()= builds the LQL (series + =forecast=) for a metric; running it is running a query.
+- *LQL*: =ticker-lql-strategy.c= registers =strategies=, =backtest=, =strategy_compare= and =projection=; the =strategy.*= and =forecast.run= commands show their results through them (=--show-query= prints the query).
+
 * The GTK client
 =clients/gtk/= is private code over the library; nothing in it decides anything:
 | File                       | Holds                                                                                     |

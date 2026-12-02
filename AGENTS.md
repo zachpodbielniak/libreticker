@@ -10,6 +10,7 @@ make DEBUG=1            # debug build (build/debug/)
 make SANITIZE=1 tests   # AddressSanitizer + UBSan
 make tests              # build and run the hermetic test suite
 make GIR=1 gir          # Ticker-1.0.gir / .typelib
+make screenshots        # every GTK page, drawn headless, into build/<type>/screenshots/
 make show-config        # what the configuration selected
 make list-packages      # Fedora build packages
 ```
@@ -40,6 +41,7 @@ make list-packages      # Fedora build packages
 
 - Framework: GLib GTest; one binary per `tests/test-*.c`, logs in `build/<type>/tests/*.log`.
 - `make tests` is hermetic: HOME/XDG point into the build tree, no network (`TICKER_TEST_LIVE=0`). Live provider tests skip unless `TICKER_TEST_LIVE=1` (`make test-live`).
+- Never open GUI windows on the desktop. Run anything GTK (tests, screenshots, smoke runs) through `tools/headless.sh`, a private headless gowl with its own D-Bus session; `make tests` and `make screenshots` already do. `test-gtk` skips its rendering cases outside it.
 - Behaviour changes come with tests (including edge cases) and the matching `docs/` update in the same commit.
 
 ## Workflow

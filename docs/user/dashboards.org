@@ -12,9 +12,10 @@ The same widgets run everywhere: the GTK client draws them as cards, the CLI pri
 | Accounts     | =accounts=   | =account=  | your holdings' value, cost and gain, income received over the last year, every holding, allocation, income by month, recent activity |
 | Portfolio    | =portfolio=  | =portfolio= | a portfolio's value and gain, each sleeve's target beside its actual share, value by sleeve, the trades that rebalance it, its holdings and their dividend record (empty: the first portfolio) |
 | Watchlists   | =watchlist=  | =watchlist= | watched symbols against their target prices, the nearest their target, a year of prices, the dividend record, the tags in use (empty: every watchlist) |
+| Strategy Lab | =strategy-lab= | =strategies=, =from=, =target_income=, =strategy=, =years= | strategies side by side (growth, volatility, drawdown, income, years to the income target), growth of the money, income by year, the spread of monthly returns, the projected value and income ([[file:strategies.org][strategies]]) |
 | Market       | =overview=   | =symbols=  | market pulse, a quote, today's movers, the watchlist, yields, one-year performance, sparklines |
 | Income       | =income=     | =symbols=  | trailing-twelve-month dividends, yields, dividends per share by month, the next three months (announced and projected), recent payments, each payer's record (years of increases, last cut, growth, Chowder), growth rates, dividends by year |
-| Instrument   | =instrument= | =symbol=   | one symbol: quote, valuation, two-year price, price forecast, its dividend record, dividends by year, payment history, EPS, drawdown |
+| Instrument   | =instrument= | =symbol=   | one symbol: quote, valuation, two-year price, price forecast, its dividend record, dividends by year and their forecast, payment history, EPS and its forecast, the P/E forecast, drawdown |
 
 =libreticker dashboard list= lists them with your own; =libreticker dashboard show income= shows a dashboard's items and parameters.
 
@@ -29,7 +30,8 @@ The same widgets run everywhere: the GTK client draws them as cards, the CLI pri
 | =watchlist.*=  | =quotes=, =near_target=, =performance=, =dividends=                           |
 | =tags.*=       | =overview=                                                                    |
 | =income.*=     | =summary=, =monthly=, =upcoming=, =calendar=, =streaks=, =growth=, =growth_rate= |
-| =instrument.*= | =quote=, =valuation=, =price=, =forecast=, =dividend_record=, =dividends=, =payments=, =eps=, =drawdown= |
+| =instrument.*= | =quote=, =valuation=, =price=, =forecast=, =dividend_record=, =dividends=, =dividends_forecast=, =payments=, =eps=, =eps_forecast=, =pe_forecast=, =drawdown= |
+| =strategy.*=   | =compare=, =growth=, =income=, =drawdown=, =projection=, =projected_income= |
 
 The GTK client's *Widgets* page runs every one of them with its own defaults.
 

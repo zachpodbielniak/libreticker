@@ -153,6 +153,22 @@ Symbols' tags: =symbol=, =tag=, =source= (=user= or =computed=); an argument (or
 ** =screens=
 Every screen: =screen=, =description=, =builtin=, =query=.
 
+** =strategies=
+Every strategy: =strategy=, =label=, =sleeves= (=name weight%= each), =rebalance=, =drip=, =initial=, =monthly=, =cash_yield=, =builtin=.
+
+** =backtest=
+Strategies (arguments, or a list) replayed month by month ([[file:../user/strategies.org][strategies]]): =strategy=, =date=, =value=, =invested=, =income= (the month's), =cash=, =return_pct= (the month's, contributions aside). =from:= and =to:= set the window; =initial:= and =monthly:= replace the strategy's own.
+
+** =strategy_compare=
+One row a strategy: =strategy=, =from=, =to=, =final_value=, =invested=, =cagr=, =volatility=, =max_drawdown= (fractions), =income_total=, =income_last_year=, =income_yield=, =years_to_target= and =years_to_target_p10= (with =target_income:=; over =years:=, 30 by default), =issues=. A strategy that cannot run is a row of NULLs with the reason in =issues=. Takes =from:=, =to:=, =initial:=, =monthly:=.
+
+** =projection=
+One strategy projected by Monte Carlo, year by year: =strategy=, =year=, =value_p10= ... =value_p90= and =income_p10= ... =income_p90= (10th, 25th, 50th, 75th, 90th percentiles), =invested=, =depleted= (the share of paths at nothing). Takes =years:= (30), =paths:= (1000), =seed:= (42), =start:= (the strategy's initial), =monthly:=, =from:= (of the backtest drawn from).
+#+begin_src lql
+projection "30-30-30-10", years: 20, monthly: 1500
+| chart line, x: year, y: [value_p10, value_p50, value_p90]
+#+end_src
+
 * Functions
 | Function                   | Returns                                                   |
 |----------------------------+-----------------------------------------------------------|

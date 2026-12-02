@@ -19,10 +19,15 @@ Each =tests/test-*.c= is its own GTest binary; its log is =build/<type>/tests/<n
 =make test-live= runs the =/live/= tests against the real APIs: Yahoo always; SEC EDGAR when =TICKER_TEST_CONTACT= holds a contact e-mail; FMP, Alpha Vantage, Tiingo and Finnhub when =LIBRETICKER_<NAME>_KEY= is set. They check what a working provider must give for well-known symbols (KO pays quarterly; a price is positive), not exact numbers. Stooq's test skips with the reason while the site turns away non-browser clients.
 
 * The GTK client
-=test-gtk= runs the built =libreticker-gtk= (=TICKER_GTK=, set by =make tests= when the GTK client is built) on every page with =--screenshot= and checks for a valid PNG and a clean stderr: no GTK warnings, no criticals, no page that failed to finish. GTK needs a display, so the rendering cases skip without =WAYLAND_DISPLAY= or =DISPLAY=, or when the display refuses clients (a compositor error, a locked session); the option cases (=--help=, =--version=, =--license=, a bad option) always run.
+=test-gtk= runs the built =libreticker-gtk= (=TICKER_GTK=, set by =make tests= when the GTK client is built) on every page with =--screenshot= and checks for a valid PNG and a clean stderr: no GTK warnings, no criticals, no page that failed to finish. The rendering cases open windows, so they never run on the desktop: =make tests= runs =test-gtk= inside =tools/headless.sh= -- gowl on wlroots' headless backend (pixman), in a fresh short runtime directory, under a private D-Bus session started without the desktop's display or runtime directory, with GTK's software renderer and no portals -- which sets =LIBRETICKER_HEADLESS=1=. Without gowl, or outside that wrapper, the rendering cases skip (=TICKER_TEST_DESKTOP=1= runs them on the desktop on purpose); they skip too when the display refuses clients. The option cases (=--help=, =--version=, =--license=, a bad option) always run.
+
+To run one GUI case by hand, wrap it the same way:
+#+begin_src sh
+tools/headless.sh env TICKER_GTK=$PWD/build/release/libreticker-gtk build/release/tests/test-gtk -p /gtk/page/screens
+#+end_src
 
 * Sanitizers
-=make SANITIZE=1 tests= builds everything with AddressSanitizer and UBSan into =build/<type>-sanitize/= and runs the suite with =LSAN_OPTIONS= pointing at =tests/lsan.supp=. That file suppresses only process-lifetime caches of system libraries (fontconfig's pattern cache, Mesa's EGL display state), each by the library function that allocates, never by a libreticker function, so a leak in our code still fails even when a GTK or pango call sits on its stack. Add to it only with the same rule.
+=make SANITIZE=1 tests= builds everything with AddressSanitizer and UBSan into =build/<type>-sanitize/= and runs the suite with =LSAN_OPTIONS= pointing at =tests/lsan.supp=. That file suppresses only process-lifetime caches of system libraries (fontconfig's pattern and character-set caches, Mesa's EGL display state), each by the library function that allocates, never by a libreticker function, so a leak in our code still fails even when a GTK or pango call sits on its stack. Add to it only with the same rule.
 
 * What a test must cover
 New behaviour lands with tests in the same commit. Beyond the expected path, cover the edges that matter for the area: malformed and empty input, boundaries (overflow, zero, negative), cancellation, error propagation, and -- for anything persisted -- a fresh and an upgraded database.

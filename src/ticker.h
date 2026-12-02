@@ -33,6 +33,8 @@
 #include "providers/ticker-fixture-provider.h"
 #include "providers/ticker-demo-provider.h"
 
+#include "store/ticker-store.h"
+
 #undef TICKER_INSIDE
 
 #endif /* TICKER_H */

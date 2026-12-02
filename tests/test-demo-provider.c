@@ -16,6 +16,21 @@
 /* a fixed anchor: Wednesday 2026-12-02 */
 #define ANCHOR (ticker_day_from_ymd(2026, 12, 2))
 
+/* field-by-field: TickerBar has padding, so memcmp would compare garbage */
+static void
+assert_bars_equal(
+	const TickerBar *a,
+	const TickerBar *b
+){
+	g_assert_cmpint(a->day, ==, b->day);
+	g_assert_cmpint(a->open.units, ==, b->open.units);
+	g_assert_cmpint(a->high.units, ==, b->high.units);
+	g_assert_cmpint(a->low.units, ==, b->low.units);
+	g_assert_cmpint(a->close.units, ==, b->close.units);
+	g_assert_cmpint(a->adj_close.units, ==, b->adj_close.units);
+	g_assert_cmpint(a->volume, ==, b->volume);
+}
+
 static TickerBarSeries *
 history(
 	TickerProvider *provider,
@@ -95,8 +110,7 @@ test_deterministic(
 	g_assert_cmpuint(n, ==, ticker_bar_series_get_n_bars(y));
 	g_assert_cmpuint(n, >, 5000);
 	for (i = 0; i < n; i++)
-		g_assert_true(memcmp(ticker_bar_series_get_bar(x, i), ticker_bar_series_get_bar(y, i),
-			sizeof(TickerBar)) == 0);
+		assert_bars_equal(ticker_bar_series_get_bar(x, i), ticker_bar_series_get_bar(y, i));
 
 	/* the history ends on the anchor and at the advertised price */
 	g_assert_cmpint(ticker_bar_series_get_bar(x, n - 1)->day, ==, ANCHOR);

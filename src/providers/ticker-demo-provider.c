@@ -596,6 +596,7 @@ build_bars(
 		gdouble wiggle;
 		gdouble split;
 
+		memset(&bar, 0, sizeof bar);
 		split = split_factor_on(spec, g_array_index(days, TickerDay, i));
 		close = g_array_index(closes, gdouble, i);
 		open = i > 0 ? g_array_index(closes, gdouble, i - 1) : close;

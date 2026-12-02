@@ -108,6 +108,11 @@ $(OBJDIR)/clients/tui/%.o: clients/tui/%.c $(VERSION_H) | $(DEP_LIBS) $(LQL_TOOL
 	$(Q)$(CC) $(CFLAGS) $(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS)) $(CFLAGS_TUI_DEPS) \
 	    -Iclients/tui -c $< -o $@
 
+$(OBJDIR)/clients/mcp/%.o: clients/mcp/%.c $(VERSION_H) | $(DEP_LIBS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(CFLAGS) $(CFLAGS_MCP_DEPS) -Iclients/mcp -c $< -o $@
+
 $(OBJDIR)/clients/gtk/%.o: clients/gtk/%.c $(VERSION_H) | $(DEP_LIBS) $(LQL_TOOLS)
 	@$(MKDIR_P) $(dir $@)
 	@echo "  CC      $<"
@@ -152,6 +157,10 @@ $(TUI_BIN): $(TUI_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
 	@echo "  LD      $@"
 	$(Q)$(CC) -o $@ $(TUI_OBJS) $(LQL_TOOLS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_TUI_DEPS) $(LDFLAGS_DEPS)
 
+$(MCP_BIN): $(MCP_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS)
+	@echo "  LD      $@"
+	$(Q)$(CC) -o $@ $(MCP_OBJS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_MCP_DEPS) $(LDFLAGS_DEPS)
+
 $(GTK_BIN): $(GTK_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
 	@echo "  LD      $@"
 	$(Q)$(CC) -o $@ $(GTK_OBJS) $(LQL_TOOLS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_GTK_DEPS) $(LDFLAGS_DEPS)
@@ -170,6 +179,11 @@ $(OBJDIR)/tests/test-gtk-%.o: tests/test-gtk-%.c $(VERSION_H) | $(DEP_LIBS) $(LQ
 	@echo "  CC      $<"
 	$(Q)$(CC) $(TEST_CFLAGS) $(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS)) $(CFLAGS_GTK_DEPS) \
 	    -Iclients/gtk -c $< -o $@
+
+$(OBJDIR)/tests/test-mcp.o: tests/test-mcp.c $(VERSION_H) | $(DEP_LIBS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(TEST_CFLAGS) $(CFLAGS_MCP_DEPS) -Iclients/mcp -c $< -o $@
 
 $(OBJDIR)/tests/test-tui-%.o: tests/test-tui-%.c $(VERSION_H) | $(DEP_LIBS) $(LQL_TOOLS)
 	@$(MKDIR_P) $(dir $@)
@@ -192,6 +206,12 @@ $(OUTDIR)/tests/test-gtk-%: $(OBJDIR)/tests/test-gtk-%.o $(TEST_SUPPORT_OBJS) $(
 	@echo "  LD      $@"
 	$(Q)$(CC) -o $@ $< $(TEST_SUPPORT_OBJS) $(GTK_LIB_OBJS) $(LQL_TOOLS) $(HOST_LINK) \
 	    $(LDFLAGS) $(LDFLAGS_GTK_DEPS) $(LDFLAGS_DEPS)
+
+$(OUTDIR)/tests/test-mcp: $(OBJDIR)/tests/test-mcp.o $(TEST_SUPPORT_OBJS) $(MCP_LIB_OBJS) \
+                          $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  LD      $@"
+	$(Q)$(CC) -o $@ $< $(TEST_SUPPORT_OBJS) $(MCP_LIB_OBJS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_MCP_DEPS) $(LDFLAGS_DEPS)
 
 $(OUTDIR)/tests/test-tui-%: $(OBJDIR)/tests/test-tui-%.o $(TEST_SUPPORT_OBJS) $(TUI_LIB_OBJS) \
                             $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
@@ -224,6 +244,7 @@ tests: $(TEST_BINS) $(CLIENT_BINS)
 		   LSAN_OPTIONS=suppressions=$(CURDIR)/tests/lsan.supp:print_suppressions=0 \
 		   TICKER_CLI=$(CURDIR)/$(CLI_BIN) $(if $(filter yes,$(GTK)),TICKER_GTK=$(CURDIR)/$(GTK_BIN)) \
 		   $(if $(filter yes,$(TUI)),TICKER_TUI=$(CURDIR)/$(TUI_BIN)) \
+		   $(if $(filter yes,$(MCP)),TICKER_MCP=$(CURDIR)/$(MCP_BIN)) \
 		   $$run $$t $(TEST_ARGS) > $$t.log 2>&1; then \
 			pass=$$((pass + 1)); echo "  PASS    $$(basename $$t)"; \
 		else \
@@ -329,7 +350,7 @@ $(TYPELIB_FILE): $(GIR_FILE)
 install: all
 	$(INSTALL) -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBDIR) $(DESTDIR)$(PKGCONFIGDIR) \
 	    $(DESTDIR)$(INCLUDEDIR)/$(LIB_NAME) $(DESTDIR)$(DATADIR)/doc/libreticker
-	for b in $(CLI_BIN) $(if $(filter yes,$(TUI)),$(TUI_BIN)) $(if $(filter yes,$(GTK)),$(GTK_BIN)); do \
+	for b in $(CLIENT_BINS); do \
 		$(INSTALL) -m 755 $$b $(DESTDIR)$(BINDIR)/; done
 	$(INSTALL) -m 644 $(STATIC_LIB) $(DESTDIR)$(LIBDIR)/
 	$(INSTALL) -m 755 $(SHARED_LIB) $(DESTDIR)$(LIBDIR)/$(LIB_NAME).so.$(VERSION)
@@ -375,6 +396,7 @@ show-config:
 	@echo "clients:     $(CLIENTS)"
 	@echo "tui:         $(TUI)"
 	@echo "gtk:         $(GTK)"
+	@echo "mcp:         $(MCP)"
 
 help:
 	@echo "libreticker $(VERSION)"

@@ -683,6 +683,74 @@ table_value(
 	return lql_value_new_array(items);
 }
 
+/* @value as JSON; a double in the shortest form that reads back as the
+ * same number (70.2, not 70.200000000000003), everything else as LQL
+ * writes it */
+static void
+append_json_value(
+	GString  *out,
+	LqlValue *value
+){
+	guint i;
+
+	switch (lql_value_get_value_type(value)) {
+	case LQL_VALUE_TYPE_DOUBLE: {
+		gdouble d = lql_value_get_double(value);
+		gchar buffer[G_ASCII_DTOSTR_BUF_SIZE];
+		gint digits;
+
+		if (!isfinite(d)) {
+			g_string_append(out, "null");
+			return;
+		}
+		for (digits = 15; digits <= 17; digits++) {
+			g_autofree gchar *format = g_strdup_printf("%%.%dg", digits);
+
+			g_ascii_formatd(buffer, sizeof(buffer), format, d);
+			if (g_ascii_strtod(buffer, NULL) == d)
+				break;
+		}
+		g_string_append(out, buffer);
+		return;
+	}
+	case LQL_VALUE_TYPE_ARRAY: {
+		GPtrArray *items = lql_value_get_array(value);
+
+		g_string_append_c(out, '[');
+		for (i = 0; i < items->len; i++) {
+			if (i > 0)
+				g_string_append_c(out, ',');
+			append_json_value(out, g_ptr_array_index(items, i));
+		}
+		g_string_append_c(out, ']');
+		return;
+	}
+	case LQL_VALUE_TYPE_RECORD: {
+		LqlRecord *record = lql_value_get_record(value);
+
+		g_string_append_c(out, '{');
+		for (i = 0; i < lql_record_get_n_fields(record); i++) {
+			g_autoptr(LqlValue) name = lql_value_new_string(lql_record_get_field_name(record, i));
+			g_autofree gchar *key = lql_value_to_json(name);
+
+			if (i > 0)
+				g_string_append_c(out, ',');
+			g_string_append(out, key);
+			g_string_append_c(out, ':');
+			append_json_value(out, lql_record_get_field_value(record, i));
+		}
+		g_string_append_c(out, '}');
+		return;
+	}
+	default: {
+		g_autofree gchar *json = lql_value_to_json(value);
+
+		g_string_append(out, json);
+		return;
+	}
+	}
+}
+
 /**
  * ticker_command_result_format:
  * @self: a result
@@ -752,7 +820,6 @@ ticker_command_result_format(
 
 	case TICKER_OUTPUT_FORMAT_JSON: {
 		g_autoptr(LqlValue) value = NULL;
-		g_autofree gchar *json = NULL;
 
 		if (self->shape == TICKER_RESULT_SHAPE_TABLE) {
 			value = table_value(self->table);
@@ -765,8 +832,7 @@ ticker_command_result_format(
 				lql_value_new_string(self->text != NULL ? self->text : ""));
 			value = lql_value_new_record(wrapper);
 		}
-		json = lql_value_to_json(value);
-		g_string_append(out, json);
+		append_json_value(out, value);
 		g_string_append_c(out, '\n');
 		break;
 	}

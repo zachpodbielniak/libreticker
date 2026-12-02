@@ -3,7 +3,7 @@
 
 * The shape
 #+begin_example
- libreticker (CLI)   libreticker-tui   libreticker-gtk   [later: MCP, daemon, cmacs]
+ libreticker (CLI)   libreticker-tui   libreticker-gtk   libreticker-mcp   [later: daemon, cmacs]
         \                  |                 /                     /
          +-----------  TickerCommandRegistry  -------------------+
                                |
@@ -62,6 +62,9 @@ Everything that decides something lives in =libticker-1.0=. A client parses its 
 
 * The terminal client
 =clients/tui/= draws every frame into a =TickerTuiGrid= -- a rectangle of cells, each a character and a style -- with no terminal involved: =ticker-tui-app.c= holds the pages, cards (each running its widget asynchronously), the ':' line and the Query page; =ticker-tui-render.c= draws results (LQL's text chart canvas for charts, fitted tables, stat tiles). =ticker-tui-term.c= is the only ncurses code: it copies a grid to the screen, turns keys into =TickerTuiKey= values, and runs on the GLib main loop (stdin, =SIGWINCH= and quit signals through =g_unix_fd_add= / =g_unix_signal_add=). =--snapshot= writes a grid to a file, which is how the tests see the client.
+
+* The MCP server
+=clients/mcp/= turns the registry into MCP tools with mcp-glib: a tool a command, its JSON Schema from =ticker_command_dup_json_schema()=, hints from its flags, a =confirm= argument on destructive ones. Tools are deferred: a call converts its JSON arguments to an =LqlRecord= (=ticker_command_request_set_from_record()=), invokes the command through the context with the call's cancellable, and answers when it completes, with =ticker_command_result_format()='s JSON. Adding a command adds a tool; there is nothing MCP-specific to write.
 
 * The GTK client
 =clients/gtk/= is private code over the library; nothing in it decides anything:

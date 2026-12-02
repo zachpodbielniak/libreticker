@@ -16,6 +16,11 @@ leak:FcValueSave
 leak:FcValueListPrepend
 leak:FcValueListDuplicate
 leak:FcLangSetCopy
+# the character-set coverage pango caches per font for the process
+# (filled when a glyph is looked up; seen with the software renderer the
+# headless test compositor uses)
+leak:FcCharSetFindLeafCreate
+leak:FcCharSetPutLeaf
 
 # Mesa's EGL display state (the GL renderer that draws the screenshot)
 leak:dri2_add_config

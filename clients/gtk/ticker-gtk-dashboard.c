@@ -167,8 +167,13 @@ header_new(
 
 	/* one entry per parameter, under its description */
 	{
-		GtkWidget *params = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+		/* a flow box: the entries wrap onto more rows rather than widen the window */
+		GtkWidget *params = gtk_flow_box_new();
 
+		gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(params), GTK_SELECTION_NONE);
+		gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(params), 8);
+		gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(params), 12);
+		gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(params), 8);
 		gtk_widget_set_margin_top(params, 10);
 		for (i = 0; i < lql_record_get_n_fields(self->dashboard->params); i++) {
 			const gchar *name = lql_record_get_field_name(self->dashboard->params, i);
@@ -190,13 +195,14 @@ header_new(
 			gtk_widget_set_tooltip_text(entry, "Press Enter to apply");
 			gtk_editable_set_width_chars(GTK_EDITABLE(entry),
 				lql_value_get_value_type(lql_record_get_field_value(self->dashboard->params, i)) ==
-					LQL_VALUE_TYPE_ARRAY ? 52 : 12);
+					LQL_VALUE_TYPE_ARRAY ? 36 : 12);
 			g_object_set_data_full(G_OBJECT(entry), "ticker-param", g_strdup(name), g_free);
 			g_signal_connect(entry, "activate", G_CALLBACK(on_param_activate), self);
 			g_hash_table_insert(self->entries, g_strdup(name), entry);
 			gtk_box_append(GTK_BOX(group), caption);
 			gtk_box_append(GTK_BOX(group), entry);
-			gtk_box_append(GTK_BOX(params), group);
+			gtk_widget_set_halign(group, GTK_ALIGN_START);
+			gtk_flow_box_append(GTK_FLOW_BOX(params), group);
 		}
 		gtk_box_append(GTK_BOX(box), params);
 	}

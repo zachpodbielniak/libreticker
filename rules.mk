@@ -209,16 +209,21 @@ $(OUTDIR)/tests/test-%: $(OBJDIR)/tests/test-%.o $(TEST_SUPPORT_OBJS) $(CLI_LIB_
 # `make tests` builds and runs the hermetic suite: no network, no user
 # configuration (HOME and the XDG directories point into the build tree).
 # It depends on every client so the CLI tests never pass by skipping a
-# missing binary.
+# missing binary. GTK tests open windows: they run inside a private
+# headless compositor (tools/headless.sh, when gowl is installed) and
+# otherwise skip their rendering cases; never on the desktop.
+HEADLESS := $(if $(shell command -v gowl 2>/dev/null),$(CURDIR)/tools/headless.sh)
+
 tests: $(TEST_BINS) $(CLIENT_BINS)
 	@pass=0; fail=0; failed=""; \
 	home=$(CURDIR)/$(OUTDIR)/tests/home; rm -rf $$home; $(MKDIR_P) $$home; \
 	for t in $(TEST_BINS); do \
+		case "$$(basename $$t)" in test-gtk*) run="$(HEADLESS)";; *) run="";; esac; \
 		if HOME=$$home XDG_CONFIG_HOME=$$home/config XDG_DATA_HOME=$$home/data \
 		   XDG_CACHE_HOME=$$home/cache TICKER_TEST_LIVE=0 GSETTINGS_BACKEND=memory LIBRETICKER_NO_NETWORK=1 \
 		   LSAN_OPTIONS=suppressions=$(CURDIR)/tests/lsan.supp:print_suppressions=0 \
 		   TICKER_CLI=$(CURDIR)/$(CLI_BIN) $(if $(filter yes,$(GTK)),TICKER_GTK=$(CURDIR)/$(GTK_BIN)) \
-		   $$t $(TEST_ARGS) > $$t.log 2>&1; then \
+		   $$run $$t $(TEST_ARGS) > $$t.log 2>&1; then \
 			pass=$$((pass + 1)); echo "  PASS    $$(basename $$t)"; \
 		else \
 			fail=$$((fail + 1)); failed="$$failed $$(basename $$t)"; \
@@ -229,6 +234,25 @@ tests: $(TEST_BINS) $(CLIENT_BINS)
 	test $$fail -eq 0 || { echo "  failed:$$failed"; exit 1; }
 
 test: tests
+
+# Pictures of every page on the demo market, drawn in a private headless
+# compositor: build/<type>/screenshots/*.png.
+SCREENSHOT_PAGES := dashboard:overview dashboard:income dashboard:instrument dashboard:accounts \
+	dashboard:portfolio dashboard:watchlist dashboard:strategy-lab widgets screens lookup query import \
+	appearance new-widget edit-widget:income.monthly new-dashboard edit-dashboard:income
+
+screenshots: $(CLIENT_BINS)
+	@test -n "$(HEADLESS)" || { echo "screenshots need gowl, to draw in a headless compositor"; exit 1; }
+	@$(MKDIR_P) $(OUTDIR)/screenshots/home
+	$(Q)home=$(CURDIR)/$(OUTDIR)/screenshots/home; \
+	for p in $(SCREENSHOT_PAGES); do \
+		f=$(OUTDIR)/screenshots/$$(echo $$p | tr ':' '_').png; \
+		HOME=$$home XDG_CONFIG_HOME=$$home/config XDG_DATA_HOME=$$home/data XDG_CACHE_HOME=$$home/cache \
+		LIBRETICKER_NO_NETWORK=1 LIBRETICKER_DEMO_ANCHOR=2026-12-02 \
+		$(HEADLESS) $(CURDIR)/$(GTK_BIN) --database :memory: --demo --page $$p --size 1600x1000 \
+			--screenshot $(CURDIR)/$$f > /dev/null || exit 1; \
+		echo "  SHOT    $$f"; \
+	done
 
 # Live tests reach the real providers. They are never part of `tests`:
 # every test that needs the network checks TICKER_TEST_LIVE and skips

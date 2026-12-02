@@ -82,6 +82,8 @@ typedef struct
 	guint            settled;    /* consecutive checks with nothing loading */
 	guint            checks;
 	gint             status;
+	gint             shot_width;  /* --size, for a screenshot; 0: the window's */
+	gint             shot_height;
 } App;
 
 /* the theme the GTK client last used, from gtk.yaml beside config.yaml */
@@ -124,8 +126,9 @@ write_screenshot(
 	content = adw_application_window_get_content(ADW_APPLICATION_WINDOW(app->window));
 	/* lay the window out now: a window the compositor is not showing gets
 	 * no frames, so a page that changed since it was mapped is unallocated */
-	gtk_widget_allocate(GTK_WIDGET(app->window), gtk_widget_get_width(GTK_WIDGET(app->window)),
-		gtk_widget_get_height(GTK_WIDGET(app->window)), -1, NULL);
+	gtk_widget_allocate(GTK_WIDGET(app->window),
+		app->shot_width > 0 ? app->shot_width : gtk_widget_get_width(GTK_WIDGET(app->window)),
+		app->shot_height > 0 ? app->shot_height : gtk_widget_get_height(GTK_WIDGET(app->window)), -1, NULL);
 	width = gtk_widget_get_width(content);
 	height = gtk_widget_get_height(content);
 	snapshot = gtk_snapshot_new();
@@ -208,8 +211,15 @@ on_activate(
 		if (parts[1] != NULL)
 			ticker_gtk_window_set_page_param(app->window, parts[0], parts[1]);
 	}
-	if (opt_size != NULL && sscanf(opt_size, "%dx%d", &width, &height) == 2 && width > 200 && height > 200)
+	if (opt_size != NULL && sscanf(opt_size, "%dx%d", &width, &height) == 2 && width > 200 && height > 200) {
 		gtk_window_set_default_size(GTK_WINDOW(app->window), width, height);
+		/* a screenshot is laid out at the size asked for, whatever size the
+		 * compositor gives the window (a headless one may give less) */
+		if (opt_screenshot != NULL) {
+			app->shot_width = width;
+			app->shot_height = height;
+		}
+	}
 	gtk_window_present(GTK_WINDOW(app->window));
 	/* no entry starts focused: a focused entry selects its whole text */
 	gtk_window_set_focus(GTK_WINDOW(app->window), NULL);
@@ -230,7 +240,7 @@ main(
 	g_autoptr(GError) error = NULL;
 	g_autoptr(TickerConfig) config = NULL;
 	g_autofree gchar *theme = NULL;
-	App app = { NULL, NULL, NULL, 0, 0, 0 };
+	App app = { NULL, NULL, NULL, 0, 0, 0, 0, 0 };
 	gchar *no_args[] = { argv[0], NULL };
 	const gchar *palette_accels[] = { "<Control>k", NULL };
 	const gchar *refresh_accels[] = { "<Control>r", "F5", NULL };

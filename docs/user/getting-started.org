@@ -19,6 +19,8 @@ libreticker dividends list O --from -2y  # two years of payments, all four dates
 libreticker history get KO --from -1m    # daily prices
 libreticker fundamentals get JNJ         # P/E, yield, payout ratio, ...
 libreticker search symbols vanguard      # find symbols
+libreticker dividends summary KO JNJ O   # growth, streaks, yield, next payment
+libreticker dividends calendar O MAIN    # what to expect in the next three months
 #+end_src
 
 * The GTK client
@@ -29,10 +31,15 @@ libreticker-gtk --page dashboard:instrument --param symbol=VICI
 #+end_src
 Every card is an LQL widget; its menu shows, copies or duplicates the query. See [[file:gtk.org][the GTK client]] and [[file:dashboards.org][dashboards and widgets]].
 
-* The demo market
-Until real data providers arrive (version 0.3, see the [[file:../dev/roadmap.org][roadmap]]), libreticker serves a *synthetic demo market*: about two dozen well-known dividend stocks, REITs, MLPs, BDCs, ETFs and cash funds with twenty years of generated prices and dividend histories. Every record it produces is labelled =demo= in the =provider= column, and its company descriptions say "Synthetic demo data". *None of it is real market data.* It exists so every view has something realistic to show -- including a dividend cut (ET in 2020), specials (MAIN, HTGC), a 3:1 split (SCHD in 2024) and money-market yields that follow interest rates.
+* Real data, and the demo market
+libreticker asks real providers by default: Yahoo Finance for quotes, prices, dividends and search, and SEC EDGAR for reported earnings and revenue -- neither needs a key. EDGAR does ask for a contact, so set one before the first earnings query:
+#+begin_src yaml
+# ~/.config/libreticker/config.yaml
+user_agent: "libreticker you@example.com"
+#+end_src
+Keys for Financial Modeling Prep, Alpha Vantage, Tiingo or Finnhub add dividend dates, fundamentals and a second opinion on every dividend; see [[file:providers.org][data providers]].
 
-The demo is on by default; turn it off with =demo: false= in the [[file:configuration.org][configuration]] or =--no-demo= on the command line. Set =LIBRETICKER_DEMO_ANCHOR=2026-12-02= to make the demo end on a fixed day, which gives identical numbers on every run.
+The *synthetic demo market* is still there for trying things out without the network: =--demo= on any command (or =demo: true= in the configuration). It has about two dozen well-known dividend stocks, REITs, MLPs, BDCs, ETFs and cash funds with twenty years of generated prices and dividend histories. Every record it produces is labelled =demo= in the =provider= column, and its company descriptions say "Synthetic demo data". *None of it is real market data*, and it is never merged with real data. It includes a dividend cut (ET in 2020), specials (MAIN, HTGC), a 3:1 split (SCHD in 2024) and money-market yields that follow interest rates. Set =LIBRETICKER_DEMO_ANCHOR=2026-12-02= to make the demo end on a fixed day, which gives identical numbers on every run.
 
 * Where things are kept
 | What               | Where                                                  |

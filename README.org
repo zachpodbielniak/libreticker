@@ -8,6 +8,14 @@ git clone --recurse-submodules git@git-ssh.podbielniak.com:zachpodbielniak/libre
 cd libreticker && make -j8 && make tests
 #+end_src
 
+It works with real market data out of the box (Yahoo Finance and SEC EDGAR, no key; Financial Modeling Prep, Alpha Vantage, Tiingo and Finnhub with yours), merges every provider's dividend history into one record with all four dates, and reads it the way a dividend investor does: years of increases, growth, cuts, payout, the Chowder number, the next payment. A synthetic demo market (=--demo=) lets you try everything offline.
+
+#+begin_src sh
+libreticker dividends summary KO JNJ O SCHD     # the record of each payer
+libreticker dividends calendar O MAIN KO        # what is coming, by ex-date
+libreticker-gtk                                 # dashboards, lookup, LQL widgets
+#+end_src
+
 - Documentation: [[file:docs/00_index.org][docs/00_index.org]]
 - Building: [[file:docs/dev/building.org][docs/dev/building.org]]
 - Roadmap: [[file:docs/dev/roadmap.org][docs/dev/roadmap.org]]

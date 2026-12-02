@@ -18,13 +18,49 @@ libreticker keeps the actual payment history of every symbol, not just a yield: 
 
 Dates a provider did not report are empty rather than guessed. Payments that have been declared but not yet gone ex are included, so the coming calendar is real. Only regular payments count toward growth streaks and forward yield; specials are shown but kept apart.
 
+* Where the history comes from
+Each symbol's whole history is fetched (and cached for a day): the first real provider's, completed by every other provider that serves dividends -- the dates it lacks, payments it misses -- with disagreements on amounts noted rather than silently resolved. [[file:providers.org][Data providers]] describes the merge. A provider that reports amounts restated for splits (Yahoo) or as paid (Alpha Vantage, Tiingo, FMP) is brought to both: =amount= as paid, =adjusted= restated, using the splits the provider reports. A schedule the provider does not state is inferred from the gaps between payments (the median of the two gaps either side, so one late payment does not change it and a switch from quarterly to monthly shows where it happened).
+
+Yahoo does not mark special dividends: a company's extra or supplemental payments (MAIN's, for one) arrive as regular ones, which inflates its forward rate and can read as a schedule change. A provider that marks them, or your own fixture file, corrects it.
+
+* What a history says
+=libreticker dividends summary= (and the =dividend_stats= LQL source) reads each history:
+
+| Field                | Meaning                                                                                       |
+|----------------------+-----------------------------------------------------------------------------------------------|
+| =ttm=                | every distribution with an ex-date in the last twelve months, split-adjusted                  |
+| =forward=            | the last regular payment times its payments per year                                          |
+| =yield=              | =forward= over the latest price (a fraction: 0.05 is 5%)                                      |
+| =growth_1y= .. =growth_20y= | the annual growth of the year-end dividend rate over 1, 3, 5, 10 and 20 years (a fraction) |
+| =years_of_increases= | consecutive complete calendar years, ending last year, whose year-end rate rose               |
+| =years_without_cut=  | consecutive complete years without a cut                                                      |
+| =last_cut_year=      | the latest year whose rate fell more than 1%                                                  |
+| =payout_ratio=       | =ttm= over the trailing EPS (fundamentals, else the latest full-year diluted EPS reported to SEC) |
+| =chowder=            | the yield plus the five-year growth, in percent points (the "Chowder rule" number)            |
+| =next_ex_date=, =next_pay_date=, =next_amount= | the next payment: announced when known (=next_announced=), else projected from the schedule |
+| =frequency=          | the current regular schedule                                                                  |
+
+The *year-end rate* of a year is its last regular payment times its payments per year: the annual rate the company was paying as the year ended. Rates, not yearly totals, because an ex-date slipping from late December into January moves a payment between years, which would make one year look like a cut and the next like an increase. A year with an unknown schedule uses its total. The record only counts what the history holds: Yahoo's begins in 1962 for the oldest payers, so a streak longer than the history reads as the history's length.
+
+* The calendar
+=libreticker dividends calendar= (and the =dividend_calendar= LQL source) lists the payments with an ex-date in a window (today to three months out by default): those already known, paid or announced, and those projected from each symbol's regular schedule at its latest amount (=status= =projected=). A schedule that stopped two years before the window is not carried forward, and an irregular payer is not projected.
+
 * Commands
 #+begin_src sh
 libreticker dividends list O                       # the full history
 libreticker dividends list O --from -2y            # the last two years
 libreticker dividends list MAIN --regular-only     # without specials
-libreticker metric get KO dividends_per_share      # paid per year
+libreticker dividends summary KO JNJ O MAIN        # growth, streaks, yield, the next payment
+libreticker dividends calendar O MAIN KO --to +6m  # what to expect, by ex-date
+libreticker metric get KO dividends_per_share      # declared per year, as reported to SEC
 libreticker -f csv dividends list SCHD > schd-dividends.csv
 #+end_src
 
-Merging the histories of several providers, dividend growth rates, streaks, the income calendar and the dividends you actually received in your accounts arrive in versions 0.3 and 0.4 ([[file:../dev/roadmap.org][roadmap]]).
+In LQL:
+#+begin_src lql
+dividend_stats "KO", "JNJ", "PG", "O"
+| filter years_of_increases >= 25
+| fields symbol, years_of_increases, growth_5y, yield
+#+end_src
+
+The dividends you actually received in your accounts arrive with accounts in version 0.4 ([[file:../dev/roadmap.org][roadmap]]).

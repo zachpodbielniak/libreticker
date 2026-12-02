@@ -22,8 +22,8 @@ Symbols are normalised (=schd= is =SCHD=) and duplicates are read once. A symbol
 * Parameters
 | Parameter  | Sources                               | Meaning                                                           |
 |------------+---------------------------------------+-------------------------------------------------------------------|
-| =from=     | =history=, =dividends=, =metrics=     | the first date: =YYYY-MM-DD=, a timestamp, or an offset such as ="-5y"=, ="-6m"=, ="-30d"=; default: everything known (for =metrics=, the period's end) |
-| =to=       | =history=, =dividends=, =metrics=     | the last date, written the same way (="today"= too); default: today |
+| =from=     | =history=, =dividends=, =metrics=, =dividend_calendar= | the first date: =YYYY-MM-DD=, a timestamp, or an offset such as ="-5y"=, ="-6m"=, ="-30d"=; default: everything known (for =metrics=, the period's end) |
+| =to=       | =history=, =dividends=, =metrics=, =dividend_calendar= | the last date, written the same way (="today"= too); default: today |
 | =metric=   | =metrics= (required)                  | which reported metric, e.g. ="eps_diluted"=, ="revenue"=, ="dividends_per_share"= |
 | =refresh=  | all                                   | =true= asks the providers even when the cache is fresh            |
 | =offline=  | all                                   | =true= reads the cache only, never a provider                      |
@@ -90,6 +90,25 @@ Every symbol libreticker knows (from the providers that can list theirs, such as
 #+begin_src lql
 universe | filter kind == "fund" and fund_kind == "etf" | fields symbol, name
 #+end_src
+
+** =dividend_stats=
+What each symbol's dividend history says, one row per symbol (the definitions are in [[file:../user/dividends.org][dividends]]): =symbol=, =frequency=, =ttm=, =forward=, =yield=, =growth_1y=, =growth_3y=, =growth_5y=, =growth_10y=, =growth_20y= (fractions, null when the history is too short), =years_of_increases=, =years_without_cut=, =last_cut_year=, =payout_ratio=, =chowder=, =last_ex_date=, =last_pay_date=, =last_amount=, =next_ex_date=, =next_pay_date=, =next_amount=, =next_announced=, =payments=, =first_ex_date=. A symbol without a dividend history is left out.
+#+begin_src lql
+dividend_stats $symbols
+| filter years_of_increases >= 25 and is_not_null(growth_5y)
+| fields symbol, years_of_increases, growth_5y, yield, chowder
+| sort chowder DESC
+#+end_src
+
+** =dividend_calendar=
+The payments expected between =from= and =to= (today to three months out by default): the known ones, paid or announced, and those projected from each symbol's schedule, with the columns of =dividends= plus =status= (=paid=, =announced= or =projected=).
+#+begin_src lql
+dividend_calendar $symbols, to: "+6m"
+| summarize expected = sum(adjusted), by: {month = start_of_month(pay_date)}
+#+end_src
+
+* Null values
+A statistic that cannot be computed is null, and a comparison with null is never true: =filter growth_5y != null= keeps nothing. Use =is_not_null(growth_5y)= or =coalesce(growth_5y, 0)=.
 
 * Running queries
 #+begin_src sh

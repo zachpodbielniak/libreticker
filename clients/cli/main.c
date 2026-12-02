@@ -272,8 +272,9 @@ main(
 	/* the command, or help */
 	if (!ticker_command_line_parse(registry, (const gchar * const *)words->pdata, "cli", &parse, &error))
 		return fail(error);
-	if (parse.help_command != NULL) {
-		g_autofree gchar *help = ticker_command_line_help(parse.help_command);
+	if (parse.help_command != NULL || parse.help_group != NULL) {
+		g_autofree gchar *help = parse.help_command != NULL ? ticker_command_line_help(parse.help_command) :
+			ticker_command_line_group_help(registry, parse.help_group);
 
 		fputs(help, stdout);
 		ticker_command_line_clear(&parse);

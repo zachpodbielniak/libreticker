@@ -396,7 +396,7 @@ run_line(
 ){
 	g_auto(GStrv) words = ticker_command_line_split(line, NULL);
 	g_autoptr(GError) error = NULL;
-	TickerCommandLine parse = { NULL, NULL };
+	TickerCommandLine parse = { NULL, NULL, NULL };
 	TickerCommandResult *result;
 
 	g_assert_true(ticker_command_line_parse(ticker_context_get_commands(context), (const gchar * const *)words,

@@ -242,7 +242,7 @@ handle_run(
 	g_autofree const gchar **words = NULL;
 	const gchar *format_name = NULL;
 	gboolean confirmed = FALSE;
-	TickerCommandLine parse = { NULL, NULL };
+	TickerCommandLine parse = { NULL, NULL, NULL };
 	GError *error = NULL;
 	RunCall *call;
 	gint format = TICKER_OUTPUT_FORMAT_TEXT;
@@ -276,6 +276,8 @@ handle_run(
 	}
 	if (parse.request == NULL) {
 		g_autofree gchar *help = parse.help_command != NULL ? ticker_command_line_help(parse.help_command) :
+			parse.help_group != NULL ?
+			ticker_command_line_group_help(ticker_context_get_commands(self->context), parse.help_group) :
 			ticker_command_line_overview(ticker_context_get_commands(self->context));
 
 		answer(invocation, help, NULL);

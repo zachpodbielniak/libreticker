@@ -77,7 +77,7 @@ ok(
 	g_auto(GStrv) words = ticker_command_line_split(line, NULL);
 	g_autoptr(GError) error = NULL;
 	g_autoptr(TickerCommandResult) result = NULL;
-	TickerCommandLine parse = { NULL, NULL };
+	TickerCommandLine parse = { NULL, NULL, NULL };
 
 	g_assert_true(ticker_command_line_parse(ticker_context_get_commands(fixture->context),
 		(const gchar * const *)words, "test", &parse, &error));
@@ -475,6 +475,10 @@ test_service(
 	remote(client, &call, "", FALSE, NULL);
 	g_assert_no_error(call.error);
 	g_assert_nonnull(strstr(call.output, "quote get"));
+	remote_clear(&call);
+	remote(client, &call, "dividends", FALSE, NULL);
+	g_assert_no_error(call.error);
+	g_assert_true(g_str_has_prefix(call.output, "Usage: libreticker dividends COMMAND"));
 	remote_clear(&call);
 
 	/* failures arrive in the TICKER_ERROR domain, with their codes and messages */

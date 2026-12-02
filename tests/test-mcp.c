@@ -45,8 +45,16 @@ test_tools(
 	gboolean seen_quote = FALSE;
 	gboolean seen_delete = FALSE;
 
-	/* a tool a command, named with '_' */
-	g_assert_cmpuint(g_list_length(tools), ==, commands->len);
+	/* a tool a command but the chat's, named with '_' */
+	{
+		guint offered = 0;
+		guint i;
+
+		for (i = 0; i < commands->len; i++)
+			if (!g_str_has_prefix(ticker_command_get_name(g_ptr_array_index(commands, i)), "chat."))
+				offered++;
+		g_assert_cmpuint(g_list_length(tools), ==, offered);
+	}
 	for (l = tools; l != NULL; l = l->next) {
 		McpTool *tool = l->data;
 		JsonObject *schema = json_node_get_object(mcp_tool_get_input_schema(tool));
@@ -270,12 +278,14 @@ test_options(
 	const gchar *help[] = { NULL, "--help", NULL };
 	const gchar *list[] = { NULL, "--demo", "--database", ":memory:", "--list-tools", NULL };
 	const gchar *bad[] = { NULL, "extra", NULL };
+	const gchar *read_only[] = { NULL, "--demo", "--database", ":memory:", "--allow", "read", "--list-tools", NULL };
+	const gchar *bad_level[] = { NULL, "--allow", "root", NULL };
 
 	if (binary == NULL || !g_file_test(binary, G_FILE_TEST_IS_EXECUTABLE)) {
 		g_test_skip("libreticker-mcp was not built (TICKER_MCP)");
 		return;
 	}
-	help[0] = list[0] = bad[0] = binary;
+	help[0] = list[0] = bad[0] = read_only[0] = bad_level[0] = binary;
 	g_assert_true(g_spawn_sync(NULL, (gchar **)help, NULL, G_SPAWN_DEFAULT, NULL, NULL, &out, &err, &status, &error));
 	g_assert_true(g_spawn_check_wait_status(status, NULL));
 	g_assert_nonnull(strstr(out, "mcpServers"));
@@ -290,6 +300,58 @@ test_options(
 	g_assert_true(g_spawn_sync(NULL, (gchar **)bad, NULL, G_SPAWN_DEFAULT, NULL, NULL, &out, &err, &status, &error));
 	g_assert_false(g_spawn_check_wait_status(status, NULL));
 	g_assert_nonnull(strstr(err, "unexpected argument"));
+	g_clear_pointer(&out, g_free);
+	g_clear_pointer(&err, g_free);
+	g_assert_true(g_spawn_sync(NULL, (gchar **)read_only, NULL, G_SPAWN_DEFAULT, NULL, NULL, &out, &err, &status, &error));
+	g_assert_true(g_spawn_check_wait_status(status, NULL));
+	g_assert_nonnull(strstr(out, "quote_get"));
+	g_assert_null(strstr(out, "watchlist_add"));
+	g_clear_pointer(&out, g_free);
+	g_clear_pointer(&err, g_free);
+	g_assert_true(g_spawn_sync(NULL, (gchar **)bad_level, NULL, G_SPAWN_DEFAULT, NULL, NULL, &out, &err, &status, &error));
+	g_assert_false(g_spawn_check_wait_status(status, NULL));
+	g_assert_nonnull(strstr(err, "--allow is read, changes or all"));
+}
+
+static gboolean
+has_tool(
+	McpServer   *server,
+	const gchar *name
+){
+	GList *tools = mcp_server_list_tools(server);
+	GList *l;
+	gboolean found = FALSE;
+
+	for (l = tools; l != NULL; l = l->next)
+		found |= g_strcmp0(mcp_tool_get_name(l->data), name) == 0;
+	g_list_free_full(tools, g_object_unref);
+	return found;
+}
+
+/* --allow: read-only tools, then no deletes, then all; never the chat's */
+static void
+test_allow(
+	void
+){
+	g_autofree gchar *dir = NULL;
+	g_autoptr(TickerContext) context = demo_context(&dir);
+	g_autoptr(McpServer) read = ticker_mcp_server_new_full(context, TICKER_CHAT_PERMISSION_READ);
+	g_autoptr(McpServer) changes = ticker_mcp_server_new_full(context, TICKER_CHAT_PERMISSION_CHANGES);
+	g_autoptr(McpServer) all = ticker_mcp_server_new(context);
+
+	g_assert_true(has_tool(read, "quote_get"));
+	g_assert_true(has_tool(read, "query_run"));
+	g_assert_false(has_tool(read, "watchlist_add"));
+	g_assert_false(has_tool(read, "watchlist_delete"));
+	g_assert_true(has_tool(changes, "watchlist_add"));
+	g_assert_true(has_tool(changes, "alert_add"));
+	g_assert_false(has_tool(changes, "watchlist_delete"));
+	g_assert_true(has_tool(all, "watchlist_delete"));
+	g_assert_false(has_tool(read, "chat_send"));
+	g_assert_false(has_tool(changes, "chat_new"));
+	g_assert_false(has_tool(all, "chat_send"));
+	g_assert_false(has_tool(all, "chat_sessions"));
+	g_rmdir(dir);
 }
 
 int
@@ -301,6 +363,7 @@ main(
 
 	g_test_add_func("/mcp/tools", test_tools);
 	g_test_add_func("/mcp/arguments", test_arguments);
+	g_test_add_func("/mcp/allow", test_allow);
 	g_test_add_func("/mcp/stdio", test_stdio);
 	g_test_add_func("/mcp/options", test_options);
 	return g_test_run();

@@ -56,7 +56,10 @@ $(OBJDIR)/ticker-resources.o: $(LIB_RES_C)
 # sources change, so the headers we compile against match the archive.
 # ---------------------------------------------------------------------------
 
-.PHONY: dep-yaml-glib dep-orm-glib dep-lql
+.PHONY: dep-yaml-glib dep-orm-glib dep-lql dep-mcp-glib dep-ai-glib
+
+AI_GLIB_MAKE := $(MAKE) --no-print-directory -C $(AI_GLIB_DIR) MCP_GLIB_DIR=$(MCP_GLIB_DIR) \
+                YAML_GLIB_DIR=$(YAML_GLIB_DIR) HAVE_ONNXRUNTIME=0 DEBUG=0
 
 LQL_MAKE := $(MAKE) --no-print-directory -C $(LQL_DIR) DEBUG=$(DEBUG) SANITIZE=$(SANITIZE) \
             YAML_GLIB_DIR=$(YAML_GLIB_DIR)
@@ -67,6 +70,19 @@ dep-orm-glib:
 	$(Q)$(MAKE) --no-print-directory -C $(ORM_GLIB_DIR) DEBUG=$(DEBUG) ENABLE_SQLITE=1 lib
 dep-lql:
 	$(Q)$(LQL_MAKE) lib
+dep-mcp-glib:
+	$(Q)$(MAKE) --no-print-directory -C $(MCP_GLIB_DIR) build/libmcp-glib-1.0.a
+dep-ai-glib: dep-mcp-glib
+	$(Q)$(AI_GLIB_MAKE) static
+
+$(MCP_GLIB_LIB):
+	@test -f $(MCP_GLIB_DIR)/Makefile || { echo "deps/mcp-glib missing: run 'git submodule update --init'"; exit 1; }
+	$(Q)$(MAKE) --no-print-directory -C $(MCP_GLIB_DIR) build/libmcp-glib-1.0.a
+
+AI_GLIB_SOURCES := $(wildcard $(AI_GLIB_DIR)/src/*/*.[ch] $(AI_GLIB_DIR)/config.mk)
+$(AI_GLIB_LIB): $(AI_GLIB_SOURCES) | $(MCP_GLIB_LIB) $(YAML_GLIB_LIB)
+	@test -f $(AI_GLIB_DIR)/Makefile || { echo "deps/ai-glib missing: run 'git submodule update --init'"; exit 1; }
+	$(Q)$(AI_GLIB_MAKE) static
 
 $(YAML_GLIB_LIB):
 	@test -f $(YAML_GLIB_DIR)/Makefile || { echo "deps/yaml-glib missing: run 'git submodule update --init'"; exit 1; }
@@ -95,7 +111,7 @@ $(LQL_TOOLS): $(LQL_LIB) $(LQL_TOOLS_SOURCES) | $(YAML_GLIB_LIB)
 $(OBJDIR)/src/%.o: src/%.c $(VERSION_H) | $(DEP_LIBS)
 	@$(MKDIR_P) $(dir $@)
 	@echo "  CC      $<"
-	$(Q)$(CC) $(CFLAGS) -DTICKER_COMPILATION -DTICKER_PLUGIN_DIR='"$(PLUGINDIR)"' -c $< -o $@
+	$(Q)$(CC) $(CFLAGS) -DTICKER_COMPILATION -DTICKER_PLUGIN_DIR='"$(PLUGINDIR)"' -DTICKER_BINDIR='"$(BINDIR)"' -c $< -o $@
 
 $(OBJDIR)/clients/cli/%.o: clients/cli/%.c $(VERSION_H) | $(DEP_LIBS)
 	@$(MKDIR_P) $(dir $@)
@@ -424,6 +440,8 @@ distclean: clean
 	-$(MAKE) --no-print-directory -C $(LQL_DIR) clean
 	-$(MAKE) --no-print-directory -C $(YAML_GLIB_DIR) clean
 	-$(MAKE) --no-print-directory -C $(ORM_GLIB_DIR) clean
+	-$(MAKE) --no-print-directory -C $(MCP_GLIB_DIR) clean
+	-$(MAKE) --no-print-directory -C $(AI_GLIB_DIR) clean
 
 list-packages:
 	@echo $(FEDORA_PACKAGES)
@@ -435,7 +453,8 @@ show-config:
 	@echo "clients:     $(CLIENTS)"
 	@echo "tui:         $(TUI)"
 	@echo "gtk:         $(GTK)"
-	@echo "mcp:         $(MCP)"
+	@echo "mcp:         $(MCP) (vendored mcp-glib)"
+	@echo "chat:        yes (vendored ai-glib, CLI agents)"
 
 help:
 	@echo "libreticker $(VERSION)"

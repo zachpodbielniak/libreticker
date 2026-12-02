@@ -283,15 +283,63 @@ tool_description(
 }
 
 /**
+ * ticker_mcp_command_allowed:
+ * @command: a command
+ * @allow: what the server may offer
+ *
+ * Whether @command is a tool at @allow: read offers read-only commands,
+ * changes adds those that change what can be undone, all offers every
+ * one. The chat's own commands are never tools: an agent does not start
+ * chats.
+ *
+ * Returns: whether it is offered
+ */
+gboolean
+ticker_mcp_command_allowed(
+	TickerCommand        *command,
+	TickerChatPermission  allow
+){
+	TickerCommandFlags flags = ticker_command_get_flags(command);
+
+	if (g_str_has_prefix(ticker_command_get_name(command), "chat."))
+		return FALSE;
+	switch (allow) {
+	case TICKER_CHAT_PERMISSION_READ:
+		return (flags & TICKER_COMMAND_FLAG_READ_ONLY) != 0;
+	case TICKER_CHAT_PERMISSION_CHANGES:
+		return (flags & TICKER_COMMAND_FLAG_DESTRUCTIVE) == 0;
+	case TICKER_CHAT_PERMISSION_ALL:
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/**
  * ticker_mcp_server_new:
  * @context: the context the commands run in
  *
- * Returns: (transfer full): an MCP server with a tool per command, no
- *   transport yet
+ * Returns: (transfer full): an MCP server with a tool per command (but the
+ *   chat's), no transport yet
  */
 McpServer *
 ticker_mcp_server_new(
 	TickerContext *context
+){
+	return ticker_mcp_server_new_full(context, TICKER_CHAT_PERMISSION_ALL);
+}
+
+/**
+ * ticker_mcp_server_new_full:
+ * @context: the context the commands run in
+ * @allow: which commands become tools (ticker_mcp_command_allowed())
+ *
+ * Returns: (transfer full): an MCP server, no transport yet; a tool left
+ *   out cannot be called
+ */
+McpServer *
+ticker_mcp_server_new_full(
+	TickerContext        *context,
+	TickerChatPermission  allow
 ){
 	g_autoptr(GPtrArray) commands = NULL;
 	McpServer *mcp;
@@ -316,8 +364,11 @@ ticker_mcp_server_new(
 		g_autofree gchar *description = tool_description(command);
 		g_autoptr(McpTool) tool = mcp_tool_new(name, description);
 		g_autoptr(GError) error = NULL;
-		JsonNode *schema = input_schema(command, &error);
+		JsonNode *schema;
 
+		if (!ticker_mcp_command_allowed(command, allow))
+			continue;
+		schema = input_schema(command, &error);
 		if (schema == NULL) {
 			g_warning("%s: no input schema: %s", name, error->message);
 			continue;

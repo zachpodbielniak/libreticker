@@ -34,9 +34,12 @@ The server's instructions tell a client: =quote_get=, =dividends_list= or =divid
 | =--database FILE=, =--config FILE= | as for the CLI ([[file:configuration.org][configuration]]) |
 | =--demo=, =--no-demo=     | serve the synthetic demo market, or not                    |
 | =--list-tools=            | print every tool's name and title, and exit                |
+| =--allow LEVEL=           | which commands are tools: =read= (read-only ones), =changes= (no deletes) or =all= (the default) |
 | =--version=, =--license=, =-h= | the version, the AGPL-3.0-or-later license, help with examples |
 
 Standard output carries the protocol only; every log line goes to standard error. The server ends when the client closes the connection.
 
+The chat commands (=chat.*=) are never tools. The [[file:chat.org][chat]] runs this server for its agents with =--allow= set to the session's permission.
+
 * Building
-=libreticker-mcp= is built when mcp-glib (=mcp-glib-1.0=) is installed: it is part of the Immutablue images, built from source (https://gitlab.com/copyleft-games/mcp-glib); it has no Fedora package. =make MCP=no= leaves it out.
+=libreticker-mcp= is always built: mcp-glib is vendored (=deps/mcp-glib=, 1.0.2) and linked statically.

@@ -59,9 +59,6 @@ endif
 ifeq ($(GTK_SRCS),)
     GTK := no
 endif
-ifeq ($(MCP_SRCS),)
-    MCP := no
-endif
 
 # Tests: tests/test-*.c each become a binary. test-gtk-* link the GTK
 # client objects and are only built with GTK=yes; test-tui-* likewise.
@@ -71,9 +68,6 @@ ifneq ($(GTK),yes)
 endif
 ifneq ($(TUI),yes)
     TEST_SRCS := $(filter-out tests/test-tui-%,$(TEST_SRCS))
-endif
-ifneq ($(MCP),yes)
-    TEST_SRCS := $(filter-out tests/test-mcp%,$(TEST_SRCS))
 endif
 TEST_BINS := $(patsubst tests/%.c,$(OUTDIR)/tests/%,$(TEST_SRCS))
 TEST_PLUGIN_SOS := $(patsubst tests/plugins/%.c,$(OUTDIR)/tests/plugins/%.so,$(wildcard tests/plugins/*.c))
@@ -89,12 +83,13 @@ GTK_BIN    := $(OUTDIR)/libreticker-gtk
 MCP_BIN    := $(OUTDIR)/libreticker-mcp
 DAEMON_BIN := $(OUTDIR)/libretickerd
 
-DEP_LIBS := $(YAML_GLIB_LIB) $(ORM_GLIB_LIB) $(LQL_LIB)
+DEP_LIBS := $(YAML_GLIB_LIB) $(ORM_GLIB_LIB) $(LQL_LIB) $(MCP_GLIB_LIB) $(AI_GLIB_LIB)
 
 # Every object of the library and of the vendored archives is linked into
 # the executables, so every GType exists exactly once in the process.
 HOST_LINK := -Wl,--export-dynamic $(LIB_OBJS) $(LIB_RES_OBJ) \
-             -Wl,--whole-archive $(YAML_GLIB_LIB) $(ORM_GLIB_LIB) $(LQL_LIB) -Wl,--no-whole-archive
+             -Wl,--whole-archive $(YAML_GLIB_LIB) $(ORM_GLIB_LIB) $(LQL_LIB) -Wl,--no-whole-archive \
+             $(AI_GLIB_LIB) $(MCP_GLIB_LIB)
 
 CLIENTS := cli daemon $(if $(filter yes,$(TUI)),tui) $(if $(filter yes,$(GTK)),gtk) $(if $(filter yes,$(MCP)),mcp)
 CLIENT_BINS := $(CLI_BIN) $(DAEMON_BIN) $(if $(filter yes,$(TUI)),$(TUI_BIN)) $(if $(filter yes,$(GTK)),$(GTK_BIN)) \
@@ -112,7 +107,7 @@ gtk: $(GTK_BIN)
 mcp: $(MCP_BIN)
 daemon: $(DAEMON_BIN)
 plugins: $(PLUGIN_SOS)
-deps: dep-yaml-glib dep-orm-glib dep-lql
+deps: dep-yaml-glib dep-orm-glib dep-lql dep-mcp-glib dep-ai-glib
 
 include rules.mk
 

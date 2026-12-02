@@ -193,6 +193,169 @@ Flags: =read-only=
 libreticker alert list
 #+end_src
 
+* chat
+
+** =chat.cancel=
+Stop the agent.
+
+Stops the turn running in a session; "Stopped." is kept in its place.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =session= | integer | plain | yes | yes | 1 | The chat session |
+
+#+begin_src sh
+libreticker --remote chat cancel 3
+#+end_src
+
+** =chat.delete=
+Delete a chat session.
+
+Deletes a session, its messages and its images (stopping a turn running in it).
+
+Flags: =mutates= =destructive=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =session= | integer | plain | yes | yes | 1 | The chat session |
+
+#+begin_src sh
+libreticker --yes chat delete 3
+#+end_src
+
+** =chat.models=
+List a chat agent's models.
+
+The models an agent offers, its default first.
+
+Flags: =read-only=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =provider= | string | plain | yes | yes |  | The CLI agent |
+
+#+begin_src sh
+libreticker chat models claude-code
+#+end_src
+
+** =chat.new=
+Start a chat session.
+
+Starts a session with a CLI agent. What is not given comes from the chat section of config.yaml (Claude Code, its default model, read-only by default).
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =provider= | string | plain |  |  |  | The CLI agent (see chat providers) |
+| =model= | string | plain |  |  |  | Its model (see chat models); "" for its default |
+| =effort= | string | plain |  |  |  | low, medium, high, xhigh or max, as the agent takes; "" for its default |
+| =permission= | string | plain |  |  |  | What the agent may do: read, changes or all |
+| =title= | string | plain |  |  |  | The session's title |
+
+#+begin_src sh
+libreticker chat new
+libreticker chat new --provider codex-cli --effort high --permission changes
+#+end_src
+
+** =chat.providers=
+List the chat agents.
+
+The CLI agents a chat can use, whether each is installed, its default model, the efforts it takes and whether it can be sent images. Each agent uses its own login.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker chat providers
+#+end_src
+
+** =chat.rename=
+Rename a chat session.
+
+Gives a session another title.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =session= | integer | plain | yes | yes | 1 | The chat session |
+| =title= | string | plain | yes | yes |  | Its new title |
+
+#+begin_src sh
+libreticker chat rename 3 "Dividend ideas"
+#+end_src
+
+** =chat.send=
+Send a message to the agent.
+
+Sends a message (and images) in a session and waits for the agent's answer. The agent reaches libreticker through its MCP server, limited to the session's permission. Settings given here apply to the session from now on.
+
+Flags: =mutates= =network= =long-running=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =session= | integer | plain | yes | yes | 1 | The chat session |
+| =text= | string | plain | yes | yes |  | What to say |
+| =image= | list | plain |  |  |  | An image to send (PNG, JPEG, GIF, WebP; repeatable) |
+| =provider= | string | plain |  |  |  | The CLI agent (see chat providers) |
+| =model= | string | plain |  |  |  | Its model (see chat models); "" for its default |
+| =effort= | string | plain |  |  |  | low, medium, high, xhigh or max, as the agent takes; "" for its default |
+| =permission= | string | plain |  |  |  | What the agent may do: read, changes or all |
+
+#+begin_src sh
+libreticker chat send 3 "What does KO yield, and when is its next ex-dividend day?"
+libreticker chat send 3 "What is on this chart?" --image chart.png
+#+end_src
+
+** =chat.sessions=
+List the chat sessions.
+
+Every chat session, the most recent first, with its agent, model, effort and permission, and whether a turn is running in it.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker chat sessions
+#+end_src
+
+** =chat.set=
+Change a chat session.
+
+Changes a session's agent, model, effort, permission or title. Another agent starts its own session: it is given the conversation so far instead of resuming.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =session= | integer | plain | yes | yes | 1 | The chat session |
+| =provider= | string | plain |  |  |  | The CLI agent (see chat providers) |
+| =model= | string | plain |  |  |  | Its model (see chat models); "" for its default |
+| =effort= | string | plain |  |  |  | low, medium, high, xhigh or max, as the agent takes; "" for its default |
+| =permission= | string | plain |  |  |  | What the agent may do: read, changes or all |
+| =title= | string | plain |  |  |  | The session's title |
+
+#+begin_src sh
+libreticker chat set 3 --permission changes
+libreticker chat set 3 --provider codex-cli --model ""
+#+end_src
+
+** =chat.show=
+Show a chat session.
+
+A session's messages, oldest first: who, what, the libreticker tools the agent used, the images sent, what each turn cost.
+
+Flags: =read-only=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =session= | integer | plain | yes | yes | 1 | The chat session |
+
+#+begin_src sh
+libreticker chat show 3
+#+end_src
+
 * command
 
 ** =command.describe=

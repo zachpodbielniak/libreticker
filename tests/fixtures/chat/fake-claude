@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# fake-claude - stands in for the Claude Code CLI in libreticker's tests.
+#
+# It records how it was run in $FAKE_CLAUDE_LOG (a directory): its
+# arguments one per line (argv), the MCP config it was given (mcp.json),
+# its standard input (stdin) and its working directory (cwd). Then it
+# answers in Claude Code's stream-json, as $FAKE_CLAUDE_MODE says:
+#   ok       an answer with a tool call and its result (the default)
+#   fail     exits 1 with a message on standard error
+#   garbage  prints lines that are not JSON, then exits 0
+#   hang     sleeps (to be cancelled or timed out)
+#   empty    exits 0 without a word
+# The answer is $FAKE_CLAUDE_TEXT, or "KO yields **2.9%**." by default; the
+# session id it reports is $FAKE_CLAUDE_SESSION, or "fake-session-1".
+
+set -u
+
+log_dir="${FAKE_CLAUDE_LOG:-}"
+mode="${FAKE_CLAUDE_MODE:-ok}"
+text="${FAKE_CLAUDE_TEXT:-KO yields **2.9%**.}"
+session="${FAKE_CLAUDE_SESSION:-fake-session-1}"
+
+# the version probe some callers make
+if [[ "${1:-}" == "--version" ]]
+then
+	echo "2.0.0 (Claude Code)"
+	exit 0
+fi
+
+# what it was asked to do
+if [[ -n "${log_dir}" ]]
+then
+	mkdir -p "${log_dir}"
+	printf '%s\n' "$@" > "${log_dir}/argv"
+	pwd > "${log_dir}/cwd"
+	previous=""
+	for argument in "$@"
+	do
+		if [[ "${previous}" == "--mcp-config" && -f "${argument}" ]]
+		then
+			cp "${argument}" "${log_dir}/mcp.json"
+			stat -c '%a' "${argument}" > "${log_dir}/mcp.mode"
+		fi
+		previous="${argument}"
+	done
+	cat > "${log_dir}/stdin"
+else
+	cat > /dev/null
+fi
+
+# a string as JSON (quotes, backslashes, newlines)
+json_string () {
+	local value="${1}"
+
+	value="${value//\\/\\\\}"
+	value="${value//\"/\\\"}"
+	value="${value//$'\n'/\\n}"
+	printf '"%s"' "${value}"
+}
+
+case "${mode}" in
+	fail)
+		echo "fake-claude: not logged in" >&2
+		exit 1
+		;;
+	garbage)
+		echo "this is not json"
+		echo "{broken"
+		exit 0
+		;;
+	hang)
+		sleep 60
+		exit 0
+		;;
+	empty)
+		exit 0
+		;;
+esac
+
+printf '{"type":"system","subtype":"init","session_id":"%s","tools":["mcp__libreticker__quote_get"]}\n' "${session}"
+printf '{"type":"assistant","message":{"type":"message","content":[{"type":"thinking","thinking":"I should look KO up."}]},"session_id":"%s"}\n' "${session}"
+printf '{"type":"assistant","message":{"type":"message","content":[{"type":"tool_use","id":"toolu_1","name":"mcp__libreticker__dividends_summary","input":{"symbols":["KO"]}}]},"session_id":"%s"}\n' "${session}"
+printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"[{\\"symbol\\":\\"KO\\",\\"yield\\":0.029}]"}]},"session_id":"%s"}\n' "${session}"
+printf '{"type":"assistant","message":{"type":"message","content":[{"type":"text","text":%s}]},"session_id":"%s"}\n' "$(json_string "${text}")" "${session}"
+printf '{"type":"result","subtype":"success","is_error":false,"result":%s,"session_id":"%s","total_cost_usd":0.0123,"usage":{"input_tokens":10,"output_tokens":20}}\n' "$(json_string "${text}")" "${session}"
+exit 0

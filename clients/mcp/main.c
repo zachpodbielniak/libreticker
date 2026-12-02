@@ -32,6 +32,7 @@
 	"  libreticker-mcp                        # serve on stdio, for an MCP client\n" \
 	"  libreticker-mcp --demo                 # on the synthetic demo market\n" \
 	"  libreticker-mcp --list-tools           # the tools it offers, and exit\n" \
+	"  libreticker-mcp --allow read           # read-only tools only (what the chat starts with)\n" \
 	"\n" \
 	"An MCP client's configuration:\n" \
 	"  { \"mcpServers\": { \"libreticker\": { \"command\": \"libreticker-mcp\" } } }\n"
@@ -41,6 +42,7 @@ static gboolean opt_license = FALSE;
 static gboolean opt_demo = FALSE;
 static gboolean opt_no_demo = FALSE;
 static gboolean opt_list_tools = FALSE;
+static gchar *opt_allow = NULL;
 static gchar *opt_database = NULL;
 static gchar *opt_config = NULL;
 
@@ -48,6 +50,8 @@ static GOptionEntry option_entries[] = {
 	{ "version", 'V', 0, G_OPTION_ARG_NONE, &opt_version, "Print the version and exit", NULL },
 	{ "license", 0, 0, G_OPTION_ARG_NONE, &opt_license, "Print the license (AGPL-3.0-or-later) and exit", NULL },
 	{ "list-tools", 0, 0, G_OPTION_ARG_NONE, &opt_list_tools, "Print the tools offered and exit", NULL },
+	{ "allow", 0, 0, G_OPTION_ARG_STRING, &opt_allow,
+		"Which commands are tools: read (read-only), changes (no deletes) or all (the default)", "LEVEL" },
 	{ "database", 0, 0, G_OPTION_ARG_FILENAME, &opt_database, "Use this database", "FILE" },
 	{ "config", 0, 0, G_OPTION_ARG_FILENAME, &opt_config, "Read this configuration file", "FILE" },
 	{ "demo", 0, 0, G_OPTION_ARG_NONE, &opt_demo, "Serve the synthetic demo market first", NULL },
@@ -84,6 +88,7 @@ main(
 	g_autoptr(TickerContext) context = NULL;
 	g_autoptr(McpServer) server = NULL;
 	g_autoptr(McpStdioTransport) transport = NULL;
+	TickerChatPermission allow = TICKER_CHAT_PERMISSION_ALL;
 
 	g_log_set_writer_func(log_to_stderr, NULL, NULL);
 	options = g_option_context_new("- libreticker's commands as MCP tools, over stdio");
@@ -105,6 +110,17 @@ main(
 		g_printerr("libreticker-mcp: unexpected argument '%s' (see --help)\n", argv[1]);
 		return 2;
 	}
+	if (opt_allow != NULL) {
+		GEnumClass *levels = g_type_class_ref(TICKER_TYPE_CHAT_PERMISSION);
+		GEnumValue *level = g_enum_get_value_by_nick(levels, opt_allow);
+
+		allow = level != NULL ? (TickerChatPermission)level->value : (TickerChatPermission)-1;
+		g_type_class_unref(levels);
+		if (level == NULL) {
+			g_printerr("libreticker-mcp: --allow is read, changes or all, not '%s'\n", opt_allow);
+			return 2;
+		}
+	}
 
 	config = opt_config != NULL ? ticker_config_load(opt_config, &error) : ticker_config_load_default(&error);
 	if (config == NULL) {
@@ -122,7 +138,7 @@ main(
 		g_printerr("libreticker-mcp: %s\n", error->message);
 		return 6;
 	}
-	server = ticker_mcp_server_new(context);
+	server = ticker_mcp_server_new_full(context, allow);
 
 	/* --list-tools: the names and titles, one a line */
 	if (opt_list_tools) {

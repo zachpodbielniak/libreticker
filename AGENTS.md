@@ -34,7 +34,8 @@ make list-packages      # Fedora build packages
 - `src/ticker-types.h` — forward declarations
 - `src/ticker-error.h` — the `TICKER_ERROR` domain (codes are stable; append only)
 - `config.mk` / `rules.mk` / `Makefile` — build configuration, recipes, orchestration
-- `deps/` — submodules: libre-query-language, orm-glib, yaml-glib
+- `deps/` — submodules: libre-query-language, orm-glib, yaml-glib, mcp-glib, ai-glib (built against our mcp-glib/yaml-glib, `HAVE_ONNXRUNTIME=0`)
+- `src/chat/` — the AI chat: sessions (`TickerChatStore`), CLI agents (`TickerChatAgent`, ai-glib kept out of public headers), libreticker-mcp self-added with `--allow` from the session's permission
 - `docs/dev/architecture.org`, `docs/dev/roadmap.org`
 
 ## Testing

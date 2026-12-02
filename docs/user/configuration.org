@@ -37,6 +37,9 @@ plugins:
 | =providers.<capability>=      | (the default order)                       | The order for one capability                               |
 | =providers.fixture_directory= | =~/.config/libreticker/fixtures=          | Where the fixture provider reads its files                 |
 | =cache.<capability>=          | see below                                 | Seconds before cached data is fetched again (0: always)    |
+| =chat.provider=               | =claude-code=                             | The agent a new [[file:chat.org][chat]] session uses    |
+| =chat.model=, =chat.effort=   | the agent's own defaults                  | Its model and effort                                       |
+| =chat.permission=             | =read=                                    | What its agent may do: =read=, =changes= or =all=          |
 | =plugins.enabled=             | =true=                                    | Load provider plugins at all                               |
 | =plugins.directories=         | none                                      | Directories searched for plugins before the default ones   |
 | =plugins.disabled=            | none                                      | Plugins (by name) found but not loaded                     |

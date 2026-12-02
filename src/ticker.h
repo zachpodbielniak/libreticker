@@ -55,6 +55,10 @@
 #include "service/ticker-scheduler.h"
 #include "service/ticker-dbus.h"
 #include "plugin/ticker-plugin.h"
+#include "chat/ticker-chat-store.h"
+#include "chat/ticker-chat-providers.h"
+#include "chat/ticker-markdown.h"
+#include "chat/ticker-chat-agent.h"
 
 #include "store/ticker-store.h"
 

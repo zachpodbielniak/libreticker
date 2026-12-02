@@ -101,6 +101,10 @@ struct _TickerContext
 	TickerAlerts          *alerts;
 	gulong                 alerts_handler;
 	GPtrArray             *plugins;
+	TickerChatStore       *chat_store;
+	gulong                 chat_store_handler;
+	TickerChatAgent       *chat_agent;
+	gulong                 chat_agent_handler;
 	GPtrArray             *importers;       /* loaded on first use */
 	GPtrArray             *classifiers;     /* loaded on first use */
 	GPtrArray             *screens;         /* the screen catalogue, loaded on first use */
@@ -136,6 +140,14 @@ ticker_context_dispose(
 	self->collections_handler = 0;
 	g_clear_object(&self->collections);
 	g_clear_pointer(&self->plugins, g_ptr_array_unref);
+	if (self->chat_agent != NULL && self->chat_agent_handler != 0)
+		g_signal_handler_disconnect(self->chat_agent, self->chat_agent_handler);
+	self->chat_agent_handler = 0;
+	g_clear_object(&self->chat_agent);
+	if (self->chat_store != NULL && self->chat_store_handler != 0)
+		g_signal_handler_disconnect(self->chat_store, self->chat_store_handler);
+	self->chat_store_handler = 0;
+	g_clear_object(&self->chat_store);
 	if (self->alerts != NULL && self->alerts_handler != 0)
 		g_signal_handler_disconnect(self->alerts, self->alerts_handler);
 	self->alerts_handler = 0;
@@ -242,6 +254,35 @@ add_http_provider(
 		ticker_http_provider_set_user_agent(provider, ticker_config_get_user_agent(self->config));
 	ticker_market_service_add_provider(self->market, provider);
 	g_object_unref(provider);
+}
+
+/* a chat changed: a DATA_CHANGED event, detail "chat" */
+static void
+on_chat_changed(
+	TickerChatStore *store,
+	gint64           session_id,
+	gpointer         user_data
+){
+	g_autoptr(TickerEvent) event = ticker_event_new(TICKER_EVENT_DATA_CHANGED, NULL, "chat");
+
+	(void)store;
+	(void)session_id;
+	ticker_context_emit_event(user_data, event);
+}
+
+/* a chat turn ended: its agent may have changed anything through
+ * libreticker-mcp, another process, so everything is read again */
+static void
+on_chat_turn_finished(
+	TickerChatAgent *agent,
+	TickerChatTurn  *turn,
+	gpointer         user_data
+){
+	g_autoptr(TickerEvent) event = ticker_event_new(TICKER_EVENT_DATA_CHANGED, NULL, "external");
+
+	(void)agent;
+	(void)turn;
+	ticker_context_emit_event(user_data, event);
 }
 
 /* alert rules changed: a DATA_CHANGED event, detail "alerts" */
@@ -372,6 +413,11 @@ ticker_context_new(
 		self);
 	self->alerts = ticker_alerts_new(self->store);
 	self->alerts_handler = g_signal_connect(self->alerts, "changed", G_CALLBACK(on_alerts_changed), self);
+	self->chat_store = ticker_chat_store_new(self->store, NULL);
+	self->chat_store_handler = g_signal_connect(self->chat_store, "changed", G_CALLBACK(on_chat_changed), self);
+	self->chat_agent = ticker_chat_agent_new(self->chat_store, self->config);
+	self->chat_agent_handler = g_signal_connect(self->chat_agent, "turn-finished",
+		G_CALLBACK(on_chat_turn_finished), self);
 
 	self->commands = ticker_command_registry_new();
 	ticker_commands_register_builtin(self->commands);
@@ -710,6 +756,37 @@ ticker_context_get_catalog_problems(
 	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
 
 	return self->problems;
+}
+
+/**
+ * ticker_context_get_chat_store:
+ * @self: a context
+ *
+ * Returns: (transfer none): the chat sessions and their messages
+ */
+TickerChatStore *
+ticker_context_get_chat_store(
+	TickerContext *self
+){
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+
+	return self->chat_store;
+}
+
+/**
+ * ticker_context_get_chat_agent:
+ * @self: a context
+ *
+ * Returns: (transfer none): what runs chat turns; every client shares it,
+ *   so each sees the others' running turns
+ */
+TickerChatAgent *
+ticker_context_get_chat_agent(
+	TickerContext *self
+){
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+
+	return self->chat_agent;
 }
 
 /**

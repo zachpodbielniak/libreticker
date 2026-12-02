@@ -222,6 +222,8 @@ main(
 	g_test_add_data_func("/gtk/page/widgets", "widgets", test_page);
 	g_test_add_data_func("/gtk/page/query", "query", test_page);
 	g_test_add_data_func("/gtk/page/lookup", "lookup", test_page);
+	g_test_add_data_func("/gtk/page/import", "import", test_page);
+	g_test_add_data_func("/gtk/page/accounts", "dashboard:accounts", test_page);
 	g_test_add_data_func("/gtk/page/appearance", "appearance", test_page);
 	g_test_add_func("/gtk/page/unknown", test_unknown_page);
 	g_test_add_func("/gtk/search", test_search);

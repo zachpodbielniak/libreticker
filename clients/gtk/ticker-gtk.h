@@ -146,6 +146,22 @@ ticker_gtk_query_page_new(
 );
 
 GtkWidget *
+ticker_gtk_import_page_new(
+	TickerContext *context
+);
+
+void
+ticker_gtk_import_page_open(
+	GtkWidget   *page,
+	const gchar *path
+);
+
+gboolean
+ticker_gtk_import_page_is_busy(
+	GtkWidget *page
+);
+
+GtkWidget *
 ticker_gtk_lookup_page_new(
 	TickerContext *context
 );
@@ -214,6 +230,12 @@ void
 ticker_gtk_window_lookup(
 	TickerGtkWindow *self,
 	const gchar     *text
+);
+
+void
+ticker_gtk_window_import(
+	TickerGtkWindow *self,
+	const gchar     *path
 );
 
 /* ---------------------------------------------------------------------------

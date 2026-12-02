@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: market.performance
+title: "One-year performance"
+description: "Total return over the last year (dividends reinvested), as a percentage."
+kind: chart
+size: [4, 2]
+params:
+  symbols:
+    default: [SCHD, VOO, VIG, JEPI, O]
+    description: "The symbols to compare"
+query: |
+  history $symbols, from: "-1y"
+  | window base = first(adj_close), by: symbol, sort: date
+  | fields date, symbol, growth = round((adj_close / base - 1) * 100, 2)
+  | chart line, x: date, y: growth, by: symbol, y_label: "total return %", hline: 0

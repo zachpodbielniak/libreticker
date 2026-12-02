@@ -30,7 +30,8 @@ G_DEFINE_ENUM_TYPE(TickerParamKind, ticker_param_kind,
 G_DEFINE_FLAGS_TYPE(TickerParamFlags, ticker_param_flags,
 	G_DEFINE_ENUM_VALUE(TICKER_PARAM_FLAG_NONE, "none"),
 	G_DEFINE_ENUM_VALUE(TICKER_PARAM_FLAG_REQUIRED, "required"),
-	G_DEFINE_ENUM_VALUE(TICKER_PARAM_FLAG_POSITIONAL, "positional"))
+	G_DEFINE_ENUM_VALUE(TICKER_PARAM_FLAG_POSITIONAL, "positional"),
+	G_DEFINE_ENUM_VALUE(TICKER_PARAM_FLAG_VERBATIM, "verbatim"))
 
 /* the qdata keys holding a parameter's kind and flags */
 static GQuark

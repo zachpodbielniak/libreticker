@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: instrument
+title: Instrument
+description: "One symbol in depth: price, forecast, dividends, earnings and drawdown."
+icon: find-location-symbolic
+params:
+  symbol:
+    default: O
+    description: "The symbol to examine"
+items:
+  - instrument.quote
+  - instrument.valuation
+  - instrument.price
+  - instrument.forecast
+  - instrument.dividends
+  - instrument.payments
+  - instrument.eps
+  - instrument.drawdown

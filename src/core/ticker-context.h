@@ -128,6 +128,11 @@ ticker_context_get_commands(
 	TickerContext *self
 );
 
+GPtrArray *
+ticker_context_get_catalog_problems(
+	TickerContext *self
+);
+
 void
 ticker_context_emit_event(
 	TickerContext *self,

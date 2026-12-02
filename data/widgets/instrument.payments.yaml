@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: instrument.payments
+title: "Payment history"
+description: "The latest payments with all four dates."
+kind: table
+size: [2, 2]
+params:
+  symbol:
+    default: O
+    description: "The symbol to show"
+formats:
+  amount: money
+  adjusted: money
+query: |
+  dividends $symbol
+  | sort ex_date DESC
+  | limit 16
+  | fields ex_date, pay_date, amount, adjusted, kind, frequency, declared_date, record_date

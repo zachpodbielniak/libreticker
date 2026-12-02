@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: income.monthly
+title: "Dividends per share, by month"
+description: "What one share of each symbol paid, month by month (specials included)."
+kind: chart
+size: [4, 2]
+params:
+  symbols:
+    default: [O, MAIN, KO, JNJ, ABBV, EPD, VICI, SCHD]
+    description: "The payers to follow"
+formats:
+  income: money
+query: |
+  dividends $symbols, from: "-2y", to: "today"
+  | summarize income = sum(amount), by: {month = start_of_month(pay_date), symbol}
+  | sort month
+  | chart stacked_bar, x: month, y: income, by: symbol, y_label: "per share"

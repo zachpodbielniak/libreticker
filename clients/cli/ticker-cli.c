@@ -467,6 +467,7 @@ ticker_cli_exit_code(
 		return TICKER_CLI_EXIT_FAILED;
 	switch ((TickerError)error->code) {
 	case TICKER_ERROR_INVALID_ARGUMENT:
+	case TICKER_ERROR_QUERY:
 		return TICKER_CLI_EXIT_USAGE;
 	case TICKER_ERROR_NOT_FOUND:
 		return TICKER_CLI_EXIT_NOT_FOUND;
@@ -487,7 +488,6 @@ ticker_cli_exit_code(
 	case TICKER_ERROR_OVERFLOW:
 	case TICKER_ERROR_PARSE:
 	case TICKER_ERROR_CANCELLED:
-	case TICKER_ERROR_QUERY:
 		break;
 	}
 	return TICKER_CLI_EXIT_FAILED;

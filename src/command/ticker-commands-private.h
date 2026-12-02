@@ -23,6 +23,16 @@ ticker_commands_register_system(
 );
 
 void
+ticker_commands_register_query(
+	TickerCommandRegistry *registry
+);
+
+void
+ticker_commands_register_dashboard(
+	TickerCommandRegistry *registry
+);
+
+void
 ticker_commands_register_market(
 	TickerCommandRegistry *registry
 );

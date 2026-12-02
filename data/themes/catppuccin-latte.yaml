@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: catppuccin-latte
+label: Catppuccin Latte
+dark: false
+colors:
+  background: "#e6e9ef"
+  panel: "#dce0e8"
+  surface: "#eff1f5"
+  foreground: "#4c4f69"
+  muted: "#6c6f85"
+  grid: "#ccd0da"
+  accent: "#8839ef"
+  gain: "#40a02b"
+  loss: "#d20f39"
+  warning: "#df8e1d"
+series: ["#1e66f5", "#40a02b", "#fe640b", "#8839ef", "#179299", "#df8e1d", "#ea76cb", "#04a5e5"]

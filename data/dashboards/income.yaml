@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: income
+title: Income
+description: "Dividend payments: what was paid, what is coming, and how fast it grows."
+icon: wallet-symbolic
+params:
+  symbols:
+    default: [O, MAIN, KO, JNJ, ABBV, EPD, VICI, SCHD]
+    description: "The payers to follow"
+items:
+  - income.summary
+  - { widget: market.yields, size: [2, 1] }
+  - income.monthly
+  - income.calendar
+  - income.growth_rate
+  - { widget: income.growth, size: [4, 2], params: { symbols: [KO, JNJ, ABBV, O, SCHD] } }

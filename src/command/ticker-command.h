@@ -92,6 +92,8 @@ ticker_param_kind_get_type(
  * @TICKER_PARAM_FLAG_REQUIRED: must be given
  * @TICKER_PARAM_FLAG_POSITIONAL: may be given without its name on the
  *   command line, in declaration order; a list parameter takes the rest
+ * @TICKER_PARAM_FLAG_VERBATIM: a list's elements are taken as given, not
+ *   split on commas (for elements that contain commas themselves)
  *
  * How a parameter is given.
  */
@@ -99,7 +101,8 @@ typedef enum /*< flags >*/
 {
 	TICKER_PARAM_FLAG_NONE       = 0,
 	TICKER_PARAM_FLAG_REQUIRED   = 1 << 0,
-	TICKER_PARAM_FLAG_POSITIONAL = 1 << 1
+	TICKER_PARAM_FLAG_POSITIONAL = 1 << 1,
+	TICKER_PARAM_FLAG_VERBATIM   = 1 << 2
 } TickerParamFlags;
 
 GType

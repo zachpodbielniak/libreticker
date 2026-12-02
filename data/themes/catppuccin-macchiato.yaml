@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: catppuccin-macchiato
+label: Catppuccin Macchiato
+dark: true
+colors:
+  background: "#24273a"
+  panel: "#1e2030"
+  surface: "#2c2f45"
+  foreground: "#cad3f5"
+  muted: "#a5adcb"
+  grid: "#494d64"
+  accent: "#c6a0f6"
+  gain: "#a6da95"
+  loss: "#ed8796"
+  warning: "#eed49f"
+series: ["#8aadf4", "#a6da95", "#f5a97f", "#c6a0f6", "#8bd5ca", "#eed49f", "#f5bde6", "#91d7e3"]

@@ -59,7 +59,7 @@ Prices and amounts are shown as numbers; the exact values (to six decimal places
 |--------+---------------------------------------------------------------------|
 |      0 | Success                                                             |
 |      1 | The command failed for another reason                               |
-|      2 | Bad usage: unknown command, option or argument value                |
+|      2 | Bad usage: unknown command, option or argument value, or an invalid LQL query |
 |      3 | Not found: no provider or record has what was asked for              |
 |      4 | A data provider failed: network, rate limit, credentials            |
 |      5 | The command deletes or overwrites data and was not confirmed (=--yes=) |

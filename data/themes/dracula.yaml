@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: dracula
+label: Dracula
+dark: true
+colors:
+  background: "#282a36"
+  panel: "#21222c"
+  surface: "#303341"
+  foreground: "#f8f8f2"
+  muted: "#a0a8cd"
+  grid: "#44475a"
+  accent: "#bd93f9"
+  gain: "#50fa7b"
+  loss: "#ff5555"
+  warning: "#f1fa8c"
+series: ["#8be9fd", "#50fa7b", "#ffb86c", "#bd93f9", "#ff79c6", "#f1fa8c", "#9aedfe", "#ff6e6e"]

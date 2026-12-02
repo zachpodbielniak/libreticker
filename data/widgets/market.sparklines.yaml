@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: market.sparklines
+title: "Three months"
+description: "Each symbol's closing price over three months."
+kind: chart
+size: [2, 2]
+params:
+  symbols:
+    default: [SCHD, VOO, O, KO, MAIN, EPD]
+    description: "The symbols to show"
+query: |
+  history $symbols, from: "-3m"
+  | fields date, symbol, close
+  | chart sparkline, x: date, y: close, by: symbol

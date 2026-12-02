@@ -424,12 +424,14 @@ coerce(
 		g_auto(GStrv) result = NULL;
 		guint i;
 
+		gboolean verbatim = (ticker_param_get_flags(pspec) & TICKER_PARAM_FLAG_VERBATIM) != 0;
+
 		if (G_VALUE_HOLDS(source, G_TYPE_STRV)) {
 			GStrvBuilder *split = g_strv_builder_new();
 			const gchar * const *given = g_value_get_boxed(source);
 
 			for (i = 0; given != NULL && given[i] != NULL; i++) {
-				g_auto(GStrv) parts = is_text ? g_strsplit(given[i], ",", -1) : NULL;
+				g_auto(GStrv) parts = is_text && !verbatim ? g_strsplit(given[i], ",", -1) : NULL;
 
 				if (parts != NULL)
 					g_strv_builder_addv(split, (const gchar **)parts);
@@ -442,7 +444,7 @@ coerce(
 			text = value_as_text(source);
 			if (text == NULL)
 				goto wrong_type;
-			items = g_strsplit(text, ",", -1);
+			items = verbatim ? g_strsplit(text, "\x01", 1) : g_strsplit(text, ",", -1);
 		}
 		for (i = 0; items[i] != NULL; i++) {
 			gchar *item;
@@ -454,12 +456,13 @@ coerce(
 			if (item == NULL)
 				return FALSE;
 			/* a symbol listed twice is listed once */
-			if (g_hash_table_contains(seen, item)) {
+			if (!verbatim && g_hash_table_contains(seen, item)) {
 				g_free(item);
 				continue;
 			}
 			g_strv_builder_add(builder, item);
-			g_hash_table_add(seen, item);
+			if (verbatim || !g_hash_table_add(seen, item))
+				g_free(item);
 		}
 		result = g_strv_builder_end(builder);
 		g_value_set_boxed(out, result);

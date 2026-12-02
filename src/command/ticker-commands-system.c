@@ -339,6 +339,8 @@ ticker_commands_register_builtin(
 ){
 	ticker_commands_register_system(registry);
 	ticker_commands_register_market(registry);
+	ticker_commands_register_query(registry);
+	ticker_commands_register_dashboard(registry);
 }
 
 /**

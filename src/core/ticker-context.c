@@ -9,6 +9,8 @@
 
 #include "ticker.h"
 #include "../command/ticker-commands-private.h"
+#include "../theme/ticker-theme-private.h"
+#include "../dashboard/ticker-widget-private.h"
 
 G_DEFINE_ENUM_TYPE(TickerEventKind, ticker_event_kind,
 	G_DEFINE_ENUM_VALUE(TICKER_EVENT_MARKET_UPDATED, "market-updated"),
@@ -82,6 +84,11 @@ struct _TickerContext
 	TickerStore           *store;
 	TickerMarketService   *market;
 	TickerCommandRegistry *commands;
+	LqlEnvironment        *lql;
+	GPtrArray             *themes;          /* loaded on first use */
+	GPtrArray             *widgets;
+	GPtrArray             *dashboards;
+	GPtrArray             *problems;        /* catalogue files that failed */
 	gulong                 updated_handler;
 };
 
@@ -106,6 +113,11 @@ ticker_context_dispose(
 		g_signal_handler_disconnect(self->market, self->updated_handler);
 	self->updated_handler = 0;
 	g_clear_object(&self->commands);
+	g_clear_pointer(&self->lql, g_object_unref);
+	g_clear_pointer(&self->themes, g_ptr_array_unref);
+	g_clear_pointer(&self->widgets, g_ptr_array_unref);
+	g_clear_pointer(&self->dashboards, g_ptr_array_unref);
+	g_clear_pointer(&self->problems, g_ptr_array_unref);
 	g_clear_object(&self->market);
 	g_clear_object(&self->store);
 	g_clear_object(&self->config);
@@ -136,7 +148,7 @@ static void
 ticker_context_init(
 	TickerContext *self
 ){
-	(void)self;
+	self->problems = g_ptr_array_new_with_free_func(g_free);
 }
 
 /* forwards the market service's ::updated as an event */
@@ -386,4 +398,290 @@ ticker_context_invoke_sync(
 	g_object_unref(result);
 	g_main_context_pop_thread_default(context);
 	return answer;
+}
+
+/**
+ * ticker_context_get_lql:
+ * @context: a context
+ *
+ * The context's LQL environment: every LQL built-in plus libreticker's
+ * sources (see ticker_lql_register()), created on first use. Queries
+ * are limited to five million rows and two minutes.
+ *
+ * Returns: (transfer none): the environment
+ */
+LqlEnvironment *
+ticker_context_get_lql(
+	TickerContext *context
+){
+	g_autoptr(GError) error = NULL;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), NULL);
+
+	if (context->lql == NULL) {
+		context->lql = lql_environment_new();
+		lql_environment_set_limit(context->lql, LQL_LIMIT_MAX_ROWS, 5000000);
+		lql_environment_set_limit(context->lql, LQL_LIMIT_TIMEOUT_MS, 120000);
+		if (!ticker_lql_register(context, context->lql, &error))
+			g_critical("cannot register libreticker's LQL sources: %s", error->message);
+	}
+	return context->lql;
+}
+
+/* $XDG_CONFIG_HOME/libreticker/<kind>, beside the configuration file */
+static gchar *
+user_catalog_dir(
+	TickerContext *self,
+	const gchar   *kind
+){
+	g_autofree gchar *dir = g_path_get_dirname(ticker_config_get_path(self->config));
+
+	return g_build_filename(dir, kind, NULL);
+}
+
+/* the theme catalogue, loaded once */
+static GPtrArray *
+themes(
+	TickerContext *self
+){
+	if (self->themes == NULL) {
+		g_autofree gchar *dir = user_catalog_dir(self, "themes");
+
+		self->themes = ticker_themes_load(dir, self->problems);
+	}
+	return self->themes;
+}
+
+/**
+ * ticker_context_list_themes:
+ * @context: a context
+ *
+ * Returns: (transfer container) (element-type TickerTheme): every theme,
+ *   built-in ones first
+ */
+GPtrArray *
+ticker_context_list_themes(
+	TickerContext *context
+){
+	GPtrArray *list;
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), NULL);
+
+	list = g_ptr_array_new_with_free_func((GDestroyNotify)ticker_theme_unref);
+	for (i = 0; i < themes(context)->len; i++)
+		g_ptr_array_add(list, ticker_theme_ref(g_ptr_array_index(themes(context), i)));
+	return list;
+}
+
+/**
+ * ticker_context_lookup_theme:
+ * @context: a context
+ * @name: a theme name
+ *
+ * Returns: (transfer full) (nullable): the theme, or %NULL
+ */
+TickerTheme *
+ticker_context_lookup_theme(
+	TickerContext *context,
+	const gchar   *name
+){
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), NULL);
+
+	for (i = 0; i < themes(context)->len; i++) {
+		TickerTheme *theme = g_ptr_array_index(themes(context), i);
+
+		if (g_strcmp0(theme->name, name) == 0)
+			return ticker_theme_ref(theme);
+	}
+	return NULL;
+}
+
+/**
+ * ticker_context_get_theme:
+ * @context: a context
+ *
+ * The configured theme; an unknown name falls back to catppuccin-mocha,
+ * and that to the first theme there is.
+ *
+ * Returns: (transfer full): the theme
+ */
+TickerTheme *
+ticker_context_get_theme(
+	TickerContext *context
+){
+	TickerTheme *theme;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), NULL);
+
+	theme = ticker_context_lookup_theme(context, ticker_config_get_theme(context->config));
+	if (theme == NULL)
+		theme = ticker_context_lookup_theme(context, "catppuccin-mocha");
+	if (theme == NULL && themes(context)->len > 0)
+		theme = ticker_theme_ref(g_ptr_array_index(themes(context), 0));
+	return theme;
+}
+
+/**
+ * ticker_context_get_catalog_problems:
+ * @context: a context
+ *
+ * Why theme, widget or dashboard files could not be loaded, one message
+ * each, for clients to show.
+ *
+ * Returns: (transfer none) (element-type utf8): the messages
+ */
+GPtrArray *
+ticker_context_get_catalog_problems(
+	TickerContext *context
+){
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), NULL);
+
+	return context->problems;
+}
+
+/* the widget catalogue, loaded once */
+static GPtrArray *
+widgets(
+	TickerContext *self
+){
+	if (self->widgets == NULL) {
+		g_autofree gchar *dir = user_catalog_dir(self, "widgets");
+
+		self->widgets = ticker_widgets_load(dir, self->problems);
+	}
+	return self->widgets;
+}
+
+/* the dashboard catalogue, loaded once */
+static GPtrArray *
+dashboards(
+	TickerContext *self
+){
+	if (self->dashboards == NULL) {
+		g_autofree gchar *dir = user_catalog_dir(self, "dashboards");
+
+		self->dashboards = ticker_dashboards_load(dir, self->problems);
+	}
+	return self->dashboards;
+}
+
+/**
+ * ticker_context_list_widgets:
+ * @context: a context
+ *
+ * Returns: (transfer container) (element-type TickerWidget): every widget,
+ *   built-in ones first
+ */
+GPtrArray *
+ticker_context_list_widgets(
+	TickerContext *context
+){
+	GPtrArray *list;
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), NULL);
+
+	list = g_ptr_array_new_with_free_func((GDestroyNotify)ticker_widget_unref);
+	for (i = 0; i < widgets(context)->len; i++)
+		g_ptr_array_add(list, ticker_widget_ref(g_ptr_array_index(widgets(context), i)));
+	return list;
+}
+
+/**
+ * ticker_context_lookup_widget:
+ * @context: a context
+ * @id: a widget id
+ *
+ * Returns: (transfer full) (nullable): the widget
+ */
+TickerWidget *
+ticker_context_lookup_widget(
+	TickerContext *context,
+	const gchar   *id
+){
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), NULL);
+
+	for (i = 0; i < widgets(context)->len; i++) {
+		TickerWidget *widget = g_ptr_array_index(widgets(context), i);
+
+		if (g_strcmp0(widget->id, id) == 0)
+			return ticker_widget_ref(widget);
+	}
+	return NULL;
+}
+
+/**
+ * ticker_context_list_dashboards:
+ * @context: a context
+ *
+ * Returns: (transfer container) (element-type TickerDashboard): every
+ *   dashboard, built-in ones first
+ */
+GPtrArray *
+ticker_context_list_dashboards(
+	TickerContext *context
+){
+	GPtrArray *list;
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), NULL);
+
+	list = g_ptr_array_new_with_free_func((GDestroyNotify)ticker_dashboard_unref);
+	for (i = 0; i < dashboards(context)->len; i++)
+		g_ptr_array_add(list, ticker_dashboard_ref(g_ptr_array_index(dashboards(context), i)));
+	return list;
+}
+
+/**
+ * ticker_context_lookup_dashboard:
+ * @context: a context
+ * @id: a dashboard id
+ *
+ * Returns: (transfer full) (nullable): the dashboard
+ */
+TickerDashboard *
+ticker_context_lookup_dashboard(
+	TickerContext *context,
+	const gchar   *id
+){
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), NULL);
+
+	for (i = 0; i < dashboards(context)->len; i++) {
+		TickerDashboard *dashboard = g_ptr_array_index(dashboards(context), i);
+
+		if (g_strcmp0(dashboard->id, id) == 0)
+			return ticker_dashboard_ref(dashboard);
+	}
+	return NULL;
+}
+
+/**
+ * ticker_context_reload_catalogs:
+ * @context: a context
+ *
+ * Forgets the loaded themes, widgets and dashboards so they are read
+ * again (after the person saved a new one), and announces it with a
+ * %TICKER_EVENT_DATA_CHANGED event whose detail is "catalogs".
+ */
+void
+ticker_context_reload_catalogs(
+	TickerContext *context
+){
+	g_autoptr(TickerEvent) event = NULL;
+
+	g_return_if_fail(TICKER_IS_CONTEXT(context));
+
+	g_clear_pointer(&context->themes, g_ptr_array_unref);
+	g_clear_pointer(&context->widgets, g_ptr_array_unref);
+	g_clear_pointer(&context->dashboards, g_ptr_array_unref);
+	g_ptr_array_set_size(context->problems, 0);
+	event = ticker_event_new(TICKER_EVENT_DATA_CHANGED, NULL, "catalogs");
+	ticker_context_emit_event(context, event);
 }

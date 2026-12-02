@@ -13,6 +13,7 @@
 #include <math.h>
 
 #include "ticker-commands-private.h"
+#include "../market/ticker-market-rows-private.h"
 
 /* ---------------------------------------------------------------------------
  * quote.get
@@ -47,51 +48,9 @@ quote_done(
 	}
 
 	table = lql_table_new();
-	lql_table_add_column(table, "symbol", LQL_VALUE_TYPE_STRING);
-	lql_table_add_column(table, "price", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "change", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "change_pct", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "previous_close", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "open", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "high", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "low", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "volume", LQL_VALUE_TYPE_INT);
-	lql_table_add_column(table, "currency", LQL_VALUE_TYPE_STRING);
-	lql_table_add_column(table, "time", LQL_VALUE_TYPE_TIMESTAMP);
-	lql_table_add_column(table, "provider", LQL_VALUE_TYPE_STRING);
-	for (i = 0; i < quotes->len; i++) {
-		g_autoptr(LqlRecord) row = NULL;
-		TickerQuote *quote;
-		TickerDecimal change;
-		gdouble percent;
-		gboolean have_change;
-
-		quote = g_ptr_array_index(quotes, i);
-		have_change = ticker_quote_get_change(quote, &change, &percent);
-		row = lql_record_new();
-		lql_record_take(row, "symbol", lql_value_new_string(quote->symbol));
-		lql_record_take(row, "price", ticker_commands_decimal_value(&quote->price));
-		lql_record_take(row, "change", have_change ? ticker_commands_decimal_value(&change) :
-			lql_value_new_null());
-		/* a percentage, rounded to hundredths, as people read it */
-		lql_record_take(row, "change_pct", have_change ?
-			lql_value_new_double(round(percent * 10000.0) / 100.0) : lql_value_new_null());
-		lql_record_take(row, "previous_close", quote->has_previous_close ?
-			ticker_commands_decimal_value(&quote->previous_close) : lql_value_new_null());
-		lql_record_take(row, "open", quote->has_range ? ticker_commands_decimal_value(&quote->open) :
-			lql_value_new_null());
-		lql_record_take(row, "high", quote->has_range ? ticker_commands_decimal_value(&quote->high) :
-			lql_value_new_null());
-		lql_record_take(row, "low", quote->has_range ? ticker_commands_decimal_value(&quote->low) :
-			lql_value_new_null());
-		lql_record_take(row, "volume", quote->volume >= 0 ? lql_value_new_int(quote->volume) :
-			lql_value_new_null());
-		lql_record_take(row, "currency", lql_value_new_string(quote->currency));
-		lql_record_take(row, "time", quote->market_time != 0 ?
-			lql_value_new_timestamp(quote->market_time) : lql_value_new_null());
-		lql_record_take(row, "provider", ticker_commands_string_value(quote->provider));
-		lql_table_add_row(table, row);
-	}
+	ticker_rows_quote_columns(table);
+	for (i = 0; i < quotes->len; i++)
+		lql_table_take_row(table, ticker_rows_quote(g_ptr_array_index(quotes, i)));
 	answer = ticker_command_result_new_table(table);
 	for (i = 0; failures != NULL && failures[i] != NULL; i++)
 		ticker_command_result_add_warning(answer, failures[i]);
@@ -137,29 +96,9 @@ history_done(
 		return;
 	}
 	table = lql_table_new();
-	lql_table_add_column(table, "date", LQL_VALUE_TYPE_TIMESTAMP);
-	lql_table_add_column(table, "open", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "high", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "low", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "close", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "adj_close", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "volume", LQL_VALUE_TYPE_INT);
-	for (i = 0; i < ticker_bar_series_get_n_bars(bars); i++) {
-		g_autoptr(LqlRecord) row = NULL;
-		const TickerBar *bar;
-
-		bar = ticker_bar_series_get_bar(bars, i);
-		row = lql_record_new();
-		lql_record_take(row, "date", ticker_commands_day_value(bar->day));
-		lql_record_take(row, "open", ticker_commands_decimal_value(&bar->open));
-		lql_record_take(row, "high", ticker_commands_decimal_value(&bar->high));
-		lql_record_take(row, "low", ticker_commands_decimal_value(&bar->low));
-		lql_record_take(row, "close", ticker_commands_decimal_value(&bar->close));
-		lql_record_take(row, "adj_close", ticker_commands_decimal_value(&bar->adj_close));
-		lql_record_take(row, "volume", bar->volume >= 0 ? lql_value_new_int(bar->volume) :
-			lql_value_new_null());
-		lql_table_add_row(table, row);
-	}
+	ticker_rows_bar_columns(table, FALSE);
+	for (i = 0; i < ticker_bar_series_get_n_bars(bars); i++)
+		lql_table_take_row(table, ticker_rows_bar(NULL, ticker_bar_series_get_bar(bars, i)));
 	ticker_command_invocation_return_result(invocation, ticker_command_result_new_table(table));
 }
 
@@ -206,35 +145,13 @@ dividends_done(
 	}
 	regular_only = ticker_command_invocation_get_boolean(invocation, "regular_only");
 	table = lql_table_new();
-	lql_table_add_column(table, "ex_date", LQL_VALUE_TYPE_TIMESTAMP);
-	lql_table_add_column(table, "pay_date", LQL_VALUE_TYPE_TIMESTAMP);
-	lql_table_add_column(table, "amount", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "adjusted", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "kind", LQL_VALUE_TYPE_STRING);
-	lql_table_add_column(table, "frequency", LQL_VALUE_TYPE_STRING);
-	lql_table_add_column(table, "record_date", LQL_VALUE_TYPE_TIMESTAMP);
-	lql_table_add_column(table, "declared_date", LQL_VALUE_TYPE_TIMESTAMP);
-	lql_table_add_column(table, "provider", LQL_VALUE_TYPE_STRING);
+	ticker_rows_dividend_columns(table, FALSE);
 	for (i = 0; i < dividends->len; i++) {
-		g_autoptr(LqlRecord) row = NULL;
-		TickerDividend *d;
+		TickerDividend *d = g_ptr_array_index(dividends, i);
 
-		d = g_ptr_array_index(dividends, i);
 		if (regular_only && d->kind != TICKER_DIVIDEND_KIND_REGULAR)
 			continue;
-		row = lql_record_new();
-		lql_record_take(row, "ex_date", ticker_commands_day_value(d->ex_day));
-		lql_record_take(row, "pay_date", ticker_commands_day_value(d->pay_day));
-		lql_record_take(row, "amount", ticker_commands_decimal_value(&d->amount));
-		lql_record_take(row, "adjusted", ticker_commands_decimal_value(&d->adjusted_amount));
-		lql_record_take(row, "kind", lql_value_new_string(
-			ticker_enum_to_nick(TICKER_TYPE_DIVIDEND_KIND, d->kind)));
-		lql_record_take(row, "frequency", lql_value_new_string(
-			ticker_enum_to_nick(TICKER_TYPE_DIVIDEND_FREQUENCY, d->frequency)));
-		lql_record_take(row, "record_date", ticker_commands_day_value(d->record_day));
-		lql_record_take(row, "declared_date", ticker_commands_day_value(d->declared_day));
-		lql_record_take(row, "provider", ticker_commands_string_value(d->provider));
-		lql_table_add_row(table, row);
+		lql_table_take_row(table, ticker_rows_dividend(d, FALSE));
 	}
 	ticker_command_invocation_return_result(invocation, ticker_command_result_new_table(table));
 }
@@ -280,24 +197,9 @@ splits_done(
 		return;
 	}
 	table = lql_table_new();
-	lql_table_add_column(table, "date", LQL_VALUE_TYPE_TIMESTAMP);
-	lql_table_add_column(table, "ratio", LQL_VALUE_TYPE_STRING);
-	lql_table_add_column(table, "factor", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "provider", LQL_VALUE_TYPE_STRING);
-	for (i = 0; i < splits->len; i++) {
-		g_autoptr(LqlRecord) row = NULL;
-		TickerSplit *split;
-
-		split = g_ptr_array_index(splits, i);
-		row = lql_record_new();
-		lql_record_take(row, "date", ticker_commands_day_value(split->day));
-		lql_record_take(row, "ratio", lql_value_new_string_take(g_strdup_printf("%u:%u",
-			split->numerator, split->denominator)));
-		lql_record_take(row, "factor", lql_value_new_double((gdouble)split->numerator /
-			(gdouble)split->denominator));
-		lql_record_take(row, "provider", ticker_commands_string_value(split->provider));
-		lql_table_add_row(table, row);
-	}
+	ticker_rows_split_columns(table, FALSE);
+	for (i = 0; i < splits->len; i++)
+		lql_table_take_row(table, ticker_rows_split(g_ptr_array_index(splits, i), FALSE));
 	ticker_command_invocation_return_result(invocation, ticker_command_result_new_table(table));
 }
 
@@ -328,9 +230,7 @@ fundamentals_done(
 	g_autoptr(TickerCommandInvocation) invocation = user_data;
 	g_autoptr(TickerFundamentals) fundamentals = NULL;
 	g_autoptr(LqlRecord) record = NULL;
-	g_auto(GStrv) metrics = NULL;
 	GError *error;
-	guint i;
 
 	error = NULL;
 	fundamentals = ticker_market_service_fundamentals_finish(TICKER_MARKET_SERVICE(source), result,
@@ -339,17 +239,7 @@ fundamentals_done(
 		ticker_command_invocation_return_error(invocation, error);
 		return;
 	}
-	record = lql_record_new();
-	lql_record_take(record, "symbol", lql_value_new_string(fundamentals->symbol));
-	lql_record_take(record, "as_of", ticker_commands_day_value(fundamentals->as_of));
-	metrics = ticker_fundamentals_list_metrics(fundamentals);
-	for (i = 0; metrics[i] != NULL; i++) {
-		gdouble value;
-
-		ticker_fundamentals_get(fundamentals, metrics[i], &value);
-		lql_record_take(record, metrics[i], lql_value_new_double(value));
-	}
-	lql_record_take(record, "provider", ticker_commands_string_value(fundamentals->provider));
+	record = ticker_rows_fundamentals(fundamentals);
 	ticker_command_invocation_return_result(invocation, ticker_command_result_new_record(record));
 }
 
@@ -390,27 +280,9 @@ metric_done(
 		return;
 	}
 	table = lql_table_new();
-	lql_table_add_column(table, "period_end", LQL_VALUE_TYPE_TIMESTAMP);
-	lql_table_add_column(table, "fiscal_year", LQL_VALUE_TYPE_INT);
-	lql_table_add_column(table, "period", LQL_VALUE_TYPE_STRING);
-	lql_table_add_column(table, "value", LQL_VALUE_TYPE_DOUBLE);
-	lql_table_add_column(table, "unit", LQL_VALUE_TYPE_STRING);
-	lql_table_add_column(table, "filed", LQL_VALUE_TYPE_TIMESTAMP);
-	for (i = 0; i < ticker_metric_series_get_n_points(series); i++) {
-		g_autoptr(LqlRecord) row = NULL;
-		const TickerMetricPoint *point;
-
-		point = ticker_metric_series_get_point(series, i);
-		row = lql_record_new();
-		lql_record_take(row, "period_end", ticker_commands_day_value(point->period_end));
-		lql_record_take(row, "fiscal_year", point->fiscal_year != 0 ?
-			lql_value_new_int(point->fiscal_year) : lql_value_new_null());
-		lql_record_take(row, "period", lql_value_new_string(point->fiscal_period));
-		lql_record_take(row, "value", lql_value_new_double(point->value));
-		lql_record_take(row, "unit", ticker_commands_string_value(series->unit));
-		lql_record_take(row, "filed", ticker_commands_day_value(point->filed));
-		lql_table_add_row(table, row);
-	}
+	ticker_rows_metric_columns(table, FALSE);
+	for (i = 0; i < ticker_metric_series_get_n_points(series); i++)
+		lql_table_take_row(table, ticker_rows_metric(series, ticker_metric_series_get_point(series, i), FALSE));
 	ticker_command_invocation_return_result(invocation, ticker_command_result_new_table(table));
 }
 
@@ -450,25 +322,7 @@ profile_done(
 		ticker_command_invocation_return_error(invocation, error);
 		return;
 	}
-	record = lql_record_new();
-	lql_record_take(record, "symbol", lql_value_new_string(profile->symbol));
-	lql_record_take(record, "name", ticker_commands_string_value(profile->name));
-	lql_record_take(record, "kind", lql_value_new_string(
-		ticker_enum_to_nick(TICKER_TYPE_INSTRUMENT_KIND, profile->kind)));
-	if (profile->kind == TICKER_INSTRUMENT_KIND_FUND)
-		lql_record_take(record, "fund_kind", lql_value_new_string(
-			ticker_enum_to_nick(TICKER_TYPE_FUND_KIND, profile->fund_kind)));
-	lql_record_take(record, "exchange", ticker_commands_string_value(profile->exchange));
-	lql_record_take(record, "currency", lql_value_new_string(profile->currency));
-	lql_record_take(record, "sector", ticker_commands_string_value(profile->sector));
-	lql_record_take(record, "industry", ticker_commands_string_value(profile->industry));
-	lql_record_take(record, "country", ticker_commands_string_value(profile->country));
-	lql_record_take(record, "cik", ticker_commands_string_value(profile->cik));
-	lql_record_take(record, "cusip", ticker_commands_string_value(profile->cusip));
-	lql_record_take(record, "isin", ticker_commands_string_value(profile->isin));
-	lql_record_take(record, "website", ticker_commands_string_value(profile->website));
-	lql_record_take(record, "description", ticker_commands_string_value(profile->description));
-	lql_record_take(record, "provider", ticker_commands_string_value(profile->provider));
+	record = ticker_rows_profile(profile);
 	ticker_command_invocation_return_result(invocation, ticker_command_result_new_record(record));
 }
 

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: overview
+title: Market
+description: "The watched symbols today: moves, yields and a year of performance."
+icon: view-grid-symbolic
+params:
+  symbols:
+    default: [SCHD, VYM, VIG, VOO, JEPI, O, KO, JNJ, PG, ABBV, MAIN, EPD, VICI, SGOV]
+    description: "The symbols to watch"
+items:
+  - market.pulse
+  - { widget: instrument.quote, params: { symbol: "^GSPC" } }
+  - market.movers
+  - market.watchlist
+  - { widget: market.performance, params: { symbols: [SCHD, VOO, VIG, JEPI, O] } }
+  - market.yields
+  - { widget: market.sparklines, params: { symbols: [SCHD, VOO, O, KO, MAIN, EPD] } }

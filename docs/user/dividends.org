@@ -35,7 +35,7 @@ Yahoo does not mark special dividends: a company's extra or supplemental payment
 | =years_of_increases= | consecutive complete calendar years, ending last year, whose year-end rate rose               |
 | =years_without_cut=  | consecutive complete years without a cut                                                      |
 | =last_cut_year=      | the latest year whose rate fell more than 1%                                                  |
-| =payout_ratio=       | =ttm= over the trailing EPS (fundamentals, else the latest full-year diluted EPS reported to SEC) |
+| =payout_ratio=       | =ttm= over the trailing EPS (fundamentals -- reported, or derived from SEC filings -- else the latest full-year diluted EPS reported to SEC) |
 | =chowder=            | the yield plus the five-year growth, in percent points (the "Chowder rule" number)            |
 | =next_ex_date=, =next_pay_date=, =next_amount= | the next payment: announced when known (=next_announced=), else projected from the schedule |
 | =frequency=          | the current regular schedule                                                                  |

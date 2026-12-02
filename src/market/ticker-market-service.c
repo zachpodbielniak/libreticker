@@ -28,11 +28,17 @@
  * notes the disagreement (ticker_market_service_get_dividend_notes()). A
  * synthetic provider (the demo market) is never merged with real data:
  * when it answers first, its history stands alone.
+ *
+ * Fundamentals no provider supplies (the keyless ones have none) and none
+ * cached are worked out from the quote, a year of prices, reported EPS
+ * and shares, and the dividend record (ticker-derived-fundamentals.c);
+ * they are cached as from the provider "derived".
  */
 
 #include <string.h>
 
 #include "ticker.h"
+#include "ticker-derived-private.h"
 
 G_DEFINE_ENUM_TYPE(TickerFetchPolicy, ticker_fetch_policy,
 	G_DEFINE_ENUM_VALUE(TICKER_FETCH_CACHED, "cached"),
@@ -123,6 +129,7 @@ struct _Job
 	GPtrArray           *merged;       /* dividends: the history being merged */
 	GPtrArray           *notes;        /* dividends: the disagreements found */
 	GString             *merged_from;  /* dividends: "yahoo+fmp" */
+	gboolean             derived;      /* fundamentals: derivation tried */
 };
 
 static void
@@ -549,7 +556,48 @@ return_from_store(
 	g_object_unref(task);
 }
 
-/* every provider failed: older cached data, or the collected failures */
+static void return_exhausted(GTask *task);
+
+/* fundamentals worked out from other data: cached like a provider's */
+static void
+derived_done(
+	GObject      *source,
+	GAsyncResult *result,
+	gpointer      user_data
+){
+	GTask *task = user_data;
+	g_autoptr(TickerFundamentals) fundamentals = NULL;
+	GError *error = NULL;
+	Job *job;
+
+	job = g_task_get_task_data(task);
+	job->derived = TRUE;
+	fundamentals = ticker_derived_fundamentals_finish(TICKER_MARKET_SERVICE(source), result, &error);
+	if (fundamentals == NULL) {
+		if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+			g_task_return_error(task, error);
+			g_object_unref(task);
+			return;
+		}
+		note_failure(job, "derived", error);
+		g_error_free(error);
+		return_exhausted(task);
+		return;
+	}
+	if (!ticker_store_put_fundamentals(job->self->store, fundamentals, &error) ||
+	    !ticker_store_note_fetch(job->self->store, job->log_key, job->ops->capability, "derived", &error)) {
+		g_warning("cannot cache fundamentals for %s: %s", job->symbol, error->message);
+		g_clear_error(&error);
+		g_task_return_pointer(task, g_steal_pointer(&fundamentals), (GDestroyNotify)ticker_fundamentals_unref);
+		g_object_unref(task);
+		return;
+	}
+	g_signal_emit(job->self, signals[SIGNAL_UPDATED], 0, job->ops->capability, job->symbol);
+	return_from_store(task);
+}
+
+/* every provider failed: older cached data, derived fundamentals, or the
+ * collected failures */
 static void
 return_exhausted(
 	GTask *task
@@ -560,6 +608,11 @@ return_exhausted(
 	if (ticker_store_get_fetch_time(job->self->store, job->log_key, job->ops->capability, NULL) > 0) {
 		g_debug("serving cached %s for %s: %s", job->ops->what, job->symbol, job->failures->str);
 		return_from_store(task);
+		return;
+	}
+	if (job->ops == &fundamentals_ops && !job->derived) {
+		ticker_derived_fundamentals_async(job->self, job->symbol, job->policy, g_task_get_cancellable(task),
+			derived_done, task);
 		return;
 	}
 	g_task_return_new_error(task, TICKER_ERROR, job->failure_code,

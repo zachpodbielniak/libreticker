@@ -72,7 +72,7 @@ Every dividend payment per share, one row per payment. See [[file:../user/divide
 Every split, one row per split: =symbol=, =date=, =ratio= (text such as ="4:1"=), =factor= (new shares per old share, =4.0=); it takes no date range, =provider=.
 
 ** =fundamentals=
-The latest fundamental metrics, one row per symbol: =symbol=, =as_of=, =beta=, =dividend_rate= (annual, per share), =dividend_yield= (a fraction: =0.0562= is 5.62%), =eps_ttm=, =forward_eps=, =forward_pe=, =high_52w=, =low_52w=, =market_cap=, =payout_ratio= (a fraction), =pe_ttm=, =shares_outstanding=, =provider=. A metric a provider does not report is null.
+The latest fundamental metrics, one row per symbol: =symbol=, =as_of=, =beta=, =dividend_rate= (annual, per share), =dividend_yield= (a fraction: =0.0562= is 5.62%), =eps_ttm=, =forward_eps=, =forward_pe=, =high_52w=, =low_52w=, =market_cap=, =payout_ratio= (a fraction), =pe_ttm=, =shares_outstanding=, =provider=. A metric a provider does not report is null. With no provider for fundamentals, they are derived (=provider= ="derived"=; see [[file:../user/providers.org][data providers]]).
 
 ** =profiles=
 Who issues each symbol, one row per symbol: =symbol=, =name=, =kind= (=equity=, =fund=, =cash-equivalent=, =index=, …), =fund_kind= (for funds: =etf=, =mutual-fund=, =closed-end=, =other=), =exchange=, =currency=, =sector=, =industry=, =country=, =cik=, =cusip=, =isin=, =website=, =description=, =provider=.

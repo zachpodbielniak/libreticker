@@ -12,6 +12,7 @@
 #include <ticker.h>
 
 #include "support/ticker-test-support.h"
+#include "market/ticker-derived-private.h"
 
 /* ---------------------------------------------------------------------------
  * A scriptable provider
@@ -695,6 +696,128 @@ test_dividends_through_service(
 #define ADD(path, func) \
 	g_test_add(path, ServiceFixture, NULL, service_setup, func, service_teardown)
 
+
+/* fundamentals nobody supplies are worked out from what is known */
+static void
+test_derived_fundamentals(
+	ServiceFixture *fixture,
+	gconstpointer   data
+){
+	g_autoptr(TickerFundamentals) facts = NULL;
+	g_autoptr(GError) error = NULL;
+	TickerTestWait wait;
+	gdouble value;
+
+	(void)data;
+	ticker_test_wait_init(&wait);
+	ticker_market_service_fundamentals_async(fixture->service, "DRV", TICKER_FETCH_CACHED, NULL,
+		ticker_test_wait_callback, &wait);
+	facts = ticker_market_service_fundamentals_finish(fixture->service, ticker_test_wait_run(&wait), &error);
+	ticker_test_wait_clear(&wait);
+	g_assert_no_error(error);
+	g_assert_cmpstr(facts->provider, ==, "derived");
+	/* EPS: 2.00 for 2025, plus 2026's Q1 (0.60) minus 2025's (0.40) */
+	g_assert_true(ticker_fundamentals_get(facts, TICKER_METRIC_EPS_TTM, &value));
+	g_assert_cmpfloat_with_epsilon(value, 2.20, 1e-9);
+	/* one price behind P/E, market cap and yield (whichever provider quoted it) */
+	{
+		gdouble cap;
+		gdouble pe;
+		gdouble yield;
+		gdouble price;
+
+		g_assert_true(ticker_fundamentals_get(facts, TICKER_METRIC_MARKET_CAP, &cap));
+		price = cap / 1.0e6;   /* a million shares */
+		g_assert_cmpfloat(price, >, 0.0);
+		g_assert_true(ticker_fundamentals_get(facts, TICKER_METRIC_PE_TTM, &pe));
+		g_assert_cmpfloat_with_epsilon(pe, price / 2.20, 1e-6);
+		g_assert_true(ticker_fundamentals_get(facts, TICKER_METRIC_DIVIDEND_RATE, &value));
+		g_assert_cmpfloat_with_epsilon(value, 2.0, 1e-9);
+		g_assert_true(ticker_fundamentals_get(facts, TICKER_METRIC_DIVIDEND_YIELD, &yield));
+		g_assert_cmpfloat_with_epsilon(yield, 2.0 / price, 1e-9);
+	}
+	g_clear_pointer(&facts, ticker_fundamentals_unref);
+
+	/* cached as from "derived": a second ask reads the store */
+	ticker_test_wait_init(&wait);
+	ticker_market_service_fundamentals_async(fixture->service, "DRV", TICKER_FETCH_OFFLINE, NULL,
+		ticker_test_wait_callback, &wait);
+	facts = ticker_market_service_fundamentals_finish(fixture->service, ticker_test_wait_run(&wait), &error);
+	ticker_test_wait_clear(&wait);
+	g_assert_no_error(error);
+	g_assert_cmpstr(facts->provider, ==, "derived");
+	g_clear_pointer(&facts, ticker_fundamentals_unref);
+}
+
+/* the computation itself, on hand-made inputs and a fixed day */
+static void
+test_derive_computation(
+	void
+){
+	g_autoptr(TickerMetricSeries) eps = ticker_metric_series_new("X", "eps_diluted", "USD/shares");
+	g_autoptr(TickerBarSeries) bars = ticker_bar_series_new("X", "USD", TICKER_BAR_INTERVAL_DAY);
+	g_autoptr(TickerFundamentals) facts = NULL;
+	g_autoptr(TickerQuote) quote = NULL;
+	TickerMetricPoint point;
+	TickerDecimal price;
+	TickerBar bar;
+	gdouble value;
+
+	memset(&point, 0, sizeof point);
+	point.period_end = ticker_day_parse("2025-12-31", NULL);
+	g_strlcpy(point.fiscal_period, "FY", sizeof point.fiscal_period);
+	point.value = 4.0;
+	ticker_metric_series_add(eps, &point);
+	/* a quarter after the year without its year-earlier match: the year stands */
+	point.period_end = ticker_day_parse("2026-03-31", NULL);
+	g_strlcpy(point.fiscal_period, "Q1", sizeof point.fiscal_period);
+	point.value = 1.5;
+	ticker_metric_series_add(eps, &point);
+	g_assert_cmpfloat(ticker_metric_trailing_year(eps), ==, 4.0);
+
+	/* bars: one older than a year is outside the range */
+	memset(&bar, 0, sizeof bar);
+	bar.day = ticker_day_parse("2025-01-02", NULL);
+	g_assert_true(ticker_decimal_parse("500", &bar.high, NULL));
+	g_assert_true(ticker_decimal_parse("1", &bar.low, NULL));
+	ticker_bar_series_add(bars, &bar);
+	bar.day = ticker_day_parse("2026-06-01", NULL);
+	g_assert_true(ticker_decimal_parse("110", &bar.high, NULL));
+	g_assert_true(ticker_decimal_parse("90", &bar.low, NULL));
+	ticker_bar_series_add(bars, &bar);
+
+	g_assert_true(ticker_decimal_parse("100", &price, NULL));
+	quote = ticker_quote_new("X", "USD", &price);
+	facts = ticker_fundamentals_derive("X", quote, bars, eps, NULL, NULL, ticker_day_parse("2026-07-01", NULL));
+	g_assert_nonnull(facts);
+	g_assert_cmpint(facts->as_of, ==, ticker_day_parse("2026-07-01", NULL));
+	g_assert_true(ticker_fundamentals_get(facts, TICKER_METRIC_PE_TTM, &value));
+	g_assert_cmpfloat(value, ==, 25.0);
+	g_assert_true(ticker_fundamentals_get(facts, TICKER_METRIC_HIGH_52W, &value));
+	g_assert_cmpfloat(value, ==, 110.0);
+	g_assert_true(ticker_fundamentals_get(facts, TICKER_METRIC_LOW_52W, &value));
+	g_assert_cmpfloat(value, ==, 90.0);
+	/* no shares, no dividends: those metrics are absent, not zero */
+	g_assert_false(ticker_fundamentals_get(facts, TICKER_METRIC_MARKET_CAP, &value));
+	g_assert_false(ticker_fundamentals_get(facts, TICKER_METRIC_DIVIDEND_YIELD, &value));
+	g_clear_pointer(&facts, ticker_fundamentals_unref);
+
+	/* losses: an EPS but no P/E */
+	g_clear_pointer(&eps, ticker_metric_series_unref);
+	eps = ticker_metric_series_new("X", "eps_diluted", "USD/shares");
+	point.period_end = ticker_day_parse("2025-12-31", NULL);
+	g_strlcpy(point.fiscal_period, "FY", sizeof point.fiscal_period);
+	point.value = -1.0;
+	ticker_metric_series_add(eps, &point);
+	facts = ticker_fundamentals_derive("X", quote, NULL, eps, NULL, NULL, ticker_day_parse("2026-07-01", NULL));
+	g_assert_true(ticker_fundamentals_get(facts, TICKER_METRIC_EPS_TTM, &value));
+	g_assert_false(ticker_fundamentals_get(facts, TICKER_METRIC_PE_TTM, &value));
+	g_clear_pointer(&facts, ticker_fundamentals_unref);
+
+	/* nothing at all */
+	g_assert_null(ticker_fundamentals_derive("X", NULL, NULL, NULL, NULL, NULL, ticker_day_parse("2026-07-01", NULL)));
+}
+
 int
 main(
 	int    argc,
@@ -703,6 +826,8 @@ main(
 	g_test_init(&argc, &argv, NULL);
 
 	g_test_add_func("/config/defaults", test_config_defaults);
+	ADD("/service/derived-fundamentals", test_derived_fundamentals);
+	g_test_add_func("/derive/computation", test_derive_computation);
 	g_test_add_func("/config/file", test_config_file);
 	g_test_add_func("/config/errors", test_config_errors);
 	g_test_add_func("/config/empty-file", test_config_empty_file);

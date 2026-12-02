@@ -1,0 +1,42 @@
+#+title: MCP: libreticker for AI clients
+#+description: libreticker-mcp offers every libreticker command as an MCP tool over stdio
+
+* In short
+=libreticker-mcp= is an MCP server: an AI client (Claude Code, Claude Desktop, any MCP client) starts it and calls libreticker's commands as tools. Nothing is written for it: the tools are the command registry -- the same commands the CLI, the TUI and the GTK client run.
+#+begin_src json
+{ "mcpServers": { "libreticker": { "command": "libreticker-mcp" } } }
+#+end_src
+#+begin_src sh
+libreticker-mcp --list-tools        # what it offers
+libreticker-mcp --demo              # serve the synthetic demo market
+claude mcp add libreticker -- libreticker-mcp
+#+end_src
+
+* The tools
+Every command is a tool named after it with =_= for =.= (=quote.get= is =quote_get=, =strategy.compare= is =strategy_compare=). Each tool's
+- *description* is the command's summary, description and its command-line examples;
+- *input schema* is its parameters' JSON Schema (=libreticker command describe NAME --schema=): types, enums, defaults, required ones;
+- *hints* come from its flags: read-only, destructive, open-world (it may reach a data provider), idempotent (read-only ones).
+
+Arguments are JSON strings, numbers, booleans or lists of them (an object is refused). Amounts may be given as strings ("1234.56") to stay exact.
+
+Answers are the command's result as JSON -- a table as an array of rows, a record as an object, a message as ={"message": ...}= -- with each warning the command noted as a separate =warning: ...= text block after it. A command that fails (a bad argument, nothing found, a provider refusing) answers with an error result carrying its message, as MCP asks.
+
+* What cannot be undone
+A destructive tool (=watchlist_delete=, =account_delete=, =transaction_delete=, ...) takes one more argument, =confirm=: without =confirm: true= it refuses and says so -- what =--yes= is on the command line. Tools that write but can be undone (=watchlist_add=, =portfolio_create=, =import_file=) need no confirmation; an AI client's own approval prompt is where to stop them.
+
+* Where to start
+The server's instructions tell a client: =quote_get=, =dividends_list= or =dividends_summary= for a symbol; =holdings_list= and =income_received= for accounts; =portfolio_drift=, =strategy_compare= and =forecast_run= for planning; =query_run= for any LQL over the same data, and =widget_show= for a dashboard widget's LQL to start from.
+
+* Options
+| Option                    | Effect                                                    |
+|---------------------------+-----------------------------------------------------------|
+| =--database FILE=, =--config FILE= | as for the CLI ([[file:configuration.org][configuration]]) |
+| =--demo=, =--no-demo=     | serve the synthetic demo market, or not                    |
+| =--list-tools=            | print every tool's name and title, and exit                |
+| =--version=, =--license=, =-h= | the version, the AGPL-3.0-or-later license, help with examples |
+
+Standard output carries the protocol only; every log line goes to standard error. The server ends when the client closes the connection.
+
+* Building
+=libreticker-mcp= is built when mcp-glib (=mcp-glib-1.0=) is installed: it is part of the Immutablue images, built from source (https://gitlab.com/copyleft-games/mcp-glib); it has no Fedora package. =make MCP=no= leaves it out.

@@ -13,9 +13,9 @@ Each milestone's completion sets the minor version below; work merged before a m
 | 0.5.0   | Portfolios, watchlists, classifiers, screeners, the custom widget and dashboard editor                        | done        |
 | 0.6.0   | Forecasting, strategies, backtests, Monte Carlo, strategy comparison                                          | done        |
 | 0.7.0   | The TUI                                                                                                       | done        |
+| 0.8.0   | The MCP server: every command as a tool (=libreticker-mcp=, mcp-glib)                                         | done        |
 
 * Later
-- An MCP server generated from the command registry (mcp-glib).
 - A daemon owning refresh and alerts, with D-Bus transport for the same commands.
 - A cmacs subsystem linking =libticker-1.0.a=, and libreticker's LQL sources in the cmacs LQL REPL.
 - Provider plugins loaded with GModule.

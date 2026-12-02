@@ -29,6 +29,9 @@ tools/headless.sh env TICKER_GTK=$PWD/build/release/libreticker-gtk build/releas
 * The terminal client
 =test-tui-app= links the TUI's objects (all but =main.c=) and drives the app as a person would -- keys, ':' lines, the Query page -- reading each frame as text from a =TickerTuiGrid=: no terminal and no display. It draws every page at sizes from 1x1 to 400x120, checks that ASCII mode draws only ASCII, and that answers arriving after the app is freed are dropped. It also runs the built binary (=TICKER_TUI=, set by =make tests=) for its options and =--snapshot=.
 
+* The MCP server
+=test-mcp= checks the tools built from the registry (names, schemas, hints, =confirm= on destructive ones) and the argument conversion in process, then starts the built =libreticker-mcp= (=TICKER_MCP=) and speaks to it over stdio with mcp-glib's own client, as an AI client would: the handshake, the tool list, quotes and a query as JSON, a write, a destructive call refused and confirmed, and mistakes answered as tool errors.
+
 * Sanitizers
 =make SANITIZE=1 tests= builds everything with AddressSanitizer and UBSan into =build/<type>-sanitize/= and runs the suite with =LSAN_OPTIONS= pointing at =tests/lsan.supp=. That file suppresses only process-lifetime caches of system libraries (fontconfig's pattern and character-set caches, Mesa's EGL display state), each by the library function that allocates, never by a libreticker function, so a leak in our code still fails even when a GTK or pango call sits on its stack. Add to it only with the same rule.
 

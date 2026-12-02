@@ -592,6 +592,30 @@ libreticker metric get KO eps_diluted
 libreticker metric get KO dividends_per_share
 #+end_src
 
+* plugin
+
+** =plugin.list=
+List the provider plugins.
+
+Every provider plugin found on the plugin path and what became of it: loaded (with the providers it added), disabled by plugins.disabled, failed (and why), or shadowed by an earlier one of the same name.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker plugin list
+#+end_src
+
+** =plugin.path=
+Show where plugins are looked for.
+
+The plugin directories, in the order they are searched: $LIBRETICKER_PLUGIN_PATH, plugins.directories, the user's data directory, the system directory.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker plugin path
+#+end_src
+
 * portfolio
 
 ** =portfolio.create=

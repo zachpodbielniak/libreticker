@@ -14,6 +14,12 @@
  *   cache:                      # seconds before data is fetched again
  *     quote: 60
  *     history: 43200
+ *   plugins:
+ *     enabled: true             # load provider plugins at all
+ *     directories: [~/src/my-plugins]   # searched before the defaults
+ *     disabled: [stable-nav]    # plugins found but not loaded
+ *     settings:                 # each plugin's own settings, by name
+ *       stable-nav: { symbols: [SPAXX, FDRXX] }
  *
  * Unknown keys are an error naming the key, so a typo never silently
  * leaves a setting at its default.
@@ -59,6 +65,11 @@ struct _TickerConfig
 	gint64    ttl[N_CAPABILITIES];
 	GHashTable *secrets;                  /* loaded on first use */
 	gboolean    secrets_loaded;
+	gboolean    plugins_enabled;
+	GStrv       plugin_directories;
+	GStrv       disabled_plugins;
+	GHashTable *plugin_settings;          /* name -> YamlMapping */
+	GPtrArray  *plugin_providers;         /* names, first in the default order */
 };
 
 G_DEFINE_FINAL_TYPE(TickerConfig, ticker_config, G_TYPE_OBJECT)
@@ -122,6 +133,10 @@ ticker_config_finalize(
 	for (i = 0; i < N_CAPABILITIES; i++)
 		g_strfreev(self->orders[i]);
 	g_clear_pointer(&self->secrets, g_hash_table_unref);
+	g_strfreev(self->plugin_directories);
+	g_strfreev(self->disabled_plugins);
+	g_clear_pointer(&self->plugin_settings, g_hash_table_unref);
+	g_clear_pointer(&self->plugin_providers, g_ptr_array_unref);
 
 	G_OBJECT_CLASS(ticker_config_parent_class)->finalize(object);
 }
@@ -154,6 +169,12 @@ ticker_config_init(
 	self->order = NULL;
 	for (i = 0; i < N_CAPABILITIES; i++)
 		self->ttl[i] = capability_defaults[i].ttl_seconds;
+	self->plugins_enabled = TRUE;
+	self->plugin_directories = g_new0(gchar *, 1);
+	self->disabled_plugins = g_new0(gchar *, 1);
+	self->plugin_settings = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
+		(GDestroyNotify)yaml_mapping_unref);
+	self->plugin_providers = g_ptr_array_new_with_free_func(g_free);
 }
 
 /**
@@ -319,6 +340,55 @@ read_cache(
 	return TRUE;
 }
 
+static gboolean
+read_plugins(
+	TickerConfig  *self,
+	YamlMapping   *plugins,
+	const gchar   *origin,
+	GError       **error
+){
+	static const gchar *keys[] = { "enabled", "directories", "disabled", "settings", NULL };
+	YamlMapping *settings;
+	GError *cause = NULL;
+	guint i;
+
+	if (!check_keys(plugins, keys, "plugins", origin, error))
+		return FALSE;
+	if (!ticker_yaml_boolean(plugins, "enabled", &self->plugins_enabled, origin, &cause) && cause != NULL)
+		return config_error(error, cause);
+	if (ticker_yaml_member(plugins, "directories") != NULL) {
+		g_auto(GStrv) dirs = ticker_yaml_strv(plugins, "directories");
+
+		g_strfreev(self->plugin_directories);
+		self->plugin_directories = g_new0(gchar *, g_strv_length(dirs) + 1);
+		for (i = 0; dirs[i] != NULL; i++)
+			self->plugin_directories[i] = expand_path(dirs[i]);
+	}
+	if (ticker_yaml_member(plugins, "disabled") != NULL) {
+		g_strfreev(self->disabled_plugins);
+		self->disabled_plugins = ticker_yaml_strv(plugins, "disabled");
+	}
+
+	/* each plugin's settings: a mapping of its own, read by the plugin */
+	settings = ticker_yaml_mapping(plugins, "settings");
+	if (settings == NULL && ticker_yaml_member(plugins, "settings") != NULL) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_CONFIG, "%s: plugins.settings must be a mapping", origin);
+		return FALSE;
+	}
+	for (i = 0; settings != NULL && i < yaml_mapping_get_size(settings); i++) {
+		const gchar *name = yaml_mapping_get_key(settings, i);
+		YamlMapping *own = ticker_yaml_mapping(settings, name);
+
+		if (own == NULL) {
+			g_set_error(error, TICKER_ERROR, TICKER_ERROR_CONFIG, "%s: plugins.settings.%s must be a mapping",
+				origin, name);
+			return FALSE;
+		}
+		g_hash_table_replace(self->plugin_settings, g_strdup(name), yaml_mapping_ref(own));
+	}
+	return TRUE;
+}
+
 /**
  * ticker_config_load:
  * @path: a configuration file; it need not exist
@@ -335,7 +405,7 @@ ticker_config_load(
 	GError      **error
 ){
 	static const gchar *top_keys[] = {
-		"database", "base_currency", "theme", "demo", "user_agent", "providers", "cache", NULL
+		"database", "base_currency", "theme", "demo", "user_agent", "providers", "cache", "plugins", NULL
 	};
 	g_autoptr(TickerConfig) self = NULL;
 	g_autoptr(YamlNode) root_node = NULL;
@@ -404,6 +474,14 @@ ticker_config_load(
 		return NULL;
 	}
 	if (section != NULL && !read_cache(self, section, self->path, error))
+		return NULL;
+
+	section = ticker_yaml_mapping(root, "plugins");
+	if (section == NULL && ticker_yaml_member(root, "plugins") != NULL) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_CONFIG, "%s: plugins must be a mapping", self->path);
+		return NULL;
+	}
+	if (section != NULL && !read_plugins(self, section, self->path, error))
 		return NULL;
 	return g_steal_pointer(&self);
 }
@@ -595,8 +673,8 @@ ticker_config_get_user_agent(
 
 /*
  * default_order:
- * The keyless providers, then every keyed one with a key, then the
- * user's own fixture files. Yahoo leads: it serves the most capabilities
+ * The plugins' providers, then the keyless providers, then every keyed
+ * one with a key, then the user's own fixture files. Yahoo leads: it serves the most capabilities
  * without a key, and its dividend history is the base the others
  * complete. Keyed providers come before SEC because they add dividend
  * dates and fundamentals the keyless ones lack. Stooq is not in it: it
@@ -610,6 +688,10 @@ default_order(
 	g_autoptr(GStrvBuilder) builder = g_strv_builder_new();
 	guint i;
 
+	/* a plugin's providers lead: installed on purpose, they answer for what
+	 * they know and leave the rest to the others */
+	for (i = 0; i < self->plugin_providers->len; i++)
+		g_strv_builder_add(builder, g_ptr_array_index(self->plugin_providers, i));
 	g_strv_builder_add(builder, "yahoo");
 	for (i = 0; i < G_N_ELEMENTS(keyed); i++) {
 		g_autofree gchar *key = ticker_config_dup_secret(self, keyed[i]);
@@ -821,6 +903,17 @@ append_quoted(
 	g_string_append(out, "\"\n");
 }
 
+/* plugin names, alphabetically */
+static gint
+compare_names(
+	gconstpointer a,
+	gconstpointer b,
+	gpointer      user_data
+){
+	(void)user_data;
+	return g_strcmp0(*(const gchar * const *)a, *(const gchar * const *)b);
+}
+
 /**
  * ticker_config_to_yaml:
  * @self: a configuration
@@ -867,5 +960,226 @@ ticker_config_to_yaml(
 	for (i = 0; i < N_CAPABILITIES; i++)
 		g_string_append_printf(out, "  %s: %" G_GINT64_FORMAT "\n",
 			capability_key(capability_defaults[i].capability), self->ttl[i]);
+
+	/* plugins, each plugin's settings as scalars or lists of them */
+	g_string_append_printf(out, "plugins:\n  enabled: %s\n  directories: ", self->plugins_enabled ? "true" : "false");
+	append_list(out, (const gchar * const *)self->plugin_directories);
+	g_string_append(out, "  disabled: ");
+	append_list(out, (const gchar * const *)self->disabled_plugins);
+	if (g_hash_table_size(self->plugin_settings) > 0) {
+		g_autofree const gchar **names = (const gchar **)g_hash_table_get_keys_as_array(self->plugin_settings, NULL);
+		guint n;
+
+		g_qsort_with_data(names, (gint)g_strv_length((gchar **)names), sizeof(gchar *), compare_names, NULL);
+		g_string_append(out, "  settings:\n");
+		for (n = 0; names[n] != NULL; n++) {
+			YamlMapping *settings = g_hash_table_lookup(self->plugin_settings, names[n]);
+
+			g_string_append_printf(out, "    %s:\n", names[n]);
+			for (i = 0; i < yaml_mapping_get_size(settings); i++) {
+				const gchar *key = yaml_mapping_get_key(settings, i);
+				g_auto(GStrv) values = ticker_yaml_strv(settings, key);
+
+				g_string_append_printf(out, "      %s: ", key);
+				if (ticker_yaml_sequence(settings, key) != NULL)
+					append_list(out, (const gchar * const *)values);
+				else
+					append_quoted(out, values != NULL && values[0] != NULL ? values[0] : "");
+			}
+		}
+	}
 	return g_string_free(out, FALSE);
+}
+
+/**
+ * ticker_config_get_plugins_enabled:
+ * @self: a configuration
+ *
+ * Returns: whether provider plugins are loaded (plugins.enabled)
+ */
+gboolean
+ticker_config_get_plugins_enabled(
+	TickerConfig *self
+){
+	g_return_val_if_fail(TICKER_IS_CONFIG(self), FALSE);
+
+	return self->plugins_enabled;
+}
+
+/**
+ * ticker_config_set_plugins_enabled:
+ * @self: a configuration
+ * @enabled: whether provider plugins are loaded
+ *
+ * Sets plugins.enabled.
+ */
+void
+ticker_config_set_plugins_enabled(
+	TickerConfig *self,
+	gboolean      enabled
+){
+	g_return_if_fail(TICKER_IS_CONFIG(self));
+
+	self->plugins_enabled = enabled != FALSE;
+}
+
+/**
+ * ticker_config_get_plugin_directories:
+ * @self: a configuration
+ *
+ * Returns: (transfer none): the directories plugins.directories adds,
+ *   searched before the default ones
+ */
+const gchar * const *
+ticker_config_get_plugin_directories(
+	TickerConfig *self
+){
+	g_return_val_if_fail(TICKER_IS_CONFIG(self), NULL);
+
+	return (const gchar * const *)self->plugin_directories;
+}
+
+/**
+ * ticker_config_set_plugin_directories:
+ * @self: a configuration
+ * @directories: (array zero-terminated=1) (nullable): the directories
+ *
+ * Sets plugins.directories.
+ */
+void
+ticker_config_set_plugin_directories(
+	TickerConfig        *self,
+	const gchar * const *directories
+){
+	g_return_if_fail(TICKER_IS_CONFIG(self));
+
+	g_strfreev(self->plugin_directories);
+	self->plugin_directories = directories != NULL ? g_strdupv((gchar **)directories) : g_new0(gchar *, 1);
+}
+
+/**
+ * ticker_config_plugin_is_disabled:
+ * @self: a configuration
+ * @name: a plugin's name
+ *
+ * Returns: whether plugins.disabled names it
+ */
+gboolean
+ticker_config_plugin_is_disabled(
+	TickerConfig *self,
+	const gchar  *name
+){
+	g_return_val_if_fail(TICKER_IS_CONFIG(self), FALSE);
+
+	return name != NULL && g_strv_contains((const gchar * const *)self->disabled_plugins, name);
+}
+
+/**
+ * ticker_config_dup_plugin_setting:
+ * @self: a configuration
+ * @plugin: a plugin's name
+ * @key: a key of its settings
+ *
+ * A scalar of plugins.settings.PLUGIN.
+ *
+ * Returns: (transfer full) (nullable): the value as text, or %NULL
+ */
+gchar *
+ticker_config_dup_plugin_setting(
+	TickerConfig *self,
+	const gchar  *plugin,
+	const gchar  *key
+){
+	YamlMapping *settings;
+
+	g_return_val_if_fail(TICKER_IS_CONFIG(self), NULL);
+	g_return_val_if_fail(plugin != NULL && key != NULL, NULL);
+
+	settings = g_hash_table_lookup(self->plugin_settings, plugin);
+	return settings != NULL ? g_strdup(ticker_yaml_string(settings, key)) : NULL;
+}
+
+/**
+ * ticker_config_dup_plugin_setting_strv:
+ * @self: a configuration
+ * @plugin: a plugin's name
+ * @key: a key of its settings
+ *
+ * A list of plugins.settings.PLUGIN (a single scalar is a list of one).
+ *
+ * Returns: (transfer full) (nullable) (array zero-terminated=1): the
+ *   values, or %NULL when the key is absent
+ */
+GStrv
+ticker_config_dup_plugin_setting_strv(
+	TickerConfig *self,
+	const gchar  *plugin,
+	const gchar  *key
+){
+	YamlMapping *settings;
+
+	g_return_val_if_fail(TICKER_IS_CONFIG(self), NULL);
+	g_return_val_if_fail(plugin != NULL && key != NULL, NULL);
+
+	settings = g_hash_table_lookup(self->plugin_settings, plugin);
+	if (settings == NULL || ticker_yaml_member(settings, key) == NULL)
+		return NULL;
+	return ticker_yaml_strv(settings, key);
+}
+
+/**
+ * ticker_config_set_plugin_setting:
+ * @self: a configuration
+ * @plugin: a plugin's name
+ * @key: a key of its settings
+ * @value: (nullable): the value; %NULL removes it
+ *
+ * Sets one scalar of plugins.settings.PLUGIN.
+ */
+void
+ticker_config_set_plugin_setting(
+	TickerConfig *self,
+	const gchar  *plugin,
+	const gchar  *key,
+	const gchar  *value
+){
+	YamlMapping *settings;
+
+	g_return_if_fail(TICKER_IS_CONFIG(self));
+	g_return_if_fail(plugin != NULL && key != NULL);
+
+	settings = g_hash_table_lookup(self->plugin_settings, plugin);
+	if (settings == NULL) {
+		settings = yaml_mapping_new();
+		g_hash_table_replace(self->plugin_settings, g_strdup(plugin), settings);
+	}
+	if (value == NULL)
+		yaml_mapping_remove_member(settings, key);
+	else
+		yaml_mapping_set_string_member(settings, key, value);
+}
+
+/**
+ * ticker_config_add_plugin_provider:
+ * @self: a configuration
+ * @name: a provider a plugin added
+ *
+ * Puts @name first in the built-in default order (after those added
+ * before it). A configured providers.order is left as written: it names
+ * plugin providers where they should go.
+ */
+void
+ticker_config_add_plugin_provider(
+	TickerConfig *self,
+	const gchar  *name
+){
+	guint i;
+
+	g_return_if_fail(TICKER_IS_CONFIG(self));
+	g_return_if_fail(name != NULL);
+
+	for (i = 0; i < self->plugin_providers->len; i++)
+		if (g_strcmp0(g_ptr_array_index(self->plugin_providers, i), name) == 0)
+			return;
+	g_ptr_array_add(self->plugin_providers, g_strdup(name));
 }

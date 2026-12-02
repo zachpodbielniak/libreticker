@@ -15,6 +15,7 @@ A provider supplies some of: quotes, daily price history, dividends, splits, fun
 | =stooq=        | none           | daily history, quotes (CSV)                                      | 60 a minute            |
 | =fixture=      | none           | whatever its files hold                                          | --                     |
 | =demo=         | none           | everything, for a fixed universe -- *synthetic*                  | --                     |
+| plugins        | (theirs)       | whatever a provider plugin adds, e.g. =stable-nav=               | (theirs)               |
 
 - *Yahoo Finance* is the backbone: no key, and the most capabilities. Its dividend amounts come restated for later splits; libreticker works out the as-paid amount from the splits in the same answer. Yahoo has no fundamentals without a browser session, so the yield's price comes from Yahoo and the payout ratio's EPS from SEC (or a keyed provider).
 - *SEC EDGAR* is the official record of what US companies report (XBRL company facts). EDGAR asks every client to name a contact: set =user_agent: "libreticker you@example.com"= in =config.yaml=, or the provider refuses before sending anything. A metric is read from every XBRL concept that has carried it (revenue moved from =Revenues= to =RevenueFromContractWithCustomer...= in 2018) and merged; only full years (=FY=) and quarters (=Q1=..=Q4=) are kept, and a period reported again in a later filing keeps the later value. =fiscal_year= is the calendar year the period ends in.
@@ -35,8 +36,13 @@ finnhub: "your-key"
 #+end_src
 A provider without its key is left out of the default order, and asked explicitly it fails at once ("fmp needs an API key ...") without sending anything. Keys never appear in messages: a URL in an error shows =REDACTED= in their place.
 
+* Plugins
+A provider plugin adds providers without rebuilding libreticker: a shared object in =~/.local/share/libreticker/plugins/=, the system plugin directory, a =plugins.directories= entry or =$LIBRETICKER_PLUGIN_PATH=. =libreticker plugin list= shows what was found and whether it loaded (or why not); =libreticker plugin path= shows where they are looked for. Writing one: [[file:../dev/plugins.org][provider plugins]].
+
+=stable-nav= ships with libreticker: it quotes money market and sweep funds -- SPAXX, FDRXX, FZFXX, SPRXX, FZDXX, FTEXX, VMFXX, VMRXX, VUSXX, SWVXX, SNVXX, SNOXX, SNSXX, TTTXX -- at their stable $1.00, so the cash in a core position is valued even when no other provider knows the fund. =plugins.settings.stable-nav.symbols= replaces the list; =extra= adds to it. =plugins.disabled: [stable-nav]= turns it off.
+
 * The order
-Without a =providers.order=, providers are asked in this order: =yahoo=, then every keyed provider that has a key (=fmp=, =alphavantage=, =tiingo=, =finnhub=), then =sec=, then =fixture=; with the demo market on, =demo= comes first. For each request the first provider that can serve it and answers wins; the next is asked when one does not have the capability, does not know the symbol, is rate limited, unreachable, refuses the key or answers with something unreadable. A per-capability list (=providers.dividends: [...]=) overrides the order for that kind of data. See [[file:configuration.org][configuration]].
+Without a =providers.order=, providers are asked in this order: every plugin's providers, =yahoo=, then every keyed provider that has a key (=fmp=, =alphavantage=, =tiingo=, =finnhub=), then =sec=, then =fixture=; with the demo market on, =demo= comes first. For each request the first provider that can serve it and answers wins; the next is asked when one does not have the capability, does not know the symbol, is rate limited, unreachable, refuses the key or answers with something unreadable. A per-capability list (=providers.dividends: [...]=) overrides the order for that kind of data. See [[file:configuration.org][configuration]].
 
 * Dividends from several providers
 Dividends are the exception to "first answer wins": the first real provider's history is completed by every later one that serves dividends.

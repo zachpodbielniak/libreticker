@@ -1,0 +1,62 @@
+#+title: Provider plugins
+#+description: Writing, building, installing and debugging a GModule provider plugin
+
+* In short
+A plugin adds data providers to every libreticker client -- CLI, TUI, GTK, MCP, the daemon -- without rebuilding libreticker. It is one shared object exporting a =TickerPluginInfo= named =ticker_plugin_info=; its register function adds providers to the =TickerPlugin= it is handed. =plugins/stable-nav/= is the worked example: money market funds at their stable $1.00 NAV.
+
+#+begin_src c
+#include <ticker.h>
+
+static gboolean
+my_register(
+	TickerPlugin  *plugin,
+	GError       **error
+){
+	g_autoptr(GObject) provider = g_object_new(MY_TYPE_PROVIDER, "name", "mine", "label", "My data", NULL);
+
+	(void)error;
+	ticker_plugin_add_provider(plugin, TICKER_PROVIDER(provider));
+	return TRUE;
+}
+
+TICKER_PLUGIN_DEFINE("mine", "Quotes from my own source", "1.0.0", my_register)
+#+end_src
+
+* The contract
+- *Info.* =TICKER_PLUGIN_DEFINE(name, description, version, register)= exports the info. The name is lower case letters, digits and =-=, at most 64 characters, starting with a letter; it is what =plugins.disabled= and =plugins.settings= use.
+- *API version.* The info records =TICKER_PLUGIN_API_VERSION= as the plugin was built. A plugin built for another version is refused ("rebuild it"). The version is raised, with libreticker's minor version, whenever the plugin interface or a type plugins derive from (=TickerProvider=, =TickerLocalProvider=, =TickerHttpProvider=, the market records) changes incompatibly.
+- *Register.* Called once, on the main thread, when a context is made. Add providers with =ticker_plugin_add_provider()=; read settings with =ticker_plugin_dup_setting()= / =ticker_plugin_dup_setting_strv()= and secrets with =ticker_config_dup_secret(ticker_plugin_get_config(plugin), name)=. Return =FALSE= with an error to decline (a missing API key, say): the plugin is then listed as failed with your message. Registering no provider is a failure too.
+- *Providers.* Any =TickerProvider=; in practice a subclass of =TickerLocalProvider= (synchronous =lookup_*= methods, see [[file:adding-a-provider.org][adding a provider]]) or =TickerHttpProvider= (a web API). Follow the provider conventions: an unknown symbol is =TICKER_ERROR_NOT_FOUND= (or left out of a quote list), so the next provider is asked. A provider name must be unique: a plugin cannot replace a built-in provider (=demo=, =yahoo=, ...), and one that tries is left out with a warning.
+- *Lifetime.* A plugin that registered stays loaded for the life of the process (its GTypes cannot be unregistered); one that failed or is disabled is closed again. Type names must not clash with libreticker's or another plugin's: prefix them with the plugin's own name.
+
+* Building
+A plugin links against nothing of libreticker's. The libreticker executables are linked with =--export-dynamic=, so a plugin's references to =ticker_*= resolve to the program's own copy and its types derive from the very same GTypes. Compile with libreticker's headers and GLib's, position independent, as a shared object:
+#+begin_src sh
+gcc -std=gnu89 -fPIC -shared -o mine.so mine.c \
+    $(pkg-config --cflags ticker-1.0) $(pkg-config --libs gobject-2.0 gio-2.0)
+#+end_src
+In this tree, every =plugins/NAME/*.c= builds to =build/<type>/plugins/NAME.so= (=make plugins=, part of =make=), and =make install= puts it in =PLUGINDIR= (=LIBDIR/libreticker/plugins=).
+
+* Where plugins are found
+In order; the first plugin of a name wins, and a file name seen in an earlier directory is not opened again (so a plugin in your own directory overrides the installed one):
+1. =$LIBRETICKER_PLUGIN_PATH= (=:= separated);
+2. =plugins.directories= in =config.yaml=;
+3. =$XDG_DATA_HOME/libreticker/plugins= (=~/.local/share/libreticker/plugins=);
+4. the system directory, =PLUGINDIR= as built, or =$LIBRETICKER_PLUGIN_SYSTEM_DIR=.
+
+=libreticker plugin path= prints the list; =libreticker plugin list= shows every plugin found and its state: =loaded= (with its providers), =disabled=, =failed= (with the reason), =shadowed=. Failures are also logged as warnings.
+
+* Where its providers go
+A plugin's providers lead the built-in default order, before Yahoo: installed on purpose, they answer for what they know and leave the rest to the others. A configured =providers.order= (or a per-capability list) is used as written, so name the plugin's providers there where they should go ([[file:../user/configuration.org][configuration]]).
+
+* Settings
+=plugins.settings.NAME= in =config.yaml= is the plugin's own mapping; libreticker checks only that it is a mapping.
+#+begin_src yaml
+plugins:
+  settings:
+    stable-nav:
+      extra: [MYMMF]        # ticker_plugin_dup_setting_strv(plugin, "extra")
+#+end_src
+
+* Testing
+=tests/plugins/= holds one-file plugins that each go wrong in their own way (another API version, no info, a refusal, no provider, a bad name, a provider named like a built-in one, a second plugin of a taken name); =test-plugins= loads them, the shipped =stable-nav=, and a plugin inside the real CLI binary. =make tests= points the user and system plugin directories at nothing, so installed plugins never change a test.

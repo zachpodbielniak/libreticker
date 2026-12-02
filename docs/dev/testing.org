@@ -37,6 +37,9 @@ tools/headless.sh env TICKER_GTK=$PWD/build/release/libreticker-gtk build/releas
 
 =test-daemon= covers the scheduler (the followed symbols, a refresh, a round, the timers, stopping with work in flight), the D-Bus service in process (=Run= in every format, help, errors mapped back to =TICKER_ERROR=, the confirm gate, events as signals, =ListCommands=, =Version=), and the built =libretickerd= (=TICKER_DAEMON=) with =libreticker --remote=: =--once=, the options, exit statuses, one daemon to a bus, SIGTERM. Every bus is a private one from =GTestDBus= (=dbus-daemon=); the user's session bus is never touched.
 
+* Plugins
+=test-plugins= loads the shipped =stable-nav= plugin (=TICKER_PLUGINS=) and the deliberately broken ones in =tests/plugins/= (=TICKER_TEST_PLUGINS=): states and messages for each failure, =plugins.disabled=, settings, discovery order and shadowing, the provider order in a context, the plugin commands, and a plugin inside the CLI binary. =make tests= sets =LIBRETICKER_PLUGIN_SYSTEM_DIR= to an empty directory, so installed plugins never reach a test.
+
 * Sanitizers
 =make SANITIZE=1 tests= builds everything with AddressSanitizer and UBSan into =build/<type>-sanitize/= and runs the suite with =LSAN_OPTIONS= pointing at =tests/lsan.supp=. That file suppresses only process-lifetime caches of system libraries (fontconfig's pattern and character-set caches, Mesa's EGL display state), each by the library function that allocates, never by a libreticker function, so a leak in our code still fails even when a GTK or pango call sits on its stack. Add to it only with the same rule.
 

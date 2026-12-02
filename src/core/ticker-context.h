@@ -141,6 +141,11 @@ ticker_context_get_catalog_problems(
 	TickerContext *self
 );
 
+GPtrArray *
+ticker_context_list_plugins(
+	TickerContext *self
+);
+
 TickerAlerts *
 ticker_context_get_alerts(
 	TickerContext *self

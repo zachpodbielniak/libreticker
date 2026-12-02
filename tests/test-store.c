@@ -352,6 +352,110 @@ test_fetch_log(
 		TICKER_PROVIDER_CAPABILITY_QUOTE, NULL), ==, 0);
 }
 
+/* a bar series of @symbol from @provider: three days */
+static TickerBarSeries *
+bars_from(
+	const gchar *symbol,
+	const gchar *provider,
+	gint64       units
+){
+	TickerBarSeries *series = ticker_bar_series_new(symbol, NULL, TICKER_BAR_INTERVAL_DAY);
+	TickerDay day;
+
+	ticker_bar_series_set_provider(series, provider);
+	for (day = ticker_day_from_ymd(2026, 11, 30); day <= ticker_day_from_ymd(2026, 12, 2); day++) {
+		TickerBar bar = { 0 };
+
+		bar.day = day;
+		bar.close.units = units;
+		bar.open = bar.high = bar.low = bar.adj_close = bar.close;
+		ticker_bar_series_add(series, &bar);
+	}
+	return series;
+}
+
+/* forgetting a provider drops its data and fetch record, nobody else's */
+static void
+test_forget_provider(
+	StoreFixture  *fixture,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(TickerBarSeries) demo = bars_from("VICI", "demo", 32400000);
+	g_autoptr(TickerBarSeries) real = bars_from("MO", "yahoo", 77340000);
+	g_autoptr(TickerBarSeries) left = NULL;
+
+	(void)data;
+	/* nothing to forget: 0, and a no-op */
+	g_assert_cmpint(ticker_store_forget_provider(fixture->store, "demo", &error), ==, 0);
+	g_assert_no_error(error);
+
+	g_assert_true(ticker_store_put_bars(fixture->store, demo, &error));
+	g_assert_true(ticker_store_put_bars(fixture->store, real, &error));
+	g_assert_true(ticker_store_note_fetch(fixture->store, "VICI", TICKER_PROVIDER_CAPABILITY_HISTORY, "demo", &error));
+	g_assert_true(ticker_store_note_fetch(fixture->store, "VICI", TICKER_PROVIDER_CAPABILITY_SPLITS, "demo", &error));
+	g_assert_true(ticker_store_note_fetch(fixture->store, "MO", TICKER_PROVIDER_CAPABILITY_HISTORY, "yahoo", &error));
+	g_assert_no_error(error);
+
+	g_assert_cmpint(ticker_store_forget_provider(fixture->store, "demo", &error), ==, 2);
+	g_assert_no_error(error);
+	left = ticker_store_get_bars(fixture->store, "VICI", TICKER_DAY_NONE, TICKER_DAY_NONE, &error);
+	g_assert_cmpuint(left != NULL ? ticker_bar_series_get_n_bars(left) : 0, ==, 0);
+	g_clear_pointer(&left, ticker_bar_series_unref);
+	g_assert_cmpint(ticker_store_get_fetch_time(fixture->store, "VICI", TICKER_PROVIDER_CAPABILITY_HISTORY, NULL),
+		==, 0);
+	/* another provider's data stays */
+	left = ticker_store_get_bars(fixture->store, "MO", TICKER_DAY_NONE, TICKER_DAY_NONE, &error);
+	g_assert_cmpuint(ticker_bar_series_get_n_bars(left), ==, 3);
+	g_assert_cmpint(ticker_store_get_fetch_time(fixture->store, "MO", TICKER_PROVIDER_CAPABILITY_HISTORY, NULL),
+		>, 0);
+	/* again: nothing left */
+	g_assert_cmpint(ticker_store_forget_provider(fixture->store, "demo", &error), ==, 0);
+}
+
+/* a context opened with demo mode off forgets the demo market's cached
+ * data (and derived fundamentals); with it on, keeps it */
+static void
+test_context_forgets_demo(
+	StoreFixture  *fixture,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(TickerBarSeries) demo = bars_from("VICI", "demo", 32400000);
+	guint pass;
+
+	(void)data;
+	g_assert_true(ticker_store_put_bars(fixture->store, demo, &error));
+	g_assert_true(ticker_store_note_fetch(fixture->store, "VICI", TICKER_PROVIDER_CAPABILITY_HISTORY, "demo", &error));
+	g_assert_true(ticker_store_note_fetch(fixture->store, "VICI", TICKER_PROVIDER_CAPABILITY_FUNDAMENTALS, "derived",
+		&error));
+	g_assert_no_error(error);
+	g_clear_object(&fixture->store);
+
+	for (pass = 0; pass < 2; pass++) {
+		g_autoptr(TickerConfig) config = ticker_config_new();
+		g_autoptr(TickerContext) context = NULL;
+		g_autoptr(TickerStore) store = NULL;
+
+		/* first with demo on: kept; then off: forgotten */
+		ticker_config_set_database(config, fixture->path);
+		ticker_config_set_demo(config, pass == 0);
+		if (pass == 1)
+			g_test_expect_message(NULL, G_LOG_LEVEL_MESSAGE, "forgot 1 cached fetches from the demo market*");
+		context = ticker_context_new(config, &error);
+		g_assert_no_error(error);
+		g_test_assert_expected_messages();
+		g_clear_object(&context);
+		store = ticker_store_new(fixture->path, &error);
+		g_assert_no_error(error);
+		g_assert_cmpint(ticker_store_get_fetch_time(store, "VICI", TICKER_PROVIDER_CAPABILITY_HISTORY, NULL) > 0,
+			==, pass == 0);
+		g_assert_cmpint(ticker_store_get_fetch_time(store, "VICI", TICKER_PROVIDER_CAPABILITY_FUNDAMENTALS, NULL) > 0,
+			==, pass == 0);
+	}
+	fixture->store = ticker_store_new(fixture->path, &error);
+}
+
 static void
 test_unwritable_path(
 	void
@@ -394,6 +498,8 @@ main(
 	ADD("/store/dividends", test_dividends);
 	ADD("/store/fundamentals-and-metrics", test_fundamentals_and_metrics);
 	ADD("/store/fetch-log", test_fetch_log);
+	ADD("/store/forget-provider", test_forget_provider);
+	ADD("/store/context-forgets-demo", test_context_forgets_demo);
 	g_test_add_func("/store/unwritable-path", test_unwritable_path);
 	g_test_add_func("/store/memory", test_memory);
 

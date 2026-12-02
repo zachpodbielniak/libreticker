@@ -597,6 +597,57 @@ test_forecast_queries(
 	g_clear_error(&error);
 }
 
+/* the interval a forecast carries: how it is written, how it reaches the query */
+static void
+test_forecast_intervals(
+	void
+){
+	static const struct {
+		const gchar *text;
+		gdouble      percent;
+	} good[] = {
+		{ "1sd", 68.27 }, { "2SD", 95.45 }, { " 3sd ", 99.73 }, { "80", 80 }, { "95.45", 95.45 },
+		{ "90%", 90 }, { "0.8", 80 }, { "50", 50 },
+	};
+	static const gchar *bad[] = { "", "abc", "0", "1", "100", "150", "-5", "4sd", "nan", "80 %%", NULL };
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *plain = NULL;
+	g_autofree gchar *same = NULL;
+	g_autofree gchar *wider = NULL;
+	gdouble percent;
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(good); i++) {
+		g_assert_true(ticker_forecast_parse_interval(good[i].text, &percent, &error));
+		g_assert_no_error(error);
+		g_assert_cmpfloat_with_epsilon(percent, good[i].percent, 1e-9);
+	}
+	for (i = 0; bad[i] != NULL; i++) {
+		g_assert_false(ticker_forecast_parse_interval(bad[i], &percent, &error));
+		g_assert_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT);
+		g_clear_error(&error);
+	}
+	g_assert_false(ticker_forecast_parse_interval(NULL, &percent, &error));
+	g_clear_error(&error);
+
+	/* 0 and 95 leave LQL's default alone; another coverage ends the query */
+	plain = ticker_forecast_query(TICKER_FORECAST_DIVIDENDS, "KO", 0, NULL, &error);
+	same = ticker_forecast_query_with_interval(TICKER_FORECAST_DIVIDENDS, "KO", 0, NULL, 95, &error);
+	g_assert_cmpstr(plain, ==, same);
+	g_clear_pointer(&same, g_free);
+	same = ticker_forecast_query_with_interval(TICKER_FORECAST_DIVIDENDS, "KO", 0, NULL, 0, &error);
+	g_assert_cmpstr(plain, ==, same);
+	wider = ticker_forecast_query_with_interval(TICKER_FORECAST_DIVIDENDS, "KO", 0, NULL, 68.27, &error);
+	g_assert_no_error(error);
+	g_assert_true(g_str_has_suffix(wider, "transform: \"log\", season: \"none\", level: 68.27"));
+	g_assert_null(ticker_forecast_query_with_interval(TICKER_FORECAST_PRICE, "KO", 0, NULL, 100, &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT);
+	g_clear_error(&error);
+	/* the query's own errors come first */
+	g_assert_null(ticker_forecast_query_with_interval(TICKER_FORECAST_PRICE, "KO", 0, "magic", 80, &error));
+	g_assert_nonnull(strstr(error->message, "magic"));
+}
+
 int
 main(
 	int    argc,
@@ -613,5 +664,6 @@ main(
 	g_test_add_func("/backtest/errors", test_backtest_errors);
 	g_test_add_func("/projection/run", test_projection);
 	g_test_add_func("/forecast/queries", test_forecast_queries);
+	g_test_add_func("/forecast/intervals", test_forecast_intervals);
 	return g_test_run();
 }

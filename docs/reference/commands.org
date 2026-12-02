@@ -579,7 +579,7 @@ libreticker -f text docs reference > docs/reference/commands.org
 ** =forecast.run=
 Forecast a metric of a security.
 
-Continues a security's history with LQL's forecast command: the price (monthly, horizon in months), dividends per share, EPS, revenue or P/E (yearly, horizon in years). The model is chosen on held-out data unless --method names one; forecast rows carry a 95% interval (_lower, _upper); the price, dividends and P/E are forecast on a log scale, so they and their intervals stay above zero. --show-query prints the query to put in a widget of your own.
+Continues a security's history with LQL's forecast command: the price (monthly, horizon in months), dividends per share, EPS, revenue or P/E (yearly, horizon in years). The model is chosen on held-out data unless --method names one; forecast rows carry an interval (_lower, _upper) of the coverage --interval asks for: 95% by default, or e.g. 80, 1sd (68.27%), 2sd (95.45%), 3sd (99.73%). The price, dividends and P/E are forecast on a log scale, so they and their intervals stay above zero. --show-query prints the query to put in a widget of your own.
 
 Flags: =read-only= =network= =long-running=
 
@@ -589,10 +589,12 @@ Flags: =read-only= =network= =long-running=
 | =metric= | choice ["price","dividends","eps","revenue","pe"] | plain |  |  | price | price, dividends, eps, revenue or pe |
 | =horizon= | integer | plain |  |  | 0 | Steps ahead (0: 12 months, or 5 years) |
 | =method= | string | plain |  |  | auto | auto, ets, arima, holt_winters, holt, holt_damped, ses, linear, drift, naive or mean |
+| =interval= | string | plain |  |  | 95 | The interval's coverage: a percentage (80, 95.45), or 1sd, 2sd, 3sd |
 | =show-query= | boolean | plain |  |  | false | Print the LQL query instead of running it |
 
 #+begin_src sh
 libreticker forecast run KO --metric dividends
+libreticker forecast run VICI --interval 1sd
 libreticker forecast run SCHD --horizon 24 --method ets
 libreticker forecast run KO --metric pe --show-query
 #+end_src

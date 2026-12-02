@@ -1581,6 +1581,66 @@ ticker_store_get_metric_series(
  * ------------------------------------------------------------------------- */
 
 /**
+ * ticker_store_forget_provider:
+ * @self: a store
+ * @provider: a provider's name ("demo")
+ * @error: return location for a %TICKER_ERROR_STORE error
+ *
+ * Drops everything @provider supplied -- bars, dividends, splits, quotes,
+ * fundamentals, reported metrics, profiles -- and the record of having
+ * fetched it, so the next request asks the providers in use again. The
+ * demo market's synthetic data is forgotten this way when demo mode is
+ * off, so it is never shown as real.
+ *
+ * Returns: how many fetches were forgotten (0 when there were none), or
+ *   -1 with @error set
+ */
+gint
+ticker_store_forget_provider(
+	TickerStore  *self,
+	const gchar  *provider,
+	GError      **error
+){
+	static const gchar *tables[] = {
+		"bars", "dividends", "splits", "quotes", "fundamentals", "metric_points", "instruments"
+	};
+	g_autoptr(OrmResult) result = NULL;
+	gint64 fetches;
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_STORE(self), -1);
+	g_return_val_if_fail(provider != NULL, -1);
+
+	/* the fetch log (a row per symbol and capability) says whether there
+	 * is anything to forget: most opens find nothing and stop here */
+	result = ticker_store_query(self, error, "SELECT count(*) FROM fetches WHERE provider = ?",
+		ticker_store_value_string(provider), NULL);
+	if (result == NULL)
+		return -1;
+	fetches = orm_result_next(result) ? orm_row_get_integer(orm_result_get_row(result), 0) : 0;
+	if (fetches == 0)
+		return 0;
+
+	if (!ticker_store_begin(self, error))
+		return -1;
+	for (i = 0; i < G_N_ELEMENTS(tables); i++) {
+		g_autofree gchar *sql = g_strdup_printf("DELETE FROM %s WHERE provider = ?", tables[i]);
+
+		if (!ticker_store_exec(self, error, sql, ticker_store_value_string(provider), NULL)) {
+			ticker_store_rollback(self);
+			return -1;
+		}
+	}
+	if (!ticker_store_exec(self, error, "DELETE FROM fetches WHERE provider = ?",
+		    ticker_store_value_string(provider), NULL) ||
+	    !ticker_store_commit(self, error)) {
+		ticker_store_rollback(self);
+		return -1;
+	}
+	return (gint)fetches;
+}
+
+/**
  * ticker_store_note_fetch:
  * @self: a store
  * @symbol: a symbol

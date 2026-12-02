@@ -190,6 +190,13 @@ ticker_store_get_metric_series(
 
 /* cache freshness */
 
+gint
+ticker_store_forget_provider(
+	TickerStore  *self,
+	const gchar  *provider,
+	GError      **error
+);
+
 gboolean
 ticker_store_note_fetch(
 	TickerStore               *self,

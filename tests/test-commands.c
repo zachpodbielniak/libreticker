@@ -992,6 +992,47 @@ test_ffo_commands(
 		"ffo_payout_ratio")), ffo_ratio, 1e-12);
 }
 
+/* forecast.run --interval: a wider coverage, a wider band; a bad one refused */
+static void
+test_forecast_interval_command(
+	CommandFixture *fixture,
+	gconstpointer   data
+){
+	static const gchar *intervals[] = { "1sd", "80", "3sd" };
+	gdouble widths[G_N_ELEMENTS(intervals)];
+	g_autoptr(GError) error = NULL;
+	guint i;
+
+	(void)data;
+	for (i = 0; i < G_N_ELEMENTS(intervals); i++) {
+		g_autoptr(TickerCommandRequest) request = ticker_command_request_new("forecast.run");
+		g_autoptr(TickerCommandResult) result = NULL;
+		LqlTable *table;
+		LqlRecord *last;
+
+		ticker_command_request_set_text(request, "symbol", "KO");
+		ticker_command_request_set_text(request, "metric", "dividends");
+		ticker_command_request_set_text(request, "interval", intervals[i]);
+		result = run(fixture, request, &error);
+		g_assert_no_error(error);
+		table = ticker_command_result_get_table(result);
+		last = lql_table_get_row(table, lql_table_get_n_rows(table) - 1);
+		widths[i] = lql_value_get_double(lql_record_get(last, "paid_upper")) -
+			lql_value_get_double(lql_record_get(last, "paid_lower"));
+		g_assert_cmpfloat(lql_value_get_double(lql_record_get(last, "paid_lower")), >, 0.0);
+	}
+	g_assert_cmpfloat(widths[0], <, widths[1]);
+	g_assert_cmpfloat(widths[1], <, widths[2]);
+	{
+		g_autoptr(TickerCommandRequest) request = ticker_command_request_new("forecast.run");
+
+		ticker_command_request_set_text(request, "symbol", "KO");
+		ticker_command_request_set_text(request, "interval", "4sd");
+		g_assert_null(run(fixture, request, &error));
+		g_assert_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT);
+	}
+}
+
 #define ADD(path, func) \
 	g_test_add(path, CommandFixture, NULL, command_setup, func, command_teardown)
 
@@ -1013,6 +1054,7 @@ main(
 	ADD("/command/describe-and-schema", test_describe_and_schema);
 	ADD("/command/dividends", test_dividend_commands);
 	ADD("/command/dividends-ffo", test_ffo_commands);
+	ADD("/command/forecast-interval", test_forecast_interval_command);
 	g_test_add_func("/command/relative-days", test_relative_days);
 	g_test_add_func("/command/formatting", test_formatting);
 	g_test_add_func("/command/format-width", test_format_width);

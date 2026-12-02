@@ -502,6 +502,25 @@ libreticker dividends calendar O MAIN KO JNJ
 libreticker dividends calendar SCHD VICI --to +1y --format csv
 #+end_src
 
+** =dividends.ffo=
+REIT dividend coverage by FFO and AFFO, not EPS.
+
+A REIT's net income is cut by depreciation of buildings that mostly keep their value, so a payout ratio over EPS (often above 100%) says little about whether its dividend is covered. This works out funds from operations from the filings (NAREIT: net income to common + real estate depreciation and amortization + impairments - gains on sales of property) and an estimate of adjusted FFO (FFO - capital improvements - straight-line rent), per diluted share, and the trailing twelve months' dividends over EPS, FFO and AFFO. Ratios are fractions (0.8 is 80%); notes say what was not reported. AFFO is not a GAAP figure: a REIT's own AFFO can differ.
+
+Flags: =read-only= =network=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =symbols= | list | symbols | yes | yes |  | The symbols |
+| =as-of= | string | day |  |  |  | Trailing twelve months of dividends to this day (default: today) |
+| =refresh= | boolean | plain |  |  | false | Ask the providers even when cached data is still fresh |
+| =offline= | boolean | plain |  |  | false | Use cached data only; never contact a provider |
+
+#+begin_src sh
+libreticker dividends ffo O VICI STAG
+libreticker dividends ffo O --format yaml
+#+end_src
+
 ** =dividends.list=
 Dividend payment history of a symbol.
 

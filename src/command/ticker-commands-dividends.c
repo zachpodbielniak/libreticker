@@ -2,7 +2,8 @@
 /*
  * ticker-commands-dividends.c - what a dividend history says: the
  * statistics of several symbols (dividends.summary) and the payments
- * expected in a window, announced or projected (dividends.calendar).
+ * expected in a window, announced or projected (dividends.calendar), and
+ * how well a REIT's dividend is covered by FFO and AFFO (dividends.ffo).
  *
  * Both run the library's dividend reports (ticker-dividend-report.c);
  * the definitions behind the numbers are in ticker-dividends.c and
@@ -66,6 +67,62 @@ summary_run(
 		ticker_commands_policy(invocation),
 		ticker_command_invocation_get_cancellable(invocation),
 		summary_done, g_object_ref(invocation));
+}
+
+/* ---------------------------------------------------------------------------
+ * dividends.ffo
+ * ------------------------------------------------------------------------- */
+
+static void
+ffo_done(
+	GObject      *source,
+	GAsyncResult *result,
+	gpointer      user_data
+){
+	g_autoptr(TickerCommandInvocation) invocation = user_data;
+	g_autoptr(GPtrArray) records = NULL;
+	g_autoptr(LqlTable) table = NULL;
+	g_auto(GStrv) failures = NULL;
+	TickerCommandResult *answer;
+	GError *error;
+	guint i;
+
+	error = NULL;
+	records = ticker_ffo_fetch_finish(TICKER_MARKET_SERVICE(source), result, &failures, &error);
+	if (records == NULL) {
+		ticker_command_invocation_return_error(invocation, error);
+		return;
+	}
+	/* nothing at all: the failures are the answer */
+	if (records->len == 0 && failures != NULL && failures[0] != NULL) {
+		ticker_command_invocation_return_new_error(invocation, TICKER_ERROR_NOT_FOUND, "%s", failures[0]);
+		return;
+	}
+	table = lql_table_new();
+	ticker_rows_ffo_columns(table);
+	for (i = 0; i < records->len; i++)
+		lql_table_take_row(table, ticker_rows_ffo(g_ptr_array_index(records, i)));
+	answer = ticker_command_result_new_table(table);
+	for (i = 0; failures != NULL && failures[i] != NULL; i++)
+		ticker_command_result_add_warning(answer, failures[i]);
+	ticker_command_invocation_return_result(invocation, answer);
+}
+
+static void
+ffo_run(
+	TickerCommandInvocation *invocation,
+	gpointer                 user_data
+){
+	TickerContext *context;
+
+	(void)user_data;
+	context = ticker_command_invocation_get_context(invocation);
+	ticker_ffo_fetch_async(ticker_context_get_market(context),
+		ticker_command_invocation_get_strv(invocation, "symbols"),
+		ticker_command_invocation_get_day(invocation, "as_of"),
+		ticker_commands_policy(invocation),
+		ticker_command_invocation_get_cancellable(invocation),
+		ffo_done, g_object_ref(invocation));
 }
 
 /* ---------------------------------------------------------------------------
@@ -163,6 +220,26 @@ ticker_commands_register_dividends(
 	ticker_commands_add_policy_params(command);
 	ticker_command_add_example(command, "libreticker dividends summary KO JNJ O MAIN");
 	ticker_command_add_example(command, "libreticker dividends summary SCHD --format yaml");
+	ticker_commands_add(registry, command);
+
+	command = ticker_command_new("dividends.ffo", "REIT dividend coverage by FFO and AFFO, not EPS",
+		fetches, ffo_run, NULL, NULL);
+	ticker_command_set_description(command,
+		"A REIT's net income is cut by depreciation of buildings that mostly keep their value, so a "
+		"payout ratio over EPS (often above 100%) says little about whether its dividend is covered. "
+		"This works out funds from operations from the filings (NAREIT: net income to common + real "
+		"estate depreciation and amortization + impairments - gains on sales of property) and an "
+		"estimate of adjusted FFO (FFO - capital improvements - straight-line rent), per diluted "
+		"share, and the trailing twelve months' dividends over EPS, FFO and AFFO. Ratios are "
+		"fractions (0.8 is 80%); notes say what was not reported. AFFO is not a GAAP figure: a REIT's "
+		"own AFFO can differ.");
+	ticker_command_add_strv(command, "symbols", "The symbols",
+		TICKER_PARAM_KIND_SYMBOLS, TICKER_PARAM_FLAG_REQUIRED | TICKER_PARAM_FLAG_POSITIONAL);
+	ticker_command_add_string(command, "as_of", "Trailing twelve months of dividends to this day (default: today)",
+		TICKER_PARAM_KIND_DAY, TICKER_PARAM_FLAG_NONE, NULL);
+	ticker_commands_add_policy_params(command);
+	ticker_command_add_example(command, "libreticker dividends ffo O VICI STAG");
+	ticker_command_add_example(command, "libreticker dividends ffo O --format yaml");
 	ticker_commands_add(registry, command);
 
 	command = ticker_command_new("dividends.calendar", "Dividends expected in a window, announced or projected",

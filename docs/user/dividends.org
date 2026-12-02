@@ -35,12 +35,63 @@ Yahoo does not mark special dividends: a company's extra or supplemental payment
 | =years_of_increases= | consecutive complete calendar years, ending last year, whose year-end rate rose               |
 | =years_without_cut=  | consecutive complete years without a cut                                                      |
 | =last_cut_year=      | the latest year whose rate fell more than 1%                                                  |
-| =payout_ratio=       | =ttm= over the trailing EPS (fundamentals -- reported, or derived from SEC filings -- else the latest full-year diluted EPS reported to SEC) |
+| =payout_ratio=       | =ttm= over the trailing EPS (fundamentals -- reported, or derived from SEC filings -- else the latest full-year diluted EPS reported to SEC); for a REIT read the FFO and AFFO ratios instead ([[*REITs: payout by FFO and AFFO][below]]) |
 | =chowder=            | the yield plus the five-year growth, in percent points (the "Chowder rule" number)            |
 | =next_ex_date=, =next_pay_date=, =next_amount= | the next payment: announced when known (=next_announced=), else projected from the schedule |
 | =frequency=          | the current regular schedule                                                                  |
 
 The *year-end rate* of a year is its last regular payment times its payments per year: the annual rate the company was paying as the year ended. Rates, not yearly totals, because an ex-date slipping from late December into January moves a payment between years, which would make one year look like a cut and the next like an increase. A year with an unknown schedule uses its total. The record only counts what the history holds: Yahoo's begins in 1962 for the oldest payers, so a streak longer than the history reads as the history's length.
+
+* REITs: payout by FFO and AFFO
+A REIT's payout ratio over EPS is misleading. A REIT owns buildings and depreciates them, though they mostly hold or gain value, so its net income -- and EPS -- understates what it earns: Realty Income routinely pays "over 250% of EPS" with its dividend well covered. REITs are judged on funds from operations instead. =libreticker dividends ffo= (and the =ffo= LQL source) works them out from the filings (SEC EDGAR, keyless):
+
+| Field                 | Meaning                                                                                          |
+|-----------------------+--------------------------------------------------------------------------------------------------|
+| =ffo=                 | NAREIT's funds from operations: =net_income= (to common) + =depreciation= (and amortization) + =impairments= (of real estate) - =gains= (on sales of real estate), the trailing year |
+| =affo=                | adjusted FFO, an estimate: =ffo= - =capital_improvements= - =straight_line_rent=                 |
+| =ffo_per_share=, =affo_per_share= | over =shares=, the diluted weighted shares of the latest period                       |
+| =dividends_ttm=       | the dividends per share with an ex-date in the last twelve months, split-adjusted                 |
+| =eps_payout_ratio=    | =dividends_ttm= over the trailing diluted EPS: the ratio =dividends summary= shows               |
+| =ffo_payout_ratio=    | =dividends_ttm= over =ffo_per_share=                                                             |
+| =affo_payout_ratio=   | =dividends_ttm= over =affo_per_share=: the closest to "is the dividend paid out of cash it earns" |
+| =notes=               | what was not reported and how it was counted                                                     |
+| =as_of=               | the end of the latest period the figures cover                                                   |
+
+Each trailing-year figure is the latest full fiscal year plus the quarters reported since, minus the same quarters a year before (as for =eps_ttm=). The XBRL concepts read are, in order of preference:
+
+| Input                  | Metric (=metric get=)          | us-gaap concepts                                                                 |
+|------------------------+--------------------------------+----------------------------------------------------------------------------------|
+| net income to common   | =net_income_common= (else =net_income=) | =NetIncomeLossAvailableToCommonStockholdersBasic= (else =NetIncomeLoss=) |
+| depreciation           | =depreciation_amortization=    | =DepreciationDepletionAndAmortization=, =DepreciationAmortizationAndAccretionNet=, =DepreciationAndAmortization= |
+| impairments            | =real_estate_impairment=       | =ImpairmentOfRealEstate=                                                         |
+| gains on sales         | =gain_on_real_estate_sales=    | =GainsLossesOnSalesOfInvestmentRealEstate=, =GainLossOnSaleOfPropertiesNetOfApplicableIncomeTaxes=, =GainLossOnDispositionOfAssets1= |
+| shares                 | =diluted_shares= (else =shares_outstanding=) | =WeightedAverageNumberOfDilutedSharesOutstanding= (else =dei:EntityCommonStockSharesOutstanding=) |
+| capital improvements   | =capital_improvements=         | =PaymentsForCapitalImprovements=                                                 |
+| straight-line rent     | =straight_line_rent=           | =StraightLineRent=                                                               |
+
+What is missing is never counted as zero silently:
+- No net income or no depreciation: FFO, AFFO and their ratios are unknown (null); the EPS ratio is still given.
+- No impairments, gains, capital improvements or straight-line rent reported: counted as none, with a note for each. Many REITs report impairments and gains only in the years they have them.
+- No share count: nothing per share, so no FFO or AFFO ratio.
+- A negative FFO: no ratio (the dividend is not covered by it), with a note.
+
+Limits worth knowing:
+- *AFFO is not a GAAP figure.* Each REIT defines its own AFFO in its supplemental package, outside the XBRL statements; the estimate here subtracts only what the statements carry (capital improvements and straight-line rent), so it usually sits above the REIT's own AFFO and its ratio below. Compare a REIT with itself over time, or REITs with each other, rather than with the number in a press release.
+- Total depreciation and amortization includes some that is not of real estate; for a REIT that is small.
+- A REIT that leases its properties under financing leases (VICI) has little depreciation, so its FFO sits close to its net income, and the EPS ratio was already fair.
+- The figures exist for any company, but say little outside REITs: for others, read =payout_ratio= in =dividends summary=.
+
+#+begin_src sh
+libreticker dividends ffo O VICI STAG
+libreticker -f csv dividends ffo O | yq -p csv '.[] | [.symbol, .eps_payout_ratio, .affo_payout_ratio]'
+#+end_src
+
+#+begin_src lql
+ffo "O", "VICI", "STAG", "ADC"
+| filter is_not_null(affo_payout_ratio)
+| sort affo_payout_ratio
+| fields symbol, eps_payout_ratio, ffo_payout_ratio, affo_payout_ratio, notes
+#+end_src
 
 * The calendar
 =libreticker dividends calendar= (and the =dividend_calendar= LQL source) lists the payments with an ex-date in a window (today to three months out by default): those already known, paid or announced, and those projected from each symbol's regular schedule at its latest amount (=status= =projected=). A schedule that stopped two years before the window is not carried forward, and an irregular payer is not projected.
@@ -52,6 +103,7 @@ libreticker dividends list O --from -2y            # the last two years
 libreticker dividends list MAIN --regular-only     # without specials
 libreticker dividends summary KO JNJ O MAIN        # growth, streaks, yield, the next payment
 libreticker dividends calendar O MAIN KO --to +6m  # what to expect, by ex-date
+libreticker dividends ffo O VICI STAG              # REITs: payout over FFO and AFFO, not EPS
 libreticker metric get KO dividends_per_share      # declared per year, as reported to SEC
 libreticker -f csv dividends list SCHD > schd-dividends.csv
 #+end_src

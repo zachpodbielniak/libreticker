@@ -406,3 +406,59 @@ ticker_rows_dividend_stats(
 	lql_record_take(row, "first_ex_date", ticker_rows_day(stats->first_ex_day));
 	return row;
 }
+
+void
+ticker_rows_ffo_columns(
+	LqlTable *table
+){
+	lql_table_add_column(table, "symbol", LQL_VALUE_TYPE_STRING);
+	lql_table_add_column(table, "as_of", LQL_VALUE_TYPE_TIMESTAMP);
+	lql_table_add_column(table, "dividends_ttm", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "eps", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "ffo_per_share", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "affo_per_share", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "eps_payout_ratio", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "ffo_payout_ratio", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "affo_payout_ratio", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "net_income", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "depreciation", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "impairments", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "gains", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "ffo", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "capital_improvements", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "straight_line_rent", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "affo", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "shares", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "notes", LQL_VALUE_TYPE_STRING);
+}
+
+LqlRecord *
+ticker_rows_ffo(
+	const TickerFfo *ffo
+){
+	g_autofree gchar *notes = NULL;
+	LqlRecord *row;
+
+	notes = g_strjoinv("; ", ffo->notes);
+	row = lql_record_new();
+	lql_record_take(row, "symbol", lql_value_new_string(ffo->symbol));
+	lql_record_take(row, "as_of", ticker_rows_day(ffo->as_of));
+	lql_record_take(row, "dividends_ttm", maybe(ffo->dividends_ttm));
+	lql_record_take(row, "eps", maybe(ffo->eps));
+	lql_record_take(row, "ffo_per_share", maybe(ffo->ffo_per_share));
+	lql_record_take(row, "affo_per_share", maybe(ffo->affo_per_share));
+	lql_record_take(row, "eps_payout_ratio", maybe(ffo->eps_payout_ratio));
+	lql_record_take(row, "ffo_payout_ratio", maybe(ffo->ffo_payout_ratio));
+	lql_record_take(row, "affo_payout_ratio", maybe(ffo->affo_payout_ratio));
+	lql_record_take(row, "net_income", maybe(ffo->net_income));
+	lql_record_take(row, "depreciation", maybe(ffo->depreciation));
+	lql_record_take(row, "impairments", maybe(ffo->impairments));
+	lql_record_take(row, "gains", maybe(ffo->gains));
+	lql_record_take(row, "ffo", maybe(ffo->ffo));
+	lql_record_take(row, "capital_improvements", maybe(ffo->capital_improvements));
+	lql_record_take(row, "straight_line_rent", maybe(ffo->straight_line_rent));
+	lql_record_take(row, "affo", maybe(ffo->affo));
+	lql_record_take(row, "shares", maybe(ffo->shares));
+	lql_record_take(row, "notes", *notes != '\0' ? lql_value_new_string(notes) : lql_value_new_null());
+	return row;
+}

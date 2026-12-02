@@ -118,6 +118,17 @@ ticker_rows_dividend_stats(
 	const TickerDividendStats *stats
 );
 
+/* funds from operations: one row per symbol (see ticker-ffo.h) */
+void
+ticker_rows_ffo_columns(
+	LqlTable *table
+);
+
+LqlRecord *
+ticker_rows_ffo(
+	const TickerFfo *ffo
+);
+
 G_END_DECLS
 
 #endif /* TICKER_MARKET_ROWS_PRIVATE_H */

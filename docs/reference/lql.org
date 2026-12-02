@@ -112,6 +112,14 @@ dividend_calendar $symbols, to: "+6m"
 | summarize expected = sum(adjusted), by: {month = start_of_month(pay_date)}
 #+end_src
 
+** =ffo=
+A REIT's funds from operations, one row per symbol (the definitions and their limits are in [[file:../user/dividends.org::*REITs: payout by FFO and AFFO][dividends]]): =symbol=, =as_of=, =dividends_ttm=, =eps=, =ffo_per_share=, =affo_per_share=, =eps_payout_ratio=, =ffo_payout_ratio=, =affo_payout_ratio= (fractions), =net_income=, =depreciation=, =impairments=, =gains=, =ffo=, =capital_improvements=, =straight_line_rent=, =affo=, =shares=, =notes=. A figure that cannot be worked out is null; a symbol without a dividend history is left out.
+#+begin_src lql
+ffo $symbols
+| filter affo_payout_ratio > 0.9
+| fields symbol, affo_payout_ratio, notes
+#+end_src
+
 ** =accounts=
 Every account: =account= (its name), =id=, =broker=, =number= (its last four characters only), =type=, =cost_method=, =currency=, =opened=, =closed=.
 

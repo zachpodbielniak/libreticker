@@ -66,6 +66,7 @@
 
 #include "market/ticker-market-service.h"
 #include "dividend/ticker-dividend-report.h"
+#include "dividend/ticker-ffo.h"
 
 #include "command/ticker-command-result.h"
 #include "command/ticker-command.h"

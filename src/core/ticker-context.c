@@ -8,6 +8,7 @@
  */
 
 #include "ticker.h"
+#include "../import/ticker-import-private.h"
 #include "../command/ticker-commands-private.h"
 #include "../theme/ticker-theme-private.h"
 #include "../dashboard/ticker-widget-private.h"
@@ -90,6 +91,9 @@ struct _TickerContext
 	GPtrArray             *dashboards;
 	GPtrArray             *problems;        /* catalogue files that failed */
 	gulong                 updated_handler;
+	TickerLedger          *ledger;
+	gulong                 ledger_handler;
+	GPtrArray             *importers;       /* loaded on first use */
 };
 
 G_DEFINE_FINAL_TYPE(TickerContext, ticker_context, G_TYPE_OBJECT)
@@ -112,6 +116,11 @@ ticker_context_dispose(
 	if (self->market != NULL && self->updated_handler != 0)
 		g_signal_handler_disconnect(self->market, self->updated_handler);
 	self->updated_handler = 0;
+	if (self->ledger != NULL && self->ledger_handler != 0)
+		g_signal_handler_disconnect(self->ledger, self->ledger_handler);
+	self->ledger_handler = 0;
+	g_clear_object(&self->ledger);
+	g_clear_pointer(&self->importers, g_ptr_array_unref);
 	g_clear_object(&self->commands);
 	g_clear_pointer(&self->lql, g_object_unref);
 	g_clear_pointer(&self->themes, g_ptr_array_unref);
@@ -212,6 +221,21 @@ add_http_provider(
 	g_object_unref(provider);
 }
 
+/* accounts or transactions changed: a DATA_CHANGED event, detail "ledger" */
+static void
+on_ledger_changed(
+	TickerLedger *ledger,
+	const gchar  *what,
+	gpointer      user_data
+){
+	g_autoptr(TickerEvent) event = NULL;
+
+	(void)ledger;
+	event = ticker_event_new(TICKER_EVENT_DATA_CHANGED, NULL, "ledger");
+	(void)what;
+	ticker_context_emit_event(user_data, event);
+}
+
 /**
  * ticker_context_new:
  * @config: (nullable): a configuration; %NULL reads the default one
@@ -255,6 +279,9 @@ ticker_context_new(
 	add_http_provider(self, ticker_finnhub_provider_new());
 	self->updated_handler = g_signal_connect(self->market, "updated",
 		G_CALLBACK(on_market_updated), self);
+
+	self->ledger = ticker_ledger_new(self->store);
+	self->ledger_handler = g_signal_connect(self->ledger, "changed", G_CALLBACK(on_ledger_changed), self);
 
 	self->commands = ticker_command_registry_new();
 	ticker_commands_register_builtin(self->commands);
@@ -595,6 +622,85 @@ ticker_context_get_catalog_problems(
 	return self->problems;
 }
 
+/**
+ * ticker_context_get_ledger:
+ * @self: a context
+ *
+ * Returns: (transfer none): the ledger of accounts and transactions
+ */
+TickerLedger *
+ticker_context_get_ledger(
+	TickerContext *self
+){
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+
+	return self->ledger;
+}
+
+/* the importers: the built-in ones, then those described in YAML */
+static GPtrArray *
+importers(
+	TickerContext *self
+){
+	if (self->importers == NULL) {
+		g_autofree gchar *dir = user_catalog_dir(self, "importers");
+		g_autoptr(GPtrArray) mapped = NULL;
+		guint i;
+
+		self->importers = g_ptr_array_new_with_free_func(g_object_unref);
+		g_ptr_array_add(self->importers, ticker_fidelity_history_importer_new());
+		g_ptr_array_add(self->importers, ticker_fidelity_positions_importer_new());
+		mapped = ticker_mapped_importers_load(dir, self->problems);
+		for (i = 0; i < mapped->len; i++)
+			g_ptr_array_add(self->importers, g_object_ref(g_ptr_array_index(mapped, i)));
+	}
+	return self->importers;
+}
+
+/**
+ * ticker_context_list_importers:
+ * @self: a context
+ *
+ * Returns: (transfer container) (element-type TickerImporter): every
+ *   importer: Fidelity's, then those described in YAML
+ */
+GPtrArray *
+ticker_context_list_importers(
+	TickerContext *self
+){
+	GPtrArray *list;
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+
+	list = g_ptr_array_new_with_free_func(g_object_unref);
+	for (i = 0; i < importers(self)->len; i++)
+		g_ptr_array_add(list, g_object_ref(g_ptr_array_index(importers(self), i)));
+	return list;
+}
+
+/**
+ * ticker_context_find_importer:
+ * @self: a context
+ * @name: an importer's name ("fidelity-history")
+ *
+ * Returns: (transfer full) (nullable): the importer
+ */
+TickerImporter *
+ticker_context_find_importer(
+	TickerContext *self,
+	const gchar   *name
+){
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+
+	for (i = 0; i < importers(self)->len; i++)
+		if (g_strcmp0(ticker_importer_get_name(g_ptr_array_index(importers(self), i)), name) == 0)
+			return g_object_ref(g_ptr_array_index(importers(self), i));
+	return NULL;
+}
+
 /* the widget catalogue, loaded once */
 static GPtrArray *
 widgets(
@@ -734,6 +840,7 @@ ticker_context_reload_catalogs(
 	g_clear_pointer(&context->themes, g_ptr_array_unref);
 	g_clear_pointer(&context->widgets, g_ptr_array_unref);
 	g_clear_pointer(&context->dashboards, g_ptr_array_unref);
+	g_clear_pointer(&context->importers, g_ptr_array_unref);
 	g_ptr_array_set_size(context->problems, 0);
 	event = ticker_event_new(TICKER_EVENT_DATA_CHANGED, NULL, "catalogs");
 	ticker_context_emit_event(context, event);

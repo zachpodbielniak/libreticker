@@ -788,6 +788,7 @@ ticker_sec_provider_init(
 	ticker_http_provider_set_base_url(TICKER_HTTP_PROVIDER(self), SEC_BASE_URL);
 	/* EDGAR allows ten requests a second */
 	ticker_http_provider_set_rate_limit(TICKER_HTTP_PROVIDER(self), 480);
+	ticker_http_provider_set_rate_burst(TICKER_HTTP_PROVIDER(self), 5);
 }
 
 /**

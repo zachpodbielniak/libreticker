@@ -105,7 +105,7 @@ The theme applies to the whole window and every chart at once and is remembered 
 | =-V=, =--version=         | print the version                                                           |
 | =--license=               | print the licence (AGPL-3.0-or-later)                                       |
 
-An unknown =--page= is reported on stderr and the Market dashboard opens instead.
+An unknown =--page= is reported on stderr and the Market dashboard opens instead. Only the page asked for is built and loaded (the Market dashboard is not loaded on the way), and a card runs its widget once its parameters are settled, so =--page dashboard:instrument --param symbol=MO= fetches MO and nothing for the default symbol.
 
 * Screenshots
 =make screenshots= draws every page on the demo market into =build/<type>/screenshots/=, inside a private headless compositor (below), so nothing appears on the desktop.

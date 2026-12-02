@@ -344,6 +344,7 @@ struct _TickerGtkCard
 	GCancellable    *cancellable;
 	LqlTable        *table;      /* the last result */
 	gboolean         loading;
+	guint            queued;     /* the idle that runs the widget soon, or 0 */
 
 	GtkWidget *title;
 	GtkWidget *subtitle;
@@ -421,6 +422,32 @@ set_loading(
 	gtk_widget_set_visible(self->spinner, loading);
 }
 
+/* runs the widget from the main loop, once */
+static gboolean
+run_queued(
+	gpointer user_data
+){
+	TickerGtkCard *self = user_data;
+
+	self->queued = 0;
+	ticker_gtk_card_refresh(self);
+	return G_SOURCE_REMOVE;
+}
+
+/* runs the widget soon rather than now: parameters set straight after
+ * (a page opened with --param, several changed together) make one run, not
+ * a run started and cancelled for each. The card shows as loading meanwhile. */
+static void
+queue_refresh(
+	TickerGtkCard *self
+){
+	if (self->cancellable != NULL)
+		g_cancellable_cancel(self->cancellable);
+	set_loading(self, TRUE);
+	if (self->queued == 0)
+		self->queued = g_idle_add(run_queued, self);
+}
+
 static void
 run_done(
 	GObject      *source,
@@ -472,6 +499,7 @@ ticker_gtk_card_refresh(
 
 	g_return_if_fail(TICKER_GTK_IS_CARD(self));
 
+	g_clear_handle_id(&self->queued, g_source_remove);
 	g_cancellable_cancel(self->cancellable);
 	g_clear_object(&self->cancellable);
 	self->cancellable = g_cancellable_new();
@@ -780,6 +808,7 @@ ticker_gtk_card_dispose(
 ){
 	TickerGtkCard *self = TICKER_GTK_CARD(object);
 
+	g_clear_handle_id(&self->queued, g_source_remove);
 	if (self->cancellable != NULL)
 		g_cancellable_cancel(self->cancellable);
 	g_clear_object(&self->cancellable);
@@ -887,7 +916,7 @@ ticker_gtk_card_new(
 	gtk_widget_set_vexpand(self->body, TRUE);
 	gtk_box_append(GTK_BOX(self), self->body);
 
-	ticker_gtk_card_refresh(self);
+	queue_refresh(self);
 	return self;
 }
 
@@ -934,7 +963,7 @@ ticker_gtk_card_set_overrides(
 		lql_record_ref(overrides);
 	g_clear_pointer(&self->overrides, lql_record_unref);
 	self->overrides = overrides;
-	ticker_gtk_card_refresh(self);
+	queue_refresh(self);
 }
 
 /**

@@ -200,11 +200,9 @@ on_activate(
 	 * sit on a hidden workspace): no animation may wait on one */
 	if (opt_screenshot != NULL)
 		g_object_set(gtk_settings_get_default(), "gtk-enable-animations", FALSE, NULL);
-	app->window = ticker_gtk_window_new(ADW_APPLICATION(application), app->context);
+	app->window = ticker_gtk_window_new(ADW_APPLICATION(application), app->context, opt_page);
 	if (opt_theme != NULL)
 		ticker_gtk_window_set_theme(app->window, opt_theme);
-	if (opt_page != NULL && !ticker_gtk_window_show_page(app->window, opt_page))
-		g_printerr("libreticker-gtk: there is no page '%s'\n", opt_page);
 	for (i = 0; opt_params != NULL && opt_params[i] != NULL; i++) {
 		g_auto(GStrv) parts = g_strsplit(opt_params[i], "=", 2);
 

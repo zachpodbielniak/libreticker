@@ -230,7 +230,8 @@ G_DECLARE_FINAL_TYPE(TickerGtkWindow, ticker_gtk_window, TICKER_GTK, WINDOW, Adw
 TickerGtkWindow *
 ticker_gtk_window_new(
 	AdwApplication *application,
-	TickerContext  *context
+	TickerContext  *context,
+	const gchar    *page
 );
 
 gboolean

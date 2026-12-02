@@ -6,8 +6,8 @@ A provider supplies some of: quotes, daily price history, dividends, splits, fun
 * The providers
 | Provider       | Key            | Supplies                                                         | Limit used             |
 |----------------+----------------+------------------------------------------------------------------+------------------------|
-| =yahoo=        | none           | quotes, daily history, dividends, splits, profiles, search      | 120 a minute           |
-| =sec=          | none (contact) | reported metrics (EPS, revenue, net income, dividends declared per share, cash flow, shares, and a REIT's FFO inputs), profiles, search | 480 a minute |
+| =yahoo=        | none           | quotes, daily history, dividends, splits, profiles, search      | 120 a minute, 10 at once |
+| =sec=          | none (contact) | reported metrics (EPS, revenue, net income, dividends declared per share, cash flow, shares, and a REIT's FFO inputs), profiles, search | 480 a minute, 5 at once |
 | =fmp=          | yes            | quotes, daily history, dividends with all four dates, splits, profiles, search | 60 a minute |
 | =alphavantage= | yes            | quotes, daily history, dividends with all four dates, splits, fundamentals, profiles, search | 5 a minute |
 | =tiingo=       | yes            | quotes, daily history (with dividends and splits), profiles     | 50 a minute            |
@@ -16,6 +16,10 @@ A provider supplies some of: quotes, daily price history, dividends, splits, fun
 | =fixture=      | none           | whatever its files hold                                          | --                     |
 | =demo=         | none           | everything, for a fixed universe -- *synthetic*                  | --                     |
 | plugins        | (theirs)       | whatever a provider plugin adds, e.g. =stable-nav=               | (theirs)               |
+
+The limit is kept by libreticker, so a provider never refuses for it. "10 at once" is a burst: that many requests go out together (a dashboard asking for a symbol's quote, history and dividends at the same moment) before the rest are spaced at the provider's rate; the other providers count their quotas strictly per minute and space every request.
+
+The same data asked for by several cards, widgets or commands at once is fetched once: the first request for a symbol's quote (history, dividends, a metric, ...) asks the providers, and the others wait for it and are answered from the cache. If it fails they get its failure rather than asking again; if it is cancelled (its card was moved to another symbol), the next one asks for itself. =G_MESSAGES_DEBUG=libreticker= shows every request sent, how long it waited for the rate limit and how long the provider took, and every request that waited on another.
 
 - *Yahoo Finance* is the backbone: no key, and the most capabilities. Its dividend amounts come restated for later splits; libreticker works out the as-paid amount from the splits in the same answer. Yahoo has no fundamentals without a browser session, so the yield's price comes from Yahoo and the payout ratio's EPS from SEC (or a keyed provider).
 - *SEC EDGAR* is the official record of what US companies report (XBRL company facts). EDGAR asks every client to name a contact: set =user_agent: "libreticker you@example.com"= in =config.yaml=, or the provider refuses before sending anything. A metric is read from every XBRL concept that has carried it (revenue moved from =Revenues= to =RevenueFromContractWithCustomer...= in 2018) and merged; only full years (=FY=) and quarters (=Q1=..=Q4=) are kept, and a period reported again in a later filing keeps the later value. =fiscal_year= is the calendar year the period ends in.

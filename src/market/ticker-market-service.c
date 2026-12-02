@@ -52,6 +52,7 @@ struct _TickerMarketService
 	TickerStore  *store;
 	TickerConfig *config;
 	GPtrArray    *providers;   /* TickerProvider, in registration order */
+	GHashTable   *inflight;    /* "capability:log_key" -> GPtrArray of waiting GTasks */
 };
 
 G_DEFINE_FINAL_TYPE(TickerMarketService, ticker_market_service, G_TYPE_OBJECT)
@@ -778,6 +779,112 @@ try_next_provider(
 	return_exhausted(task);
 }
 
+/* ---------------------------------------------------------------------------
+ * One fetch at a time per piece of data
+ *
+ * A dashboard asks for the same data many times at once: every card of the
+ * Instrument dashboard wants the symbol's quote, history or dividends. The
+ * first request for a (capability, symbol[#metric]) goes to the providers;
+ * the same request arriving while it runs waits for it and is answered from
+ * the store, so a provider's rate limit is spent once, not once per card.
+ * ------------------------------------------------------------------------- */
+
+static void start_fetch(GTask *task);
+
+static gchar *
+inflight_key(
+	Job *job
+){
+	return g_strdup_printf("%d:%s", (gint)job->ops->capability, job->log_key);
+}
+
+/* a waiting request, once the fetch it waited on is over */
+static void
+answer_waiter(
+	GTask       *waiter,
+	gboolean     succeeded,
+	gboolean     cancelled,
+	gint         failure_code,
+	const gchar *failures
+){
+	Job *job;
+
+	if (g_task_return_error_if_cancelled(waiter)) {
+		g_object_unref(waiter);
+		return;
+	}
+	job = g_task_get_task_data(waiter);
+	/* the fetch was called off (its card moved on): this one fetches itself */
+	if (cancelled) {
+		start_fetch(waiter);
+		return;
+	}
+	/* fresh data, or (the providers failing) whatever is cached */
+	if (succeeded || ticker_store_get_fetch_time(job->self->store, job->log_key, job->ops->capability, NULL) > 0) {
+		return_from_store(waiter);
+		return;
+	}
+	g_task_return_new_error(waiter, TICKER_ERROR, failure_code,
+		"no provider could supply %s for %s (%s)", job->ops->what, job->symbol,
+		failures != NULL && *failures != '\0' ? failures : "no provider is configured for it");
+	g_object_unref(waiter);
+}
+
+/* the fetch a key led is over: its waiters are answered */
+static void
+on_leader_completed(
+	GObject    *object,
+	GParamSpec *pspec,
+	gpointer    user_data
+){
+	GTask *leader = G_TASK(object);
+	const gchar *key = user_data;
+	Job *job = g_task_get_task_data(leader);
+	g_autoptr(GPtrArray) waiters = NULL;
+	g_autofree gchar *failures = NULL;
+	gpointer stolen_key = NULL;
+	gpointer stolen = NULL;
+	gboolean succeeded;
+	gboolean cancelled;
+	gint failure_code;
+	guint i;
+
+	(void)pspec;
+	if (!g_task_get_completed(leader) || job->self->inflight == NULL ||
+	    !g_hash_table_steal_extended(job->self->inflight, key, &stolen_key, &stolen))
+		return;
+	g_free(stolen_key);
+	waiters = stolen;
+	succeeded = !g_task_had_error(leader);
+	cancelled = g_task_get_cancellable(leader) != NULL && g_cancellable_is_cancelled(g_task_get_cancellable(leader));
+	failure_code = job->failure_code;
+	failures = g_strdup(job->failures->str);
+	/* each waiter owns its own reference: answering it drops that */
+	for (i = 0; i < waiters->len; i++)
+		answer_waiter(g_ptr_array_index(waiters, i), succeeded, cancelled, failure_code, failures);
+}
+
+/* goes to the providers, or waits for the same fetch already under way */
+static void
+start_fetch(
+	GTask *task
+){
+	Job *job = g_task_get_task_data(task);
+	g_autofree gchar *key = inflight_key(job);
+	GPtrArray *waiters;
+
+	waiters = g_hash_table_lookup(job->self->inflight, key);
+	if (waiters != NULL) {
+		g_debug("waiting for the %s of %s already being fetched", job->ops->what, job->log_key);
+		g_ptr_array_add(waiters, task);
+		return;
+	}
+	g_hash_table_insert(job->self->inflight, g_strdup(key), g_ptr_array_new());
+	g_signal_connect_data(task, "notify::completed", G_CALLBACK(on_leader_completed), g_steal_pointer(&key),
+		(GClosureNotify)(void (*)(void))g_free, 0);
+	try_next_provider(task);
+}
+
 /*
  * run_job:
  * The entry point of the engine for one request.
@@ -842,7 +949,7 @@ run_job(
 		if (n > 0)
 			job->fetch_from = ticker_bar_series_get_bar(cached, n - 1)->day - 7;
 	}
-	try_next_provider(task);
+	start_fetch(task);
 }
 
 /* a job for one symbol; the symbol is normalised */
@@ -877,6 +984,7 @@ ticker_market_service_dispose(
 	g_clear_object(&self->store);
 	g_clear_object(&self->config);
 	g_clear_pointer(&self->providers, g_ptr_array_unref);
+	g_clear_pointer(&self->inflight, g_hash_table_unref);
 
 	G_OBJECT_CLASS(ticker_market_service_parent_class)->dispose(object);
 }
@@ -906,6 +1014,7 @@ ticker_market_service_init(
 	TickerMarketService *self
 ){
 	self->providers = g_ptr_array_new_with_free_func(g_object_unref);
+	self->inflight = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)g_ptr_array_unref);
 }
 
 /**

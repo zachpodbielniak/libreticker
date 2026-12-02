@@ -1,0 +1,32 @@
+#+title: Storage and migrations
+#+description: The SQLite database behind libticker, its schema and how it evolves
+
+* The store
+=TickerStore= owns one SQLite connection through orm-glib (=deps/orm-glib=). Opening a store creates the file's directory (mode 0700), switches the database to WAL (so a GUI can read while a CLI writes) and applies pending migrations. orm-glib sets a five-second busy timeout and enables foreign keys.
+
+Library code uses the private helpers of =store/ticker-store-private.h=: =ticker_store_exec()= and =ticker_store_query()= take =OrmValue= parameters and always bind them -- SQL text is never built from values. Batch writes run in one transaction (=ticker_store_begin()= / =commit()= / =rollback()=, nestable): a batch with one bad row saves nothing.
+
+* Representation
+| Value          | Column                                         |
+|----------------+------------------------------------------------|
+| TickerDecimal  | INTEGER millionths                             |
+| TickerDay      | INTEGER day number; NULL for =TICKER_DAY_NONE= |
+| Timestamps     | INTEGER microseconds since the epoch           |
+| Enums          | TEXT nick (stable across reordering)          |
+
+* Schema
+Migration 1, the market data cache:
+
+| Table           | Key                                    | Holds                                         |
+|-----------------+----------------------------------------+-----------------------------------------------|
+| =instruments=   | symbol                                 | profiles                                      |
+| =quotes=        | symbol                                 | the latest quote                              |
+| =bars=          | symbol, day                            | daily prices                                  |
+| =dividends=     | symbol, ex_day, kind                   | payments with all four dates                  |
+| =splits=        | symbol, day                            | splits                                        |
+| =fundamentals=  | symbol, metric                         | the latest snapshot (replaced as a whole)     |
+| =metric_points= | symbol, metric, period_end, fiscal_period | reported metric histories                  |
+| =fetches=       | symbol, capability                     | when each kind of data was last fetched       |
+
+* Adding a migration
+Append a new =OrmMigration= with the next version to the list in =ticker-store.c=; never edit a released one (orm-glib records each migration's checksum and refuses a changed history). A new required column needs a default or a backfill for existing rows. Test both a fresh database and one created by the previous version.

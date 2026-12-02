@@ -1,0 +1,49 @@
+#+title: Data providers
+#+description: Where market data comes from, and the format of hand-made fixture files
+
+A provider supplies some of: quotes, daily price history, dividends, splits, fundamentals, reported metric histories (EPS, revenue), profiles and symbol search. =libreticker provider list= shows the available providers and what each can do; the [[file:configuration.org][configuration]] decides which are asked, and in what order.
+
+| Provider  | Data                                    | Notes                                                     |
+|-----------+-----------------------------------------+-----------------------------------------------------------|
+| =demo=    | everything, for a fixed universe        | Synthetic; see [[file:getting-started.org][the demo market]]. Never real data. |
+| =fixture= | whatever its files hold                 | Your own YAML files, one per symbol                       |
+
+Yahoo, Stooq, SEC EDGAR, Alpha Vantage, Finnhub, Tiingo and FMP arrive in version 0.3 ([[file:../dev/roadmap.org][roadmap]]).
+
+* Fixture files
+The fixture provider serves =<SYMBOL>.yaml= files from =providers.fixture_directory= (default =~/.config/libreticker/fixtures/=). Use it for a holding no provider covers -- a private fund, a delisted stock, a CD -- or to pin data for testing. The file name is the symbol (=BRK.B.yaml=). Every section is optional.
+
+#+begin_src yaml
+name: Realty Income Corporation
+kind: equity                 # equity, fund, cash-equivalent, index
+fund_kind: etf               # for funds: etf, mutual-fund, closed-end, other
+exchange: NYSE
+currency: USD
+sector: Real Estate
+industry: REIT - Retail
+cik: "0000726728"
+quote:                       # optional: without it, the last bar is the quote
+  price: "57.31"
+  previous_close: "57.02"
+  volume: 3400000
+bars:                        # date,open,high,low,close[,adj_close[,volume]]
+  - 2026-11-26,56.75,57.10,56.60,57.02,57.02,2800000
+  - { date: 2026-11-27, open: "57.05", high: "57.60", low: "56.90", close: "57.31" }
+dividends:
+  - { ex: 2026-10-31, pay: 2026-11-14, declared: 2026-10-14, record: 2026-10-31,
+      amount: "0.2695", frequency: monthly }
+  - { ex: 2025-12-15, amount: "0.05", kind: special }
+splits:
+  - { day: 2020-08-31, ratio: "4:1" }
+fundamentals:
+  as_of: 2026-11-27
+  pe_ttm: 52.1
+  dividend_yield: 0.0564     # fractions: 5.64% is 0.0564
+metrics:
+  eps_diluted:
+    unit: USD/shares
+    points:
+      - { end: 2025-12-31, period: FY, year: 2025, value: 1.04, filed: 2026-02-24 }
+#+end_src
+
+Amounts are read exactly from their text, so quote them or not as you like. Dividend frequencies are =weekly=, =monthly=, =quarterly=, =semi-annual=, =annual= and =irregular=; kinds are =regular=, =special=, =return-of-capital=, =capital-gain= and =liquidating=. A file with a mistake fails only its own symbol, with a message naming the file and the key; edits are picked up on the next start.

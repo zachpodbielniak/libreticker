@@ -1,0 +1,30 @@
+#+title: Dividends
+#+description: What libreticker records about every dividend payment, and how to see it
+
+libreticker keeps the actual payment history of every symbol, not just a yield: each distribution is one record, and every view of dividends (income, growth streaks, the coming calendar, forecasts) is computed from those records.
+
+* What a payment records
+| Field         | Meaning                                                                                 |
+|---------------+-----------------------------------------------------------------------------------------|
+| ex-date       | Own the shares before this day to receive the payment                                   |
+| pay date      | When the cash arrives                                                                    |
+| record date   | The registration cut-off (the ex-date itself since T+1 settlement in May 2024)          |
+| declared date | When the board announced it                                                              |
+| amount        | Cash per share, as paid at the time                                                      |
+| adjusted      | The amount restated for every later split, so a long history compares like with like    |
+| kind          | =regular=, =special=, =return-of-capital=, =capital-gain=, =liquidating=                |
+| frequency     | =monthly=, =quarterly=, ... or =irregular=                                               |
+| provider      | Who reported it                                                                          |
+
+Dates a provider did not report are empty rather than guessed. Payments that have been declared but not yet gone ex are included, so the coming calendar is real. Only regular payments count toward growth streaks and forward yield; specials are shown but kept apart.
+
+* Commands
+#+begin_src sh
+libreticker dividends list O                       # the full history
+libreticker dividends list O --from -2y            # the last two years
+libreticker dividends list MAIN --regular-only     # without specials
+libreticker metric get KO dividends_per_share      # paid per year
+libreticker -f csv dividends list SCHD > schd-dividends.csv
+#+end_src
+
+Merging the histories of several providers, dividend growth rates, streaks, the income calendar and the dividends you actually received in your accounts arrive in versions 0.3 and 0.4 ([[file:../dev/roadmap.org][roadmap]]).

@@ -1,0 +1,35 @@
+#+title: Getting started
+#+description: Build libreticker, run the first commands, and understand the demo market
+
+* Build
+#+begin_src sh
+git clone --recurse-submodules git@git-ssh.podbielniak.com:zachpodbielniak/libreticker.git
+cd libreticker
+make -j8
+make tests
+#+end_src
+
+The program is =build/release/libreticker=; =make install= puts it on your =PATH=. See [[file:../dev/building.org][building]] for the Fedora packages.
+
+* First commands
+#+begin_src sh
+libreticker --help                       # every command
+libreticker quote get SCHD O KO          # latest quotes
+libreticker dividends list O --from -2y  # two years of payments, all four dates
+libreticker history get KO --from -1m    # daily prices
+libreticker fundamentals get JNJ         # P/E, yield, payout ratio, ...
+libreticker search symbols vanguard      # find symbols
+#+end_src
+
+* The demo market
+Until real data providers arrive (version 0.3, see the [[file:../dev/roadmap.org][roadmap]]), libreticker serves a *synthetic demo market*: about two dozen well-known dividend stocks, REITs, MLPs, BDCs, ETFs and cash funds with twenty years of generated prices and dividend histories. Every record it produces is labelled =demo= in the =provider= column, and its company descriptions say "Synthetic demo data". *None of it is real market data.* It exists so every view has something realistic to show -- including a dividend cut (ET in 2020), specials (MAIN, HTGC), a 3:1 split (SCHD in 2024) and money-market yields that follow interest rates.
+
+The demo is on by default; turn it off with =demo: false= in the [[file:configuration.org][configuration]] or =--no-demo= on the command line. Set =LIBRETICKER_DEMO_ANCHOR=2026-12-02= to make the demo end on a fixed day, which gives identical numbers on every run.
+
+* Where things are kept
+| What               | Where                                                  |
+|--------------------+--------------------------------------------------------|
+| Configuration      | =~/.config/libreticker/config.yaml= (optional)        |
+| API keys           | =~/.config/libreticker/secrets.yaml= (mode 0600)      |
+| Hand-made data     | =~/.config/libreticker/fixtures/<SYMBOL>.yaml=        |
+| Database and cache | =~/.local/share/libreticker/ticker.db= (SQLite)       |

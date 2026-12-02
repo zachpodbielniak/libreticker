@@ -1,0 +1,21 @@
+#+title: Exact values
+#+description: TickerDecimal, TickerMoney and TickerDay: why amounts are never doubles
+
+* TickerDecimal
+A =TickerDecimal= is a signed 64-bit count of millionths: =units / 1,000,000=. It holds +/- 9.2 trillion exactly, with six fractional digits -- every price, fractional share quantity and dollar amount a person tracks. It is a plain value type (declare it on the stack, copy by assignment); the boxed type exists for GIR and collections.
+
+- *Parsing* (=ticker_decimal_parse()=) reads the text exactly, never through a double. It accepts signs, =$= before or after the sign, thousands separators, accounting negatives =(1,234.50)= and exponents; more than six fractional digits round half-even. Empty text, a lone sign or =N/A= is an error, so "missing" is never mistaken for zero.
+- *Arithmetic* is checked: =add=, =sub=, =mul=, =div=, =neg=, =abs=, =round= return =FALSE= with =TICKER_ERROR_OVERFLOW= (or =INVALID_ARGUMENT= for division by zero) and leave the output untouched. Products and quotients are computed in 128-bit integers and rounded once.
+- *Rounding* has six modes (=HALF_EVEN= by default, =HALF_UP=, =DOWN=, =UP=, =FLOOR=, =CEILING=).
+- *Formatting*: =ticker_decimal_to_string()= is canonical and round-trips; =ticker_decimal_format()= rounds and pads for display, with optional grouping.
+
+Estimates -- yields, ratios, statistics, forecasts -- are =gdouble=. The rule: if a person would reconcile it against a statement, it is a decimal.
+
+* TickerMoney
+A decimal with an ISO 4217 code. Adding, subtracting or comparing amounts of different currencies is refused with =TICKER_ERROR_CURRENCY_MISMATCH=: conversion needs a rate and a date, which is a decision for the caller.
+
+* TickerDay
+Calendar days as integers: days since 1970-01-01. Dates in finance (ex-dates, pay dates, trade and settlement dates, daily bars) have no time or zone, so they are compared and subtracted as integers and survive storage exactly. =TICKER_DAY_NONE= marks a date a provider did not report. =ticker_day_parse()= reads ISO, US (=MM/DD/YYYY=, =M/D/YY=) and compact (=YYYYMMDD=) dates; =ticker_day_add_months()= clamps to month ends (January 31st plus a month is February 28th or 29th).
+
+* Storage and presentation
+In the database a decimal is an INTEGER of millionths and a day an INTEGER day number. Command results present amounts as LQL doubles and days as midnight-UTC timestamps, which LQL can filter, sort and chart; the exact values stay in the store.

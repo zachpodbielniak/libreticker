@@ -81,6 +81,11 @@ ticker_command_registry_invoke_finish(
 	GError                **error
 );
 
+gchar *
+ticker_command_registry_to_org(
+	TickerCommandRegistry *self
+);
+
 LqlRecord *
 ticker_command_describe(
 	TickerCommand *command

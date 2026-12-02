@@ -1,0 +1,39 @@
+#+title: The command system
+#+description: How a command is declared, invoked by any client, validated and presented
+
+Every action a client offers is a =TickerCommand=. The CLI's arguments and help, the GTK command palette, and an MCP server's tool list are all generated from the command registry; none of them hold business rules.
+
+* Declaring a command
+#+begin_src c
+command = ticker_command_new("dividends.list", "Dividend payment history of a symbol",
+	TICKER_COMMAND_FLAG_READ_ONLY | TICKER_COMMAND_FLAG_NETWORK, dividends_run, NULL, NULL);
+ticker_command_set_description(command, "Every distribution with its ...");
+ticker_command_add_string(command, "symbol", "The symbol, e.g. SCHD",
+	TICKER_PARAM_KIND_SYMBOL, TICKER_PARAM_FLAG_REQUIRED | TICKER_PARAM_FLAG_POSITIONAL, NULL);
+ticker_command_add_string(command, "from", "First ex-date",
+	TICKER_PARAM_KIND_DAY, TICKER_PARAM_FLAG_NONE, NULL);
+ticker_command_add_boolean(command, "regular_only", "Leave out specials", FALSE);
+ticker_command_add_example(command, "libreticker dividends list O --from -2y");
+ticker_command_registry_add(registry, command, &error);
+#+end_src
+
+- *Names* are dotted lower_snake_case words; the first word is the category. On the command line the dots become spaces.
+- *Parameters* are =GParamSpec=s (string, string list, boolean, int, int64, double, enum), so type, range, default, choices and description come for free. libreticker adds a *kind* -- =symbol=, =symbols=, =day=, =decimal=, =query=, =path= -- and flags =REQUIRED= and =POSITIONAL=.
+- *Flags* say what a command touches: =READ_ONLY=, =MUTATES=, =NETWORK=, =DESTRUCTIVE=, =LONG_RUNNING=. A destructive command is refused unless the request is confirmed; a future MCP adapter can expose only read-only commands to an AI.
+
+* Invoking
+A client builds a =TickerCommandRequest= (arguments as text or typed values; =ticker_command_request_set_from_record()= takes a JSON object's fields) and calls =ticker_context_invoke_async()=. The registry then, before any handler runs:
+
+1. finds the command (=TICKER_ERROR_NOT_FOUND=);
+2. rejects any argument that is not a declared parameter, naming the ones that are;
+3. converts text to each parameter's type and checks its range, normalising by kind: symbols upper-cased and validated, days resolved (=-6m=, =yesterday=) to ISO, decimals checked exact, =~= expanded in paths; list arguments split on commas with duplicates dropped;
+4. requires required parameters (a required list must be non-empty) and fills defaults;
+5. refuses an unconfirmed destructive command (=TICKER_ERROR_CONFIRMATION_REQUIRED=).
+
+The handler receives a =TickerCommandInvocation=: typed getters (=get_string=, =get_strv=, =get_day=, =get_decimal=, ...), =has_arg()= to tell a given argument from a default, the context and a cancellable. It completes exactly once with =return_result()= or an error -- now, or later from a callback (keep a reference to the invocation meanwhile). Asynchronous work must complete on the thread-default main context, never through =g_idle_add()=, which targets the global context: =ticker_context_invoke_sync()= runs commands on a private context.
+
+* Results
+A =TickerCommandResult= is data, not text: a record, a table (LQL values with typed columns, optionally with an LQL chart), a text block or an empty result with a message, plus warnings. =ticker_command_result_format()= writes any result as text (aligned), YAML, JSON or CSV, so every client presents results identically.
+
+* Describing
+=ticker_command_describe()= gives everything a client needs to build a form; =ticker_command_dup_json_schema()= gives the arguments as JSON Schema, as an MCP tool's =inputSchema=; =ticker_command_registry_to_org()= generates [[file:../reference/commands.org][the command reference]] (=make docs-reference=, checked by the tests).

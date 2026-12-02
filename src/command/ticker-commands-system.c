@@ -257,6 +257,23 @@ provider_list_run(
 }
 
 /* ---------------------------------------------------------------------------
+ * docs.reference
+ * ------------------------------------------------------------------------- */
+
+static void
+docs_reference_run(
+	TickerCommandInvocation *invocation,
+	gpointer                 user_data
+){
+	g_autofree gchar *org = NULL;
+
+	(void)user_data;
+	org = ticker_command_registry_to_org(ticker_context_get_commands(
+		ticker_command_invocation_get_context(invocation)));
+	ticker_command_invocation_return_result(invocation, ticker_command_result_new_text(org));
+}
+
+/* ---------------------------------------------------------------------------
  * Registration
  * ------------------------------------------------------------------------- */
 
@@ -298,6 +315,13 @@ ticker_commands_register_system(
 	ticker_command_add_boolean(command, "schema", "Print the JSON Schema of the arguments", FALSE);
 	ticker_command_add_example(command, "libreticker command describe dividends.list");
 	ticker_command_add_example(command, "libreticker command describe quote.get --schema");
+	ticker_commands_add(registry, command);
+
+	command = ticker_command_new("docs.reference", "Print the command reference as org-mode",
+		TICKER_COMMAND_FLAG_READ_ONLY, docs_reference_run, NULL, NULL);
+	ticker_command_set_description(command,
+		"The text of docs/reference/commands.org, generated from the commands themselves.");
+	ticker_command_add_example(command, "libreticker -f text docs reference > docs/reference/commands.org");
 	ticker_commands_add(registry, command);
 
 	command = ticker_command_new("provider.list", "List the market data providers",

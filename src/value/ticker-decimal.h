@@ -39,8 +39,8 @@ G_BEGIN_DECLS
  * TickerDecimal:
  * @units: the value in millionths
  *
- * An exact decimal: @units / %TICKER_DECIMAL_SCALE. It is a plain value
- * type: declare it on the stack, copy it by assignment.
+ * An exact decimal: @units / %TICKER_DECIMAL_SCALE. Declare it on the
+ * stack and copy it by assignment, like an integer.
  */
 typedef struct
 {

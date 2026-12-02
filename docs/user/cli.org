@@ -1,20 +1,66 @@
 #+title: The command-line client
-#+description: libreticker, the CLI: options, output and exit status
+#+description: libreticker, the CLI: command syntax, global options, output formats and exit statuses
 
 * Synopsis
 #+begin_src sh
-libreticker [OPTION...]
+libreticker [GLOBAL OPTIONS] COMMAND WORDS [ARGUMENTS]
 #+end_src
 
-* Options
-| Option            | Meaning                                         |
-|-------------------+-------------------------------------------------|
-| =-h=, =--help=    | Usage, options and examples                     |
-| =-V=, =--version= | The version and the git commit it was built from |
-| =--license=       | The license: AGPL-3.0-or-later                  |
+Every command of libreticker's command system is available here, under its name with the dot replaced by a space: =quote.get= is =libreticker quote get=, =dividends.list= is =libreticker dividends list= (=libreticker quote.get= works too). The same commands drive the TUI, the GTK client and, later, MCP and cmacs; the [[file:../reference/commands.org][command reference]] lists them all.
+
+* Global options
+Global options come *before* the command.
+
+| Option                     | Meaning                                                                 |
+|----------------------------+-------------------------------------------------------------------------|
+| =-h=, =--help=             | The global help and the list of commands                                |
+| =-V=, =--version=          | The version and the git commit it was built from                        |
+| =--license=                | The license: AGPL-3.0-or-later                                          |
+| =-f=, =--format FORMAT=    | =text=, =yaml=, =json= or =csv= (default: text on a terminal, YAML otherwise) |
+| =--database FILE=          | Use this database (=:memory:= for a throwaway one)                       |
+| =--config FILE=            | Read this configuration instead of =~/.config/libreticker/config.yaml=   |
+| =--demo=, =--no-demo=      | Serve the synthetic demo market first, or not                           |
+| =-y=, =--yes=              | Confirm a command that deletes or overwrites data                       |
+| =-q=, =--quiet=            | Do not print warnings                                                    |
+
+* Command arguments
+| Form                          | Meaning                                                                  |
+|-------------------------------+--------------------------------------------------------------------------|
+| =--name VALUE=, =--name=VALUE= | Any argument; =-= and =_= in names are the same                          |
+| =--switch=, =--no-switch=     | A yes/no argument                                                        |
+| =--name A --name B=, =--name A,B= | A list (repeat it, or separate with commas)                          |
+| =VALUE ...=                   | Positional arguments, in their declared order; a positional list takes the rest |
+| =--=                          | Everything after it is positional                                        |
+| =-h=, =--help=                | This command's arguments and examples                                    |
+
+Dates accept =YYYY-MM-DD=, =MM/DD/YYYY=, =today=, =yesterday=, and offsets from today: =-30d=, =-2w=, =-6m=, =-5y=. Symbols are case-insensitive. Amounts are exact: =$1,234.50= and =(12.00)= are understood.
+
+#+begin_src sh
+libreticker quote get schd o ko
+libreticker dividends list MAIN --from -1y --regular-only
+libreticker history get VOO --from 2020-01-01 --to 2020-12-31 --format csv > voo-2020.csv
+libreticker help dividends list
+#+end_src
+
+* Output
+Results go to stdout; warnings (such as a symbol no provider knows, while the others are shown) and errors go to stderr, so a pipeline only ever sees data.
+
+| Format | Shape                                                                                  |
+|--------+----------------------------------------------------------------------------------------|
+| =text= | Aligned columns, decimal points lined up; dates as =YYYY-MM-DD=                        |
+| =yaml= | A list of mappings for tables, a mapping for records                                   |
+| =json= | An array of objects for tables, an object for records                                  |
+| =csv=  | RFC 4180 with a header row; a record becomes =field,value= rows                        |
+
+Prices and amounts are shown as numbers; the exact values (to six decimal places) are what is stored.
 
 * Exit status
-| Status | Meaning                                  |
-|--------+------------------------------------------|
-|      0 | Success                                  |
-|      2 | Bad usage: an unknown option or no work |
+| Status | Meaning                                                             |
+|--------+---------------------------------------------------------------------|
+|      0 | Success                                                             |
+|      1 | The command failed for another reason                               |
+|      2 | Bad usage: unknown command, option or argument value                |
+|      3 | Not found: no provider or record has what was asked for              |
+|      4 | A data provider failed: network, rate limit, credentials            |
+|      5 | The command deletes or overwrites data and was not confirmed (=--yes=) |
+|      6 | Setup: the configuration or the database is unusable                |

@@ -1,0 +1,23 @@
+#+title: Adding a data provider
+#+description: The TickerProvider contract, the local provider base, and how the market service uses providers
+
+* The contract
+=TickerProvider= is a GInterface. A provider has a stable =name= (used in configuration), a =label=, a set of =TickerProviderCapability= flags, and one =_async= / =_finish= pair per capability: quotes, history, dividends, splits, fundamentals, metric histories, profiles, search. Leave the pair of anything the provider cannot fetch unset; the public wrapper then fails with =TICKER_ERROR_UNSUPPORTED=, which the market service treats as "ask the next provider". An absent method never reports success with empty data.
+
+Results are the records of =market/ticker-market.h=, with the provider's name set as their provenance. Conventions:
+- A symbol the provider does not know is =TICKER_ERROR_NOT_FOUND=; for quotes it is left out of the result instead, so one unknown symbol does not fail a watchlist.
+- Rate limits are =TICKER_ERROR_RATE_LIMITED=, unreachable services =TICKER_ERROR_NETWORK=, refused keys =TICKER_ERROR_AUTH=, unparseable payloads =TICKER_ERROR_PARSE=: the service moves on to the next provider for all of these.
+- Dividends: report every date the source has and leave the others =TICKER_DAY_NONE=; set =kind= and =frequency= when known; =adjusted_amount= is the amount restated for later splits.
+- Complete on the caller's thread-default main context.
+
+* Local providers
+When the data is already at hand (files, generated data), derive from =TickerLocalProvider= and implement synchronous =lookup_*= class methods. The base turns them into the async contract, completes after the call returns (like a network provider), honours cancellation, and derives the capabilities from which lookups exist. =TickerFixtureProvider= and =TickerDemoProvider= are the examples.
+
+* Registering
+=ticker_context_new()= is the composition root: it creates the providers and adds them with =ticker_market_service_add_provider()=. Whether a provider is asked, and in what order, is the configuration's =providers= section.
+
+* How the market service uses providers
+For each request the service answers from the store while the fetch log says the data is within its time-to-live; otherwise it asks the configured providers in order, saves the first answer, notes the fetch and emits =::updated= (forwarded as a =TickerContext::event=). History is fetched incrementally (from a week before the newest cached bar). When every provider fails, older cached data is returned; otherwise the error lists what each provider said and keeps the most serious error code.
+
+* Testing a provider
+Feed recorded payloads to the parser, including empty, malformed and partial ones; test 429 and 5xx handling against a local server; never reach the network in =make tests=. Live tests check =TICKER_TEST_LIVE= and run only under =make test-live=.

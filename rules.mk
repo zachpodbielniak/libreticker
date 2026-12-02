@@ -238,6 +238,19 @@ test-live: $(TEST_BINS)
 	done
 
 # ---------------------------------------------------------------------------
+# Generated documentation
+#
+# docs/reference/ is generated from the running library; a test compares
+# it with what the library generates now and fails when it is stale.
+# ---------------------------------------------------------------------------
+
+.PHONY: docs-reference
+
+docs-reference: $(CLI_BIN)
+	@echo "  GEN     docs/reference/commands.org"
+	$(Q)$(CLI_BIN) --database :memory: --format text docs reference > docs/reference/commands.org
+
+# ---------------------------------------------------------------------------
 # GObject introspection (opt-in: make GIR=1 gir)
 # ---------------------------------------------------------------------------
 

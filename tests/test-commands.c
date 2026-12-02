@@ -632,6 +632,26 @@ test_exit_codes(
 	}
 }
 
+/* docs/reference/commands.org must be what the commands generate now */
+static void
+test_reference_current(
+	void
+){
+	g_autoptr(TickerCommandRegistry) registry = NULL;
+	g_autofree gchar *generated = NULL;
+	g_autofree gchar *saved = NULL;
+	g_autofree gchar *path = NULL;
+	g_autoptr(GError) error = NULL;
+
+	registry = ticker_command_registry_new();
+	ticker_command_registry_add_builtin(registry);
+	generated = ticker_command_registry_to_org(registry);
+	path = g_build_filename(TICKER_TEST_SRCDIR, "..", "docs", "reference", "commands.org", NULL);
+	g_assert_true(g_file_get_contents(path, &saved, NULL, &error));
+	if (g_strcmp0(generated, saved) != 0)
+		g_error("docs/reference/commands.org is stale: run 'make docs-reference'");
+}
+
 #define ADD(path, func) \
 	g_test_add(path, CommandFixture, NULL, command_setup, func, command_teardown)
 
@@ -656,6 +676,7 @@ main(
 	ADD("/cli/parse", test_cli_parse);
 	ADD("/cli/help", test_cli_help_text);
 	g_test_add_func("/cli/exit-codes", test_exit_codes);
+	g_test_add_func("/docs/reference-current", test_reference_current);
 
 	return g_test_run();
 }

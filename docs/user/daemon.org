@@ -26,7 +26,7 @@ On start it does one round at once -- refresh, then alerts -- and then each on i
 * On the bus
 | Member                                                  | What it does                                                 |
 |---------------------------------------------------------+--------------------------------------------------------------|
-| =Run(as words, b confirmed, s format) → (s output, as warnings)= | a command as typed after =libreticker=, formatted as =text=, =yaml=, =json= or =csv= (empty: text) |
+| =Run(as words, b confirmed, s format) → (s output, as warnings)= | a command as typed after =libreticker=, formatted as =text=, =yaml=, =json= or =csv= (empty: text); =text:WIDTH= fits tables to a terminal of =WIDTH= columns, as =libreticker --remote= asks on a terminal |
 | =ListCommands() → (as names)=                           | every command's name                                         |
 | =Event(s kind, s symbol, s detail)= (signal)            | every event: =market-updated=, =data-changed=, =config-changed=, =alert-fired= |
 | =Version= (property)                                    | the daemon's version                                         |

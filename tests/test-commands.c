@@ -533,6 +533,99 @@ test_formatting(
 	g_assert_cmpstr(message, ==, "message: \"Done: 3 rows\"\n");
 }
 
+/* the longest line of @text, in characters */
+static glong
+longest_line(
+	const gchar *text
+){
+	g_auto(GStrv) lines = g_strsplit(text, "\n", -1);
+	glong widest = 0;
+	guint i;
+
+	for (i = 0; lines[i] != NULL; i++)
+		widest = MAX(widest, g_utf8_strlen(lines[i], -1));
+	return widest;
+}
+
+/* text fitted to a terminal: wrapped like LQL's tables, numbers whole,
+ * blocks when nothing fits, records with hanging values */
+static void
+test_format_width(
+	void
+){
+	g_autoptr(LqlTable) table = NULL;
+	g_autoptr(TickerCommandResult) result = NULL;
+	g_autoptr(TickerCommandResult) single = NULL;
+	g_autoptr(LqlRecord) record = NULL;
+	g_autofree gchar *plain = NULL;
+	g_autofree gchar *fits = NULL;
+	g_autofree gchar *wrapped = NULL;
+	g_autofree gchar *blocks = NULL;
+	g_autofree gchar *yaml = NULL;
+	g_autofree gchar *yaml_width = NULL;
+	g_autofree gchar *field = NULL;
+	LqlRecord *row;
+
+	table = lql_table_new();
+	lql_table_add_column(table, "symbol", LQL_VALUE_TYPE_STRING);
+	lql_table_add_column(table, "ffo_payout_ratio", LQL_VALUE_TYPE_DOUBLE);
+	lql_table_add_column(table, "notes", LQL_VALUE_TYPE_STRING);
+	row = lql_record_new();
+	lql_record_take(row, "symbol", lql_value_new_string("O"));
+	lql_record_take(row, "ffo_payout_ratio", lql_value_new_double(1234567.875));
+	lql_record_take(row, "notes", lql_value_new_string(
+		"no real estate impairments reported: counted as none\nsecond line"));
+	lql_table_take_row(table, row);
+	row = lql_record_new();
+	lql_record_take(row, "symbol", lql_value_new_string("VICI"));
+	lql_record_take(row, "ffo_payout_ratio", lql_value_new_null());
+	lql_record_take(row, "notes", lql_value_new_string("short"));
+	lql_table_take_row(table, row);
+	result = ticker_command_result_new_table(table);
+
+	/* no limit, or room enough: one line per row (a value's line breaks
+	 * become spaces), the same as without a width */
+	plain = ticker_command_result_format(result, TICKER_OUTPUT_FORMAT_TEXT);
+	fits = ticker_command_result_format_width(result, TICKER_OUTPUT_FORMAT_TEXT, 500);
+	g_assert_cmpstr(plain, ==, fits);
+	g_assert_nonnull(strstr(plain, "counted as none second line"));
+
+	/* too wide for 36: the text column wraps at spaces, its own line
+	 * breaks start lines, the number stays whole and right-aligned, the
+	 * header breaks after '_', a blank line between rows, nothing past 36 */
+	wrapped = ticker_command_result_format_width(result, TICKER_OUTPUT_FORMAT_TEXT, 36);
+	g_assert_cmpint(longest_line(wrapped), <=, 36);
+	g_assert_true(g_str_has_prefix(wrapped, "symbol     ffo_payout_  notes\n                 ratio\n"));
+	g_assert_nonnull(strstr(wrapped, "\nO          1234567.875  no real\n"));
+	g_assert_nonnull(strstr(wrapped, "\n                        second line\n"));
+	g_assert_nonnull(strstr(wrapped, "\n\nVICI"));
+	g_assert_null(strstr(wrapped, " \n"));
+	g_assert_true(wrapped[strlen(wrapped) - 1] == '\n');
+
+	/* too narrow even at the narrowest: a block of "name  value" per row */
+	blocks = ticker_command_result_format_width(result, TICKER_OUTPUT_FORMAT_TEXT, 24);
+	g_assert_true(g_str_has_prefix(blocks, "──"));
+	g_assert_nonnull(strstr(blocks, "\nsymbol            O\n"));
+	g_assert_nonnull(strstr(blocks, "\nffo_payout_ratio  1234567.875\n"));
+	g_assert_nonnull(strstr(blocks, "\nsymbol            VICI\n"));
+	g_assert_null(strstr(blocks, " \n"));
+
+	/* other formats ignore the width */
+	yaml = ticker_command_result_format(result, TICKER_OUTPUT_FORMAT_YAML);
+	yaml_width = ticker_command_result_format_width(result, TICKER_OUTPUT_FORMAT_YAML, 10);
+	g_assert_cmpstr(yaml, ==, yaml_width);
+
+	/* a record: long values wrap under themselves */
+	record = lql_record_new();
+	lql_record_take(record, "notes", lql_value_new_string("one two three four five six seven"));
+	lql_record_take(record, "id", lql_value_new_int(7));
+	single = ticker_command_result_new_record(record);
+	field = ticker_command_result_format_width(single, TICKER_OUTPUT_FORMAT_TEXT, 20);
+	g_assert_cmpint(longest_line(field), <=, 20);
+	g_assert_true(g_str_has_prefix(field, "notes  one two three\n       four five six\n"));
+	g_assert_nonnull(strstr(field, "\nid     7\n"));
+}
+
 static void
 test_cli_parse(
 	CommandFixture *fixture,
@@ -840,6 +933,7 @@ main(
 	ADD("/command/dividends-ffo", test_ffo_commands);
 	g_test_add_func("/command/relative-days", test_relative_days);
 	g_test_add_func("/command/formatting", test_formatting);
+	g_test_add_func("/command/format-width", test_format_width);
 	ADD("/cli/parse", test_cli_parse);
 	ADD("/cli/help", test_cli_help_text);
 	g_test_add_func("/cli/exit-codes", test_exit_codes);

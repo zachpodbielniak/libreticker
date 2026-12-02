@@ -163,6 +163,13 @@ ticker_command_result_format(
 );
 
 gchar *
+ticker_command_result_format_width(
+	TickerCommandResult *self,
+	TickerOutputFormat   format,
+	guint                width
+);
+
+gchar *
 ticker_format_value(
 	LqlValue *value
 );

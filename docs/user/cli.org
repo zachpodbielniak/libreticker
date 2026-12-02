@@ -55,6 +55,15 @@ Results go to stdout; warnings (such as a symbol no provider knows, while the ot
 
 Prices and amounts are shown as numbers; the exact values (to six decimal places) are what is stored.
 
+On a terminal, =text= fits the terminal's width (what it reports, else =$COLUMNS=), the way LQL's own tables do:
+- A table that fits is one line per row.
+- A wider one shrinks its wide columns until it fits. Narrow columns keep their width. Text columns go no narrower than 8 characters (or their content, when that is shorter). Numbers, dates and booleans are never cut. Each column takes its share by water-filling: the columns that want the least more are satisfied first, and the widest share what is left evenly.
+- Cells in a shrunk column wrap at spaces, or inside a word longer than the column, onto further lines of the same row. A line break in a value starts a new line, and a blank line separates the rows. Column names wrap the same way, breaking after a =_= (=ffo_payout_= / =ratio=).
+- A table that cannot fit even at its narrowest (many number columns on a narrow terminal) is printed as one block per row, a rule and then =name  value= lines, like =psql='s expanded mode.
+- A record's long values wrap under themselves.
+
+Piped or redirected, there is no width: one line per row, as before, so =grep= and =cut= see whole rows.
+
 A command whose result is text -- a widget's query (=widget show --query=), a dashboard rendered as text (=dashboard run=) -- prints that text as it is, piped or not, unless =--format= is given, so it can be fed straight to another command:
 #+begin_src sh
 libreticker widget show income.monthly --query > my-income.lql

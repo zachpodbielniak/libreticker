@@ -187,6 +187,7 @@ typedef struct
 {
 	GDBusMethodInvocation *invocation;
 	TickerOutputFormat     format;
+	guint                  width;     /* text: the terminal's columns, 0 for no limit */
 } RunCall;
 
 static void
@@ -227,7 +228,7 @@ run_done(
 		run_call_free(call);
 		return;
 	}
-	output = ticker_command_result_format(outcome, call->format);
+	output = ticker_command_result_format_width(outcome, call->format, call->width);
 	answer(call->invocation, output, ticker_command_result_get_warnings(outcome));
 	run_call_free(call);
 }
@@ -245,14 +246,26 @@ handle_run(
 	GError *error = NULL;
 	RunCall *call;
 	gint format = TICKER_OUTPUT_FORMAT_TEXT;
+	g_autofree gchar *nick = NULL;
+	guint64 width = 0;
+	gchar *colon;
 
 	g_variant_get(parameters, "(^a&sb&s)", &words, &confirmed, &format_name);
 
-	/* the format, text by default */
-	if (format_name != NULL && *format_name != '\0' &&
-	    !ticker_enum_from_nick(TICKER_TYPE_OUTPUT_FORMAT, format_name, &format)) {
+	/* the format, text by default; "text:WIDTH" fits tables to a terminal */
+	nick = g_strdup(format_name != NULL ? format_name : "");
+	colon = strchr(nick, ':');
+	if (colon != NULL) {
+		*colon = '\0';
+		if (strcmp(nick, "text") != 0 || !g_ascii_string_to_unsigned(colon + 1, 10, 1, 100000, &width, NULL)) {
+			g_dbus_method_invocation_return_error(invocation, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+				"unknown format '%s' (text, text:WIDTH, yaml, json or csv)", format_name);
+			return;
+		}
+	}
+	if (*nick != '\0' && !ticker_enum_from_nick(TICKER_TYPE_OUTPUT_FORMAT, nick, &format)) {
 		g_dbus_method_invocation_return_error(invocation, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
-			"unknown format '%s' (text, yaml, json or csv)", format_name);
+			"unknown format '%s' (text, text:WIDTH, yaml, json or csv)", format_name);
 		return;
 	}
 
@@ -274,6 +287,7 @@ handle_run(
 	call = g_new0(RunCall, 1);
 	call->invocation = g_object_ref(invocation);
 	call->format = (TickerOutputFormat)format;
+	call->width = (guint)width;
 	ticker_context_invoke_async(self->context, parse.request, NULL, run_done, call);
 	ticker_command_line_clear(&parse);
 }

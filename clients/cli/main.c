@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
 #include "ticker-cli.h"
@@ -139,6 +140,29 @@ fail(
 }
 
 /*
+ * terminal_width:
+ * The width of the terminal standard output is, in columns: what the
+ * terminal reports, else $COLUMNS. 0 when standard output is not a
+ * terminal, so a pipe or a file gets one line per row.
+ */
+static guint
+terminal_width(
+	void
+){
+	struct winsize size;
+	const gchar *columns;
+	gint64 n;
+
+	if (!isatty(STDOUT_FILENO))
+		return 0;
+	if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col > 0)
+		return size.ws_col;
+	columns = g_getenv("COLUMNS");
+	n = columns != NULL ? g_ascii_strtoll(columns, NULL, 10) : 0;
+	return n > 0 && n < 100000 ? (guint)n : 0;
+}
+
+/*
  * run_remote:
  * Sends the command words to libretickerd (ticker_dbus_run_sync()) and
  * prints what it answers, as a local run would; the daemon's own
@@ -152,6 +176,7 @@ run_remote(
 ){
 	g_autoptr(GDBusConnection) bus = NULL;
 	g_autofree gchar *output = NULL;
+	g_autofree gchar *format_name = NULL;
 	g_auto(GStrv) warnings = NULL;
 	GEnumClass *formats;
 	guint i;
@@ -164,10 +189,13 @@ run_remote(
 	bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, error);
 	if (bus == NULL)
 		return fail(*error);
+	/* text is fitted to this terminal: the daemon is told its width */
 	formats = g_type_class_ref(TICKER_TYPE_OUTPUT_FORMAT);
-	output = ticker_dbus_run_sync(bus, words, opt_yes, g_enum_get_value(formats, (gint)format)->value_nick,
-		&warnings, NULL, error);
+	format_name = format == TICKER_OUTPUT_FORMAT_TEXT && terminal_width() > 0 ?
+		g_strdup_printf("text:%u", terminal_width()) :
+		g_strdup(g_enum_get_value(formats, (gint)format)->value_nick);
 	g_type_class_unref(formats);
+	output = ticker_dbus_run_sync(bus, words, opt_yes, format_name, &warnings, NULL, error);
 	if (output == NULL) {
 		if ((*error)->domain != TICKER_ERROR)
 			g_prefix_error(error, "is libretickerd running? ");
@@ -296,7 +324,8 @@ main(
 	 * not, unless a format was asked for: `widget show --query | ...` */
 	if (opt_format == NULL && ticker_command_result_get_shape(result) == TICKER_RESULT_SHAPE_TEXT)
 		format = TICKER_OUTPUT_FORMAT_TEXT;
-	output = ticker_command_result_format(result, format);
+	/* tables fit the terminal, wrapping their long cells */
+	output = ticker_command_result_format_width(result, format, terminal_width());
 	fputs(output, stdout);
 	return TICKER_CLI_EXIT_OK;
 }

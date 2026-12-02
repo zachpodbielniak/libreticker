@@ -22,6 +22,7 @@ A provider supplies some of: quotes, daily price history, dividends, splits, fun
 - *Tiingo* carries each day's dividend and split in its price history.
 - *Finnhub*'s free tier covers quotes, fundamentals and profiles (its dividends and candles are paid tiers).
 - *Stooq* now answers clients that are not browsers with a JavaScript proof-of-work page, and its quote endpoint is gone. libreticker recognises both and reports "unsupported" with that reason, so the next provider is asked; Stooq is no longer in the default order. Name it in =providers.order= if it serves you again.
+- *derived*: when no provider supplies fundamentals (none of the keyless ones do) and none are cached, libreticker works them out from what it has, and caches them as from =derived=: =eps_ttm= (the last full year of reported diluted EPS, plus the quarters reported since, minus the same quarters a year before), =pe_ttm=, =shares_outstanding= and =market_cap= (SEC), =dividend_rate=, =dividend_yield= and =payout_ratio= (the dividend record) and the 52-week range (a year of prices). A metric whose inputs are missing is left out, never zero; a loss gives an EPS but no P/E.
 - *demo* is the synthetic market of the [[file:getting-started.org][getting-started guide]]: never real data, never merged with real data.
 
 * Keys

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: instrument.dividend_record
+title: "Dividend record"
+description: "The forward rate, years of increases, five-year growth and the next ex-date (announced or projected)."
+kind: stat
+size: [2, 1]
+params:
+  symbol:
+    default: O
+    description: "The symbol to show"
+formats:
+  forward: money
+  growth_5y: ratio
+  next_ex_date: date
+query: |
+  dividend_stats $symbol
+  | fields forward, years_of_increases, growth_5y, next_ex_date

@@ -11,7 +11,7 @@ theme: catppuccin-mocha
 demo: false
 user_agent: "libreticker you@example.com"   # SEC EDGAR asks for a contact
 providers:
-  order: [yahoo, stooq]          # asked in this order for everything...
+  order: [yahoo, fmp, sec]       # asked in this order for everything...
   dividends: [alphavantage, yahoo]   # ...unless a capability has its own list
   fixture_directory: ~/.config/libreticker/fixtures
 cache:                           # seconds cached data stays fresh
@@ -25,9 +25,9 @@ cache:                           # seconds cached data stays fresh
 | =database=                    | =~/.local/share/libreticker/ticker.db=    | The SQLite database; =~= is expanded                        |
 | =base_currency=               | =USD=                                     | The currency totals are shown in                           |
 | =theme=                       | =catppuccin-mocha=                        | The colour theme of the TUI, GTK client and charts         |
-| =demo=                        | =true= (until real providers ship)        | Serve the synthetic demo market before other providers     |
-| =user_agent=                  | =libreticker/VERSION=                     | The HTTP User-Agent providers send                          |
-| =providers.order=             | =[fixture]=                               | Providers to ask, in order, for every capability           |
+| =demo=                        | =false=                                   | Serve the synthetic demo market before other providers     |
+| =user_agent=                  | =libreticker/VERSION=                     | The HTTP User-Agent providers send; SEC EDGAR needs an e-mail address in it |
+| =providers.order=             | yahoo, keyed providers with a key, sec, fixture | Providers to ask, in order, for every capability     |
 | =providers.<capability>=      | (the default order)                       | The order for one capability                               |
 | =providers.fixture_directory= | =~/.config/libreticker/fixtures=          | Where the fixture provider reads its files                 |
 | =cache.<capability>=          | see below                                 | Seconds before cached data is fetched again (0: always)    |

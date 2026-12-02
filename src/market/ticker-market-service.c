@@ -20,6 +20,14 @@
  *
  * Price history is fetched incrementally: with bars cached, only the last
  * week before the newest cached bar onward is requested.
+ *
+ * Dividends are merged rather than taken from the first provider: the
+ * first real provider's history is completed by every later one able to
+ * serve dividends (the dates it lacks, payments it misses), and where two
+ * disagree on an amount by more than 0.5% the merge keeps the first and
+ * notes the disagreement (ticker_market_service_get_dividend_notes()). A
+ * synthetic provider (the demo market) is never merged with real data:
+ * when it answers first, its history stands alone.
  */
 
 #include <string.h>
@@ -112,6 +120,9 @@ struct _Job
 	GString             *failures;
 	gint                 failure_code;
 	TickerProvider      *current;
+	GPtrArray           *merged;       /* dividends: the history being merged */
+	GPtrArray           *notes;        /* dividends: the disagreements found */
+	GString             *merged_from;  /* dividends: "yahoo+fmp" */
 };
 
 static void
@@ -128,6 +139,10 @@ job_free(
 	g_strfreev(job->order);
 	g_string_free(job->failures, TRUE);
 	g_clear_object(&job->current);
+	g_clear_pointer(&job->merged, g_ptr_array_unref);
+	g_clear_pointer(&job->notes, g_ptr_array_unref);
+	if (job->merged_from != NULL)
+		g_string_free(job->merged_from, TRUE);
 	g_free(job);
 }
 
@@ -261,8 +276,8 @@ dividends_save(
 	gpointer      data,
 	GError      **error
 ){
-	(void)job;
-	return ticker_store_put_dividends(store, data, error);
+	/* a provider sends the whole history: it replaces what was stored */
+	return ticker_store_replace_dividends(store, job->symbol, data, error);
 }
 
 static gpointer
@@ -553,6 +568,31 @@ return_exhausted(
 	g_object_unref(task);
 }
 
+/* every provider has been asked: save the merged dividends and answer */
+static void
+finish_merge(
+	GTask *task
+){
+	Job *job;
+	GError *error;
+
+	job = g_task_get_task_data(task);
+	error = NULL;
+	if (!ticker_store_replace_dividends(job->self->store, job->symbol, job->merged, &error) ||
+	    !ticker_store_put_dividend_notes(job->self->store, job->symbol, job->notes, &error) ||
+	    !ticker_store_note_fetch(job->self->store, job->log_key, job->ops->capability, job->merged_from->str,
+		    &error)) {
+		/* the merged history is good even if the cache is not */
+		g_warning("cannot cache dividends for %s: %s", job->symbol, error->message);
+		g_clear_error(&error);
+		g_task_return_pointer(task, g_ptr_array_ref(job->merged), (GDestroyNotify)g_ptr_array_unref);
+		g_object_unref(task);
+		return;
+	}
+	g_signal_emit(job->self, signals[SIGNAL_UPDATED], 0, job->ops->capability, job->symbol);
+	return_from_store(task);
+}
+
 static void
 provider_done(
 	GObject      *source,
@@ -568,6 +608,28 @@ provider_done(
 	job = g_task_get_task_data(task);
 	error = NULL;
 	data = job->ops->finish(TICKER_PROVIDER(source), result, &error);
+	/* merging dividends: a later provider that fails only adds nothing */
+	if (data == NULL && job->merged != NULL && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+		note_failure(job, ticker_provider_get_name(TICKER_PROVIDER(source)), error);
+		g_error_free(error);
+		try_next_provider(task);
+		return;
+	}
+	if (data != NULL && job->ops == &dividends_ops && !ticker_provider_is_synthetic(TICKER_PROVIDER(source))) {
+		const gchar *name = ticker_provider_get_name(TICKER_PROVIDER(source));
+
+		if (job->merged == NULL) {
+			job->merged = data;
+			job->notes = g_ptr_array_new_with_free_func(g_free);
+			job->merged_from = g_string_new(name);
+		} else {
+			if (ticker_dividends_merge(job->merged, data, name, job->notes) > 0 || ((GPtrArray *)data)->len > 0)
+				g_string_append_printf(job->merged_from, "+%s", name);
+			g_ptr_array_unref(data);
+		}
+		try_next_provider(task);
+		return;
+	}
 	if (data == NULL) {
 		if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) || !should_fall_through(error)) {
 			g_task_return_error(task, error);
@@ -628,8 +690,14 @@ try_next_provider(
 		}
 		if (!ticker_provider_has_capability(provider, job->ops->capability))
 			continue;
+		if (job->merged != NULL && ticker_provider_is_synthetic(provider))
+			continue;
 		g_set_object(&job->current, provider);
 		job->ops->start(provider, job, g_task_get_cancellable(task), provider_done, task);
+		return;
+	}
+	if (job->merged != NULL) {
+		finish_merge(task);
 		return;
 	}
 	return_exhausted(task);

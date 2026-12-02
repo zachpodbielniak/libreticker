@@ -1,0 +1,18 @@
+[
+ {
+  "symbol": "SCHD",
+  "companyName": "Schwab U.S. Dividend Equity ETF",
+  "currency": "USD",
+  "exchangeFullName": "New York Stock Exchange Arca",
+  "exchange": "AMEX",
+  "industry": "Asset Management",
+  "sector": "Financial Services",
+  "country": "US",
+  "isEtf": true,
+  "isFund": false,
+  "cik": "0001454889",
+  "isin": "US8085247976",
+  "cusip": "808524797",
+  "website": "https://www.schwabassetmanagement.com"
+ }
+]

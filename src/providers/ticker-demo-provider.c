@@ -1088,6 +1088,15 @@ ticker_demo_provider_finalize(
 	G_OBJECT_CLASS(ticker_demo_provider_parent_class)->finalize(object);
 }
 
+/* every number the demo serves is made up */
+static gboolean
+demo_is_synthetic(
+	TickerLocalProvider *self
+){
+	(void)self;
+	return TRUE;
+}
+
 static void
 ticker_demo_provider_class_init(
 	TickerDemoProviderClass *klass
@@ -1105,6 +1114,7 @@ ticker_demo_provider_class_init(
 	local_class->lookup_metric = demo_lookup_metric;
 	local_class->lookup_profile = demo_lookup_profile;
 	local_class->search = demo_search;
+	local_class->is_synthetic = demo_is_synthetic;
 }
 
 static void

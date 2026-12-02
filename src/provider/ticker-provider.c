@@ -108,6 +108,25 @@ ticker_provider_get_capabilities(
 }
 
 /**
+ * ticker_provider_is_synthetic:
+ * @self: a provider
+ *
+ * Returns: whether the provider makes its data up (the demo market); its
+ *   records are never merged with a real provider's
+ */
+gboolean
+ticker_provider_is_synthetic(
+	TickerProvider *self
+){
+	TickerProviderInterface *iface;
+
+	g_return_val_if_fail(TICKER_IS_PROVIDER(self), FALSE);
+
+	iface = TICKER_PROVIDER_GET_IFACE(self);
+	return iface->is_synthetic != NULL && iface->is_synthetic(self);
+}
+
+/**
  * ticker_provider_has_capability:
  * @self: a provider
  * @capability: one or more capabilities

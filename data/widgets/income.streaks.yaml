@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: income.streaks
+title: "Dividend records"
+description: "Consecutive years of increases, the last cut, growth, yield and the Chowder number of each payer: the record an aristocrat screen reads."
+kind: table
+size: [4, 2]
+params:
+  symbols:
+    default: [O, MAIN, KO, JNJ, ABBV, EPD, VICI, SCHD]
+    description: "The payers to compare"
+formats:
+  forward: money
+  yield: ratio
+  growth_5y: ratio
+  growth_10y: ratio
+  payout_ratio: ratio
+  chowder: number
+  next_ex_date: date
+query: |
+  dividend_stats $symbols
+  | fields symbol, years_of_increases, last_cut_year, frequency, forward, yield,
+           growth_5y, growth_10y, payout_ratio, chowder, next_ex_date
+  | sort years_of_increases DESC, growth_5y DESC

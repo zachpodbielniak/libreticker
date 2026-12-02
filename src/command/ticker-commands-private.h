@@ -37,6 +37,11 @@ ticker_commands_register_market(
 	TickerCommandRegistry *registry
 );
 
+void
+ticker_commands_register_dividends(
+	TickerCommandRegistry *registry
+);
+
 /* registers @command, which must not clash (built-ins are fixed) */
 void
 ticker_commands_add(

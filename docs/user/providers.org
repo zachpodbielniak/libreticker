@@ -1,14 +1,55 @@
 #+title: Data providers
-#+description: Where market data comes from, and the format of hand-made fixture files
+#+description: Where market data comes from: the providers, their keys and limits, how they are combined, and hand-made fixture files
 
-A provider supplies some of: quotes, daily price history, dividends, splits, fundamentals, reported metric histories (EPS, revenue), profiles and symbol search. =libreticker provider list= shows the available providers and what each can do; the [[file:configuration.org][configuration]] decides which are asked, and in what order.
+A provider supplies some of: quotes, daily price history, dividends, splits, fundamentals, reported metric histories (EPS, revenue), profiles and symbol search. =libreticker provider list= shows every provider, what it can do, its place in the order and whether it has the key it needs; the [[file:configuration.org][configuration]] decides which are asked, and in what order.
 
-| Provider  | Data                                    | Notes                                                     |
-|-----------+-----------------------------------------+-----------------------------------------------------------|
-| =demo=    | everything, for a fixed universe        | Synthetic; see [[file:getting-started.org][the demo market]]. Never real data. |
-| =fixture= | whatever its files hold                 | Your own YAML files, one per symbol                       |
+* The providers
+| Provider       | Key            | Supplies                                                         | Limit used             |
+|----------------+----------------+------------------------------------------------------------------+------------------------|
+| =yahoo=        | none           | quotes, daily history, dividends, splits, profiles, search      | 120 a minute           |
+| =sec=          | none (contact) | reported metrics (EPS, revenue, net income, dividends declared per share, cash flow, shares), profiles, search | 480 a minute |
+| =fmp=          | yes            | quotes, daily history, dividends with all four dates, splits, profiles, search | 60 a minute |
+| =alphavantage= | yes            | quotes, daily history, dividends with all four dates, splits, fundamentals, profiles, search | 5 a minute |
+| =tiingo=       | yes            | quotes, daily history (with dividends and splits), profiles     | 50 a minute            |
+| =finnhub=      | yes            | quotes, fundamentals, profiles, search                           | 55 a minute            |
+| =stooq=        | none           | daily history, quotes (CSV)                                      | 60 a minute            |
+| =fixture=      | none           | whatever its files hold                                          | --                     |
+| =demo=         | none           | everything, for a fixed universe -- *synthetic*                  | --                     |
 
-Yahoo, Stooq, SEC EDGAR, Alpha Vantage, Finnhub, Tiingo and FMP arrive in version 0.3 ([[file:../dev/roadmap.org][roadmap]]).
+- *Yahoo Finance* is the backbone: no key, and the most capabilities. Its dividend amounts come restated for later splits; libreticker works out the as-paid amount from the splits in the same answer. Yahoo has no fundamentals without a browser session, so the yield's price comes from Yahoo and the payout ratio's EPS from SEC (or a keyed provider).
+- *SEC EDGAR* is the official record of what US companies report (XBRL company facts). EDGAR asks every client to name a contact: set =user_agent: "libreticker you@example.com"= in =config.yaml=, or the provider refuses before sending anything. A metric is read from every XBRL concept that has carried it (revenue moved from =Revenues= to =RevenueFromContractWithCustomer...= in 2018) and merged; only full years (=FY=) and quarters (=Q1=..=Q4=) are kept, and a period reported again in a later filing keeps the later value. =fiscal_year= is the calendar year the period ends in.
+- *Financial Modeling Prep* and *Alpha Vantage* report each dividend's declaration, record and pay dates, which is what the dividend merge wants from a second source. Alpha Vantage's free tier is a few calls a day: keep it for dividends (=providers.dividends=).
+- *Tiingo* carries each day's dividend and split in its price history.
+- *Finnhub*'s free tier covers quotes, fundamentals and profiles (its dividends and candles are paid tiers).
+- *Stooq* now answers clients that are not browsers with a JavaScript proof-of-work page, and its quote endpoint is gone. libreticker recognises both and reports "unsupported" with that reason, so the next provider is asked; Stooq is no longer in the default order. Name it in =providers.order= if it serves you again.
+- *demo* is the synthetic market of the [[file:getting-started.org][getting-started guide]]: never real data, never merged with real data.
+
+* Keys
+A keyed provider takes its key from =LIBRETICKER_<NAME>_KEY= (=LIBRETICKER_FMP_KEY=, =LIBRETICKER_ALPHAVANTAGE_KEY=, ...) or from =~/.config/libreticker/secrets.yaml=, which must be readable by you alone (=chmod 600=):
+#+begin_src yaml
+fmp: "your-key"
+alphavantage: "your-key"
+tiingo: "your-key"
+finnhub: "your-key"
+#+end_src
+A provider without its key is left out of the default order, and asked explicitly it fails at once ("fmp needs an API key ...") without sending anything. Keys never appear in messages: a URL in an error shows =REDACTED= in their place.
+
+* The order
+Without a =providers.order=, providers are asked in this order: =yahoo=, then every keyed provider that has a key (=fmp=, =alphavantage=, =tiingo=, =finnhub=), then =sec=, then =fixture=; with the demo market on, =demo= comes first. For each request the first provider that can serve it and answers wins; the next is asked when one does not have the capability, does not know the symbol, is rate limited, unreachable, refuses the key or answers with something unreadable. A per-capability list (=providers.dividends: [...]=) overrides the order for that kind of data. See [[file:configuration.org][configuration]].
+
+* Dividends from several providers
+Dividends are the exception to "first answer wins": the first real provider's history is completed by every later one that serves dividends.
+- A payment both know (same kind, ex-dates at most three days apart) keeps the first provider's amount and ex-date and takes the dates and schedule it lacks: Yahoo's history gains FMP's or Alpha Vantage's declaration, record and pay dates.
+- A payment only a later provider knows is added.
+- Where two disagree on an amount by more than 0.5% the first is kept and the disagreement noted; =libreticker dividends list= prints the notes as warnings.
+- Every record names the providers that supplied it (=yahoo+fmp=).
+- A later provider that fails only adds nothing; the demo market is never merged with real data.
+See [[file:dividends.org][dividends]] for what is recorded and computed.
+
+* Requests, limits and failures
+Every web provider spaces its requests to stay inside the limit above, retries a 429 or 5xx answer or a dropped connection twice with a doubling delay (or after the =Retry-After= the server asks for, when it is at most 30 seconds), and gives up after 20 seconds without an answer. Answers are cached; =cache.<capability>= in the configuration sets for how long (see [[file:configuration.org][configuration]]). When every provider fails, data cached earlier is shown rather than nothing.
+
+Setting =LIBRETICKER_NO_NETWORK= (any value) stops every request to a host other than the machine itself: the test suite runs that way, and it is a quick way to work from the cache only (or use =--offline= on a command).
 
 * Fixture files
 The fixture provider serves =<SYMBOL>.yaml= files from =providers.fixture_directory= (default =~/.config/libreticker/fixtures/=). Use it for a holding no provider covers -- a private fund, a delisted stock, a CD -- or to pin data for testing. The file name is the symbol (=BRK.B.yaml=). Every section is optional.

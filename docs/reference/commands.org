@@ -90,6 +90,26 @@ libreticker dashboard show income
 
 * dividends
 
+** =dividends.calendar=
+Dividends expected in a window, announced or projected.
+
+Every payment with an ex-date in the window: those already known (paid or announced) and those projected from each symbol's regular schedule at its latest amount (status "projected"). A schedule that stopped two years before the window is not projected.
+
+Flags: =read-only= =network=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =symbols= | list | symbols | yes | yes |  | The symbols |
+| =from= | string | day |  |  | today | First ex-date |
+| =to= | string | day |  |  | +3m | Last ex-date |
+| =refresh= | boolean | plain |  |  | false | Ask the providers even when cached data is still fresh |
+| =offline= | boolean | plain |  |  | false | Use cached data only; never contact a provider |
+
+#+begin_src sh
+libreticker dividends calendar O MAIN KO JNJ
+libreticker dividends calendar SCHD VICI --to +1y --format csv
+#+end_src
+
 ** =dividends.list=
 Dividend payment history of a symbol.
 
@@ -109,6 +129,25 @@ Flags: =read-only= =network=
 #+begin_src sh
 libreticker dividends list O --from -2y
 libreticker dividends list MAIN --regular-only
+#+end_src
+
+** =dividends.summary=
+Dividend statistics of one or more symbols.
+
+What each symbol's dividend history says: the trailing twelve months and the forward rate per share, the yield, growth over 1, 3, 5, 10 and 20 years (fractions: 0.05 is 5% a year), consecutive years of increases and without a cut, the last cut, the payout ratio, the Chowder number, and the next payment (announced, or projected from the schedule). Growth compares complete calendar years of regular dividends, split-adjusted.
+
+Flags: =read-only= =network=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =symbols= | list | symbols | yes | yes |  | The symbols |
+| =as-of= | string | day |  |  |  | Compute as of this day (default: today) |
+| =refresh= | boolean | plain |  |  | false | Ask the providers even when cached data is still fresh |
+| =offline= | boolean | plain |  |  | false | Use cached data only; never contact a provider |
+
+#+begin_src sh
+libreticker dividends summary KO JNJ O MAIN
+libreticker dividends summary SCHD --format yaml
 #+end_src
 
 * docs

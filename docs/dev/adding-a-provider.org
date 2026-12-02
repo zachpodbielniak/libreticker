@@ -13,11 +13,30 @@ Results are the records of =market/ticker-market.h=, with the provider's name se
 * Local providers
 When the data is already at hand (files, generated data), derive from =TickerLocalProvider= and implement synchronous =lookup_*= class methods. The base turns them into the async contract, completes after the call returns (like a network provider), honours cancellation, and derives the capabilities from which lookups exist. =TickerFixtureProvider= and =TickerDemoProvider= are the examples.
 
+* Web API providers
+Derive from =TickerHttpProvider= (=provider/ticker-http-provider.h=) and implement =TickerProvider= for what the API offers. The base owns what every web API needs:
+- one =SoupSession= with the User-Agent (=ticker_http_provider_set_user_agent()=);
+- the API key, as a query parameter (=ticker_http_provider_set_key_parameter(self, "apikey")=) or a header (=ticker_http_provider_set_key_header(self, "Authorization", "Token ")=), redacted from every message;
+- a rate limit that spaces requests (=ticker_http_provider_set_rate_limit()=);
+- retries of 429, 500, 502, 503, 504 and dropped connections with a doubling delay, honouring a =Retry-After= of up to 30 seconds (=ticker_http_provider_set_retry()=);
+- the mapping of statuses to =TICKER_ERROR= codes (401/403 =AUTH=, 404 =NOT_FOUND=, 429 =RATE_LIMITED=, 5xx and transport failures =NETWORK=), cancellation that ends a wait at once, and =LIBRETICKER_NO_NETWORK=.
+
+An API that answers "200 OK" with an error in the body (Alpha Vantage's rate-limit notes, FMP's ={"Error Message": ...}=) overrides the =check_body= class method and turns the body into the right error. Inside the library, =ticker-http-provider-private.h= gives adapters the rest:
+- =ticker_http_provider_url(self, path, name, value, ..., NULL)= builds an escaped URL from the base URL (the key added when it is a parameter);
+- =ticker_http_provider_run(self, url, call, parse, free, ...)= GETs and parses, completing a task whose source is the provider; =TICKER_HTTP_DEFINE_FINISH(name, Type)= writes the matching =_finish= vfunc;
+- =ticker_http_provider_run_each()= runs one request per symbol for multi-symbol quotes, leaving out the ones the API does not know;
+- =ticker_http_provider_require_key()= / =ticker_http_provider_fail()= refuse a keyed fetch without a key, sending nothing;
+- the =ticker_json_*= readers take what web APIs actually send: numbers as numbers or strings, ="None"=, ="-"=, null; =ticker_http_decimal()= turns a float price (=70.19999694824219=) into an exact decimal at a given number of places.
+
+A parser that reads dividends calls =ticker_dividends_apply_splits()= (as-paid or restated amounts, whichever the API reports, to both) and =ticker_dividends_infer_frequency()= when the API states no schedule. Mark a provider whose data is made up as synthetic (=is_synthetic=): it is never merged with real data.
+
+=TickerYahooProvider= (one endpoint, several capabilities), =TickerAlphaVantageProvider= (two requests chained for dividends), =TickerSecProvider= (a shared lookup table loaded once for every waiting request) and =TickerFmpProvider= (the plainest) are the examples.
+
 * Registering
-=ticker_context_new()= is the composition root: it creates the providers and adds them with =ticker_market_service_add_provider()=. Whether a provider is asked, and in what order, is the configuration's =providers= section.
+=ticker_context_new()= is the composition root: it creates the providers, gives the web ones their key (=ticker_config_dup_secret()=) and the configured User-Agent, and adds them with =ticker_market_service_add_provider()=. Whether a provider is asked, and in what order, is the configuration's =providers= section; a new keyed provider belongs in =default_order()= of =ticker-config.c= (asked only when it has a key).
 
 * How the market service uses providers
-For each request the service answers from the store while the fetch log says the data is within its time-to-live; otherwise it asks the configured providers in order, saves the first answer, notes the fetch and emits =::updated= (forwarded as a =TickerContext::event=). History is fetched incrementally (from a week before the newest cached bar). When every provider fails, older cached data is returned; otherwise the error lists what each provider said and keeps the most serious error code.
+For each request the service answers from the store while the fetch log says the data is within its time-to-live; otherwise it asks the configured providers in order, saves the first answer (for dividends: the first real answer completed by every later provider, see =ticker_dividends_merge()=), notes the fetch and emits =::updated= (forwarded as a =TickerContext::event=). History is fetched incrementally (from a week before the newest cached bar). When every provider fails, older cached data is returned; otherwise the error lists what each provider said and keeps the most serious error code.
 
 * Testing a provider
-Feed recorded payloads to the parser, including empty, malformed and partial ones; test 429 and 5xx handling against a local server; never reach the network in =make tests=. Live tests check =TICKER_TEST_LIVE= and run only under =make test-live=.
+=tests/test-http-providers.c= is the model: =TickerTestServer= (=tests/support/ticker-test-server.h=) serves recorded payloads from =tests/fixtures/http/<provider>/= on 127.0.0.1, routed by path and a fragment of the query, and can fail a route a number of times first (=ticker_test_server_fail_first()=) to exercise retries. Point the provider at it with =ticker_http_provider_set_base_url()=. Cover the expected path, an unknown symbol, nulls and odd values in the payload, an error answered with "200 OK", and an HTML page where JSON was expected. Live checks against the real API go in the same file under =/live/=, skip unless =TICKER_TEST_LIVE=1=, and run with =make test-live=.

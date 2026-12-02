@@ -13,6 +13,11 @@ Each =tests/test-*.c= is its own GTest binary; its log is =build/<type>/tests/<n
 * Hermetic by default
 =make tests= runs every binary with =HOME= and the XDG directories pointed into the build tree, so no test reads or writes your configuration or database, and with =TICKER_TEST_LIVE=0=, so no test touches the network. A test that needs a real provider checks =TICKER_TEST_LIVE= and skips itself unless it is =1=.
 
+* Providers without the network
+=make tests= sets =LIBRETICKER_NO_NETWORK=1=: a web provider refuses any host but the machine itself. Provider tests serve recorded payloads from =tests/fixtures/http/= with =TickerTestServer= on 127.0.0.1 (see [[file:adding-a-provider.org][adding a provider]]); the payloads are shaped like each API's real answers, odd values included.
+
+=make test-live= runs the =/live/= tests against the real APIs: Yahoo always; SEC EDGAR when =TICKER_TEST_CONTACT= holds a contact e-mail; FMP, Alpha Vantage, Tiingo and Finnhub when =LIBRETICKER_<NAME>_KEY= is set. They check what a working provider must give for well-known symbols (KO pays quarterly; a price is positive), not exact numbers. Stooq's test skips with the reason while the site turns away non-browser clients.
+
 * The GTK client
 =test-gtk= runs the built =libreticker-gtk= (=TICKER_GTK=, set by =make tests= when the GTK client is built) on every page with =--screenshot= and checks for a valid PNG and a clean stderr: no GTK warnings, no criticals, no page that failed to finish. GTK needs a display, so the rendering cases skip without =WAYLAND_DISPLAY= or =DISPLAY=; the option cases (=--help=, =--version=, =--license=, a bad option) always run.
 

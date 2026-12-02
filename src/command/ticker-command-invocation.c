@@ -357,7 +357,8 @@ ticker_command_invocation_get_day(
 	text = ticker_command_invocation_get_string(self, name);
 	if (text == NULL || *text == '\0')
 		return TICKER_DAY_NONE;
-	return ticker_day_parse(text, NULL);
+	/* a given value arrives as ISO; a default may be relative ("-1y", "today") */
+	return ticker_day_parse_relative(text, ticker_day_today(), NULL);
 }
 
 /**

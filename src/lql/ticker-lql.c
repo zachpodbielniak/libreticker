@@ -24,7 +24,9 @@ typedef enum
 	SOURCE_FUNDAMENTALS,
 	SOURCE_PROFILES,
 	SOURCE_METRICS,
-	SOURCE_UNIVERSE
+	SOURCE_UNIVERSE,
+	SOURCE_DIVIDEND_STATS,
+	SOURCE_DIVIDEND_CALENDAR
 } SourceKind;
 
 static const struct {
@@ -39,7 +41,9 @@ static const struct {
 	{ SOURCE_FUNDAMENTALS, "fundamentals", "fundamental metrics, one row per symbol" },
 	{ SOURCE_PROFILES, "profiles", "who issues each symbol" },
 	{ SOURCE_METRICS, "metrics", "reported histories of a metric" },
-	{ SOURCE_UNIVERSE, "universe", "every symbol libreticker knows, with its profile" }
+	{ SOURCE_UNIVERSE, "universe", "every symbol libreticker knows, with its profile" },
+	{ SOURCE_DIVIDEND_STATS, "dividend_stats", "what each symbol's dividend history says: growth, streaks, next payment" },
+	{ SOURCE_DIVIDEND_CALENDAR, "dividend_calendar", "dividends expected between two dates, announced or projected" }
 };
 
 #define TICKER_TYPE_MARKET_SOURCE (ticker_market_source_get_type())
@@ -129,6 +133,13 @@ source_get_columns(
 	case SOURCE_UNIVERSE:
 		ticker_rows_profile_columns(table);
 		break;
+	case SOURCE_DIVIDEND_STATS:
+		ticker_rows_dividend_stats_columns(table);
+		break;
+	case SOURCE_DIVIDEND_CALENDAR:
+		ticker_rows_dividend_columns(table, TRUE);
+		lql_table_add_column(table, "status", LQL_VALUE_TYPE_STRING);
+		break;
 	}
 	columns = g_ptr_array_new_with_free_func((GDestroyNotify)lql_column_unref);
 	for (i = 0; i < lql_table_get_n_columns(table); i++)
@@ -145,7 +156,8 @@ source_get_parameters(
 
 	kind = TICKER_MARKET_SOURCE(source)->kind;
 	params = g_ptr_array_new_with_free_func((GDestroyNotify)lql_column_unref);
-	if (kind == SOURCE_HISTORY || kind == SOURCE_DIVIDENDS || kind == SOURCE_METRICS) {
+	if (kind == SOURCE_HISTORY || kind == SOURCE_DIVIDENDS || kind == SOURCE_METRICS ||
+	    kind == SOURCE_DIVIDEND_CALENDAR) {
 		g_ptr_array_add(params, lql_column_new("from", LQL_VALUE_TYPE_STRING,
 			"First date: YYYY-MM-DD, or an offset such as \"-5y\""));
 		g_ptr_array_add(params, lql_column_new("to", LQL_VALUE_TYPE_STRING, "Last date"));
@@ -473,6 +485,74 @@ quotes_done(
 	fetch_next(task);
 }
 
+static void
+dividend_stats_done(
+	GObject      *source,
+	GAsyncResult *result,
+	gpointer      user_data
+){
+	g_autoptr(GPtrArray) stats = NULL;
+	GTask *task = user_data;
+	FetchJob *job = g_task_get_task_data(task);
+	GError *error = NULL;
+	guint i;
+
+	stats = ticker_dividend_stats_fetch_finish(TICKER_MARKET_SERVICE(source), result, NULL, &error);
+	if (stats == NULL) {
+		g_task_return_error(task, error);
+		g_object_unref(task);
+		return;
+	}
+	for (i = 0; i < stats->len; i++)
+		lql_table_take_row(job->table, ticker_rows_dividend_stats(g_ptr_array_index(stats, i)));
+	job->next = job->symbols->len;
+	fetch_next(task);
+}
+
+static void
+dividend_calendar_done(
+	GObject      *source,
+	GAsyncResult *result,
+	gpointer      user_data
+){
+	g_autoptr(GPtrArray) payments = NULL;
+	GTask *task = user_data;
+	FetchJob *job = g_task_get_task_data(task);
+	GError *error = NULL;
+	guint i;
+
+	payments = ticker_dividend_calendar_fetch_finish(TICKER_MARKET_SERVICE(source), result, NULL, &error);
+	if (payments == NULL) {
+		g_task_return_error(task, error);
+		g_object_unref(task);
+		return;
+	}
+	for (i = 0; i < payments->len; i++) {
+		TickerDividend *payment = g_ptr_array_index(payments, i);
+		LqlRecord *row = ticker_rows_dividend(payment, TRUE);
+
+		lql_record_take(row, "status", lql_value_new_string(
+			g_strcmp0(payment->provider, "projected") == 0 ? "projected" :
+			payment->ex_day > ticker_day_today() ? "announced" : "paid"));
+		lql_table_take_row(job->table, row);
+	}
+	job->next = job->symbols->len;
+	fetch_next(task);
+}
+
+/* the job's symbols as a strv */
+static GStrv
+job_symbols(
+	FetchJob *job
+){
+	g_autoptr(GStrvBuilder) builder = g_strv_builder_new();
+	guint i;
+
+	for (i = 0; i < job->symbols->len; i++)
+		g_strv_builder_add(builder, g_ptr_array_index(job->symbols, i));
+	return g_strv_builder_end(builder);
+}
+
 /*
  * fetch_next:
  * Requests the next symbol, or completes with the table.
@@ -538,6 +618,23 @@ fetch_next(
 		ticker_market_service_metric_async(self->market, symbol, job->metric, job->policy,
 			cancellable, metric_done, task);
 		break;
+	case SOURCE_DIVIDEND_STATS: {
+		g_auto(GStrv) symbols = job_symbols(job);
+
+		ticker_dividend_stats_fetch_async(self->market, (const gchar * const *)symbols, TICKER_DAY_NONE,
+			job->policy, cancellable, dividend_stats_done, task);
+		break;
+	}
+	case SOURCE_DIVIDEND_CALENDAR: {
+		g_auto(GStrv) symbols = job_symbols(job);
+
+		/* a window: today to three months out unless given */
+		ticker_dividend_calendar_fetch_async(self->market, (const gchar * const *)symbols,
+			job->from != TICKER_DAY_NONE ? job->from : ticker_day_today(),
+			job->to != TICKER_DAY_NONE ? job->to : ticker_day_add_months(ticker_day_today(), 3),
+			job->policy, cancellable, dividend_calendar_done, task);
+		break;
+	}
 	}
 }
 
@@ -617,6 +714,13 @@ source_fetch_async(
 		ticker_rows_profile_columns(job->table);
 		break;
 	case SOURCE_FUNDAMENTALS:
+		break;
+	case SOURCE_DIVIDEND_STATS:
+		ticker_rows_dividend_stats_columns(job->table);
+		break;
+	case SOURCE_DIVIDEND_CALENDAR:
+		ticker_rows_dividend_columns(job->table, TRUE);
+		lql_table_add_column(job->table, "status", LQL_VALUE_TYPE_STRING);
 		break;
 	}
 

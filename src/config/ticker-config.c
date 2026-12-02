@@ -146,11 +146,12 @@ ticker_config_init(
 	self->database = g_build_filename(g_get_user_data_dir(), "libreticker", "ticker.db", NULL);
 	self->base_currency = g_strdup("USD");
 	self->theme = g_strdup("catppuccin-mocha");
-	/* until real providers ship (v0.3) the demo market is the default */
-	self->demo = TRUE;
+	/* real providers ship: the synthetic demo market is opt-in */
+	self->demo = FALSE;
 	self->fixture_directory = g_build_filename(dir, "fixtures", NULL);
 	self->user_agent = g_strdup_printf("libreticker/%s", TICKER_VERSION_STRING);
-	self->order = g_strsplit("fixture", ",", -1);
+	/* NULL: the default order (default_order()), worked out when asked */
+	self->order = NULL;
 	for (i = 0; i < N_CAPABILITIES; i++)
 		self->ttl[i] = capability_defaults[i].ttl_seconds;
 }
@@ -592,13 +593,45 @@ ticker_config_get_user_agent(
 	return self->user_agent;
 }
 
+/*
+ * default_order:
+ * The keyless providers, then every keyed one with a key, then the
+ * user's own fixture files. Yahoo leads: it serves the most capabilities
+ * without a key, and its dividend history is the base the others
+ * complete. Keyed providers come before SEC because they add dividend
+ * dates and fundamentals the keyless ones lack. Stooq is not in it: it
+ * now answers clients that are not browsers with a JavaScript check.
+ */
+static GStrv
+default_order(
+	TickerConfig *self
+){
+	static const gchar * const keyed[] = { "fmp", "alphavantage", "tiingo", "finnhub" };
+	g_autoptr(GStrvBuilder) builder = g_strv_builder_new();
+	guint i;
+
+	g_strv_builder_add(builder, "yahoo");
+	for (i = 0; i < G_N_ELEMENTS(keyed); i++) {
+		g_autofree gchar *key = ticker_config_dup_secret(self, keyed[i]);
+
+		if (key != NULL && *key != '\0')
+			g_strv_builder_add(builder, keyed[i]);
+	}
+	/* stooq is left out: it now turns away clients that are not browsers */
+	g_strv_builder_add(builder, "sec");
+	g_strv_builder_add(builder, "fixture");
+	return g_strv_builder_end(builder);
+}
+
 /**
  * ticker_config_get_provider_order:
  * @self: a configuration
  * @capability: one capability
  *
  * The providers to ask for @capability, in order: the per-capability list
- * when configured, else the default order; with demo on, "demo" first.
+ * when configured, else the configured default order, else the built-in
+ * one (yahoo, every keyed provider with a key, sec, fixture); with
+ * demo on, "demo" first.
  *
  * Returns: (transfer full): the provider names
  */
@@ -608,6 +641,7 @@ ticker_config_get_provider_order(
 	TickerProviderCapability  capability
 ){
 	g_autoptr(GStrvBuilder) builder = NULL;
+	g_auto(GStrv) fallback = NULL;
 	GStrv source;
 	gint index;
 	guint i;
@@ -618,6 +652,8 @@ ticker_config_get_provider_order(
 	g_return_val_if_fail(index >= 0, NULL);
 
 	source = self->orders[index] != NULL ? self->orders[index] : self->order;
+	if (source == NULL)
+		source = fallback = default_order(self);
 	builder = g_strv_builder_new();
 	if (self->demo && (source == NULL || !g_strv_contains((const gchar * const *)source, "demo")))
 		g_strv_builder_add(builder, "demo");
@@ -814,7 +850,11 @@ ticker_config_to_yaml(
 	g_string_append(out, "user_agent: ");
 	append_quoted(out, self->user_agent);
 	g_string_append(out, "providers:\n  order: ");
-	append_list(out, (const gchar * const *)self->order);
+	{
+		g_auto(GStrv) fallback = self->order == NULL ? default_order(self) : NULL;
+
+		append_list(out, (const gchar * const *)(self->order != NULL ? self->order : fallback));
+	}
 	g_string_append(out, "  fixture_directory: ");
 	append_quoted(out, self->fixture_directory);
 	for (i = 0; i < N_CAPABILITIES; i++) {

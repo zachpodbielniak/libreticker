@@ -75,6 +75,8 @@ ensure_page(
 		page = GTK_WIDGET(ticker_gtk_dashboard_page_new(self->context, dashboard, self->theme));
 	} else if (strcmp(name, "widgets") == 0) {
 		page = GTK_WIDGET(ticker_gtk_gallery_page_new(self->context, self->theme));
+	} else if (strcmp(name, "lookup") == 0) {
+		page = ticker_gtk_lookup_page_new(self->context);
 	} else if (strcmp(name, "query") == 0) {
 		page = ticker_gtk_query_page_new(self->context, self->theme);
 	} else if (strcmp(name, "appearance") == 0) {
@@ -100,6 +102,8 @@ page_title(
 	}
 	if (strcmp(name, "widgets") == 0)
 		return g_strdup("Widgets");
+	if (strcmp(name, "lookup") == 0)
+		return g_strdup("Lookup");
 	if (strcmp(name, "query") == 0)
 		return g_strdup("Query");
 	return g_strdup("Appearance");
@@ -126,7 +130,7 @@ select_row(
 /**
  * ticker_gtk_window_show_page:
  * @self: the window
- * @page: "dashboard:ID", "widgets", "query" or "appearance"
+ * @page: "dashboard:ID", "lookup", "widgets", "query" or "appearance"
  *
  * Returns: %FALSE for an unknown page
  */
@@ -246,6 +250,7 @@ fill_sidebar(
 	}
 	add_section(self->sidebar, "EXPLORE");
 	add_entry(self->sidebar, "view-app-grid-symbolic", "Widgets", "widgets");
+	add_entry(self->sidebar, "system-search-symbolic", "Lookup", "lookup");
 	add_entry(self->sidebar, "utilities-terminal-symbolic", "Query", "query");
 	add_section(self->sidebar, "SETTINGS");
 	add_entry(self->sidebar, "applications-graphics-symbolic", "Appearance", "appearance");
@@ -615,6 +620,7 @@ open_palette(
 			dashboard->title, "Dashboard", target);
 	}
 	palette_add(palette, "view-app-grid-symbolic", "Widgets", "Page", "widgets");
+	palette_add(palette, "system-search-symbolic", "Lookup", "Page", "lookup");
 	palette_add(palette, "utilities-terminal-symbolic", "Query", "Page", "query");
 	palette_add(palette, "applications-graphics-symbolic", "Appearance", "Page", "appearance");
 	widgets = ticker_context_list_widgets(self->context);
@@ -909,20 +915,49 @@ ticker_gtk_window_toast(
  * ticker_gtk_window_count_loading:
  * @self: the window
  *
- * Returns: how many cards of the current page are still running
+ * Returns: how many cards (and searches) of the pages built so far are
+ *   still running
  */
 guint
 ticker_gtk_window_count_loading(
 	TickerGtkWindow *self
 ){
-	GtkWidget *page;
+	GHashTableIter iter;
+	gpointer name;
+	gpointer page;
+	guint count;
 
 	g_return_val_if_fail(TICKER_GTK_IS_WINDOW(self), 0);
 
-	page = self->current != NULL ? g_hash_table_lookup(self->pages, self->current) : NULL;
-	if (page == NULL || !TICKER_GTK_IS_DASHBOARD_PAGE(page))
-		return 0;
-	return ticker_gtk_dashboard_page_count_loading(TICKER_GTK_DASHBOARD_PAGE(page));
+	/* every page built so far, shown or not: a hidden page still loading
+	 * relays out the window, and a picture taken then is empty */
+	count = 0;
+	g_hash_table_iter_init(&iter, self->pages);
+	while (g_hash_table_iter_next(&iter, &name, &page)) {
+		if (g_strcmp0(name, "lookup") == 0)
+			count += ticker_gtk_lookup_page_is_busy(page) ? 1 : 0;
+		else if (TICKER_GTK_IS_DASHBOARD_PAGE(page))
+			count += ticker_gtk_dashboard_page_count_loading(TICKER_GTK_DASHBOARD_PAGE(page));
+	}
+	return count;
+}
+
+/**
+ * ticker_gtk_window_lookup:
+ * @self: the window
+ * @text: what to search for
+ *
+ * Opens the Lookup page searching for @text (the --search option).
+ */
+void
+ticker_gtk_window_lookup(
+	TickerGtkWindow *self,
+	const gchar     *text
+){
+	g_return_if_fail(TICKER_GTK_IS_WINDOW(self));
+
+	if (ticker_gtk_window_show_page(self, "lookup"))
+		ticker_gtk_lookup_page_search(g_hash_table_lookup(self->pages, "lookup"), text);
 }
 
 /**

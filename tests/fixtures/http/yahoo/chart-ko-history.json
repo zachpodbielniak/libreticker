@@ -1,0 +1,92 @@
+{
+ "chart": {
+  "result": [
+   {
+    "meta": {
+     "currency": "USD",
+     "symbol": "KO",
+     "exchangeName": "NYQ",
+     "fullExchangeName": "NYSE",
+     "instrumentType": "EQUITY",
+     "regularMarketTime": 1732654800,
+     "regularMarketPrice": 63.90999984741211,
+     "regularMarketDayHigh": 64.12000274658203,
+     "regularMarketDayLow": 63.380001068115234,
+     "regularMarketVolume": 10871234,
+     "longName": "The Coca-Cola Company",
+     "shortName": "Coca-Cola Company (The)",
+     "chartPreviousClose": 63.5,
+     "previousClose": 63.5
+    },
+    "timestamp": [
+     1732113000,
+     1732199400,
+     1732285800,
+     1732545000,
+     1732631400
+    ],
+    "events": {
+     "dividends": {
+      "1732890600": {
+       "amount": 0.485,
+       "date": 1732890600
+      }
+     }
+    },
+    "indicators": {
+     "quote": [
+      {
+       "open": [
+        63.1,
+        63.0,
+        null,
+        63.8,
+        63.6
+       ],
+       "high": [
+        63.5,
+        63.6,
+        null,
+        64.0,
+        64.12
+       ],
+       "low": [
+        62.9,
+        62.8,
+        null,
+        63.4,
+        63.38
+       ],
+       "close": [
+        63.2,
+        63.4,
+        null,
+        63.5,
+        63.90999984741211
+       ],
+       "volume": [
+        9000000,
+        9100000,
+        null,
+        9500000,
+        10871234
+       ]
+      }
+     ],
+     "adjclose": [
+      {
+       "adjclose": [
+        62.71,
+        62.91,
+        null,
+        63.01,
+        63.41
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "error": null
+ }
+}

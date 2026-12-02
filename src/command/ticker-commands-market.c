@@ -133,6 +133,8 @@ dividends_done(
 	g_autoptr(TickerCommandInvocation) invocation = user_data;
 	g_autoptr(GPtrArray) dividends = NULL;
 	g_autoptr(LqlTable) table = NULL;
+	g_auto(GStrv) notes = NULL;
+	TickerCommandResult *answer;
 	gboolean regular_only;
 	GError *error;
 	guint i;
@@ -153,7 +155,13 @@ dividends_done(
 			continue;
 		lql_table_take_row(table, ticker_rows_dividend(d, FALSE));
 	}
-	ticker_command_invocation_return_result(invocation, ticker_command_result_new_table(table));
+	answer = ticker_command_result_new_table(table);
+	/* what the merge of several providers noticed */
+	notes = ticker_store_get_dividend_notes(ticker_context_get_store(ticker_command_invocation_get_context(invocation)),
+		ticker_command_invocation_get_string(invocation, "symbol"), NULL);
+	for (i = 0; notes != NULL && notes[i] != NULL; i++)
+		ticker_command_result_add_warning(answer, notes[i]);
+	ticker_command_invocation_return_result(invocation, answer);
 }
 
 static void

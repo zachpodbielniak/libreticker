@@ -1,0 +1,56 @@
+{
+ "chart": {
+  "result": [
+   {
+    "meta": {
+     "currency": "USD",
+     "symbol": "KO",
+     "exchangeName": "NYQ",
+     "fullExchangeName": "NYSE",
+     "instrumentType": "EQUITY",
+     "regularMarketTime": 1732654800,
+     "regularMarketPrice": 63.90999984741211,
+     "regularMarketDayHigh": 64.12000274658203,
+     "regularMarketDayLow": 63.380001068115234,
+     "regularMarketVolume": 10871234,
+     "longName": "The Coca-Cola Company",
+     "shortName": "Coca-Cola Company (The)",
+     "chartPreviousClose": 63.5,
+     "previousClose": 63.5
+    },
+    "timestamp": [
+     1732631400
+    ],
+    "indicators": {
+     "quote": [
+      {
+       "open": [
+        63.6
+       ],
+       "high": [
+        64.12
+       ],
+       "low": [
+        63.38
+       ],
+       "close": [
+        63.91
+       ],
+       "volume": [
+        10871234
+       ]
+      }
+     ],
+     "adjclose": [
+      {
+       "adjclose": [
+        63.91
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "error": null
+ }
+}

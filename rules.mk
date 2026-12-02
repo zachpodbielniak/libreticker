@@ -215,7 +215,7 @@ tests: $(TEST_BINS) $(CLIENT_BINS)
 	home=$(CURDIR)/$(OUTDIR)/tests/home; rm -rf $$home; $(MKDIR_P) $$home; \
 	for t in $(TEST_BINS); do \
 		if HOME=$$home XDG_CONFIG_HOME=$$home/config XDG_DATA_HOME=$$home/data \
-		   XDG_CACHE_HOME=$$home/cache TICKER_TEST_LIVE=0 GSETTINGS_BACKEND=memory \
+		   XDG_CACHE_HOME=$$home/cache TICKER_TEST_LIVE=0 GSETTINGS_BACKEND=memory LIBRETICKER_NO_NETWORK=1 \
 		   LSAN_OPTIONS=suppressions=$(CURDIR)/tests/lsan.supp:print_suppressions=0 \
 		   TICKER_CLI=$(CURDIR)/$(CLI_BIN) $(if $(filter yes,$(GTK)),TICKER_GTK=$(CURDIR)/$(GTK_BIN)) \
 		   $$t $(TEST_ARGS) > $$t.log 2>&1; then \

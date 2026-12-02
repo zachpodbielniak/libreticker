@@ -1,0 +1,41 @@
+{
+ "symbol": "AAPL",
+ "data": [
+  {
+   "ex_dividend_date": "2021-02-05",
+   "declaration_date": "2021-01-27",
+   "record_date": "2021-02-08",
+   "payment_date": "2021-02-11",
+   "amount": "0.205"
+  },
+  {
+   "ex_dividend_date": "2020-11-06",
+   "declaration_date": "2020-10-29",
+   "record_date": "2020-11-09",
+   "payment_date": "2020-11-12",
+   "amount": "0.205"
+  },
+  {
+   "ex_dividend_date": "2020-08-07",
+   "declaration_date": "2020-07-30",
+   "record_date": "2020-08-10",
+   "payment_date": "2020-08-13",
+   "amount": "0.82"
+  },
+  {
+   "ex_dividend_date": "2020-05-08",
+   "declaration_date": "None",
+   "record_date": "None",
+   "payment_date": "2020-05-14",
+   "amount": "0.82"
+  },
+  {
+   "ex_dividend_date": "None",
+   "amount": "0.5"
+  },
+  {
+   "ex_dividend_date": "2020-01-01",
+   "amount": "0"
+  }
+ ]
+}

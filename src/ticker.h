@@ -30,14 +30,24 @@
 
 #include "provider/ticker-provider.h"
 #include "provider/ticker-local-provider.h"
+#include "provider/ticker-http-provider.h"
 #include "providers/ticker-fixture-provider.h"
 #include "providers/ticker-demo-provider.h"
+#include "providers/ticker-yahoo-provider.h"
+#include "providers/ticker-stooq-provider.h"
+#include "providers/ticker-sec-provider.h"
+#include "providers/ticker-alpha-vantage-provider.h"
+#include "providers/ticker-finnhub-provider.h"
+#include "providers/ticker-tiingo-provider.h"
+#include "providers/ticker-fmp-provider.h"
+#include "dividend/ticker-dividends.h"
 
 #include "store/ticker-store.h"
 
 #include "config/ticker-config.h"
 
 #include "market/ticker-market-service.h"
+#include "dividend/ticker-dividend-report.h"
 
 #include "command/ticker-command-result.h"
 #include "command/ticker-command.h"

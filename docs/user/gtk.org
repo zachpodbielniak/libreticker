@@ -21,6 +21,7 @@ libreticker-gtk --screenshot FILE [--size WIDTHxHEIGHT] [--page PAGE] ...
  │  Instrument  │ The symbols to watch [VYM, VIG, ...]     │ Copy query │
  │ EXPLORE      │ ┌ card ──────┐ ┌ card ──────┐            │            │
  │  Widgets     │ │            │ │            │            │            │
+ │  Lookup      │ │            │ │            │            │            │
  │  Query       │ └────────────┘ └────────────┘            │            │
  │ SETTINGS     │                                          │            │
  │  Appearance  │                                          │            │
@@ -48,6 +49,9 @@ A card that fails shows the error, LQL's position marker included, in place of i
 * The Widgets page
 Every widget, built in or yours, running with its own defaults: the place to find one to put on a dashboard of your own, or to copy and change. A duplicated widget appears here at once.
 
+* The Lookup page
+Type a ticker or part of a name: after a short pause every provider that can search is asked and the results merged (ticker, name, kind, exchange). Enter opens the first result, a click any of them, in the Instrument dashboard. =libreticker-gtk --search "realty income"= opens it searching.
+
 * The Query page
 An editor for LQL over libreticker's data ([[file:../reference/lql.org][the sources]]). =Ctrl+Enter= or Run runs it; a query ending in a =chart= stage is drawn, any other result is a table. A running query is cancelled when a new one starts. A widget's copied query runs here once its parameters (=$symbols=) are replaced by values.
 
@@ -60,7 +64,8 @@ The theme applies to the whole window and every chart at once and is remembered 
 * Options
 | Option                    | Effect                                                                      |
 |---------------------------+-----------------------------------------------------------------------------|
-| =--page PAGE=             | open =dashboard:ID=, =widgets=, =query= or =appearance= first              |
+| =--page PAGE=             | open =dashboard:ID=, =lookup=, =widgets=, =query= or =appearance= first    |
+| =--search TEXT=           | open the Lookup page searching for =TEXT=                                   |
 | =--param NAME=VALUE=      | set a parameter of the dashboard opened (repeatable)                        |
 | =--theme NAME=            | use this theme (not remembered)                                             |
 | =--database FILE=         | use this database                                                           |
@@ -79,7 +84,7 @@ An unknown =--page= is reported on stderr and the Market dashboard opens instead
 LIBRETICKER_DEMO_ANCHOR=2026-12-02 libreticker-gtk --demo --database :memory: \
     --page dashboard:income --theme nord --size 1600x1200 --screenshot income.png
 #+end_src
-It still needs a display (Wayland or X11) to start GTK. If a page has not finished after a minute the picture is taken anyway, with a warning on stderr.
+It still needs a display (Wayland or X11) to start GTK, but the window may be on a hidden workspace: in screenshot mode animations are off and the window is laid out just before the picture, because a window the compositor is not showing gets no frames. The picture waits for every page built so far (and a search in progress) to finish; after a minute it is taken anyway, with a warning on stderr.
 
 * Keys
 | Key                        | Does                    |

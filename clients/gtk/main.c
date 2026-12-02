@@ -34,6 +34,7 @@
 	"  libreticker-gtk\n" \
 	"  libreticker-gtk --page dashboard:income --theme nord\n" \
 	"  libreticker-gtk --page dashboard:instrument --param symbol=VICI\n" \
+	"  libreticker-gtk --search \"realty income\"\n" \
 	"  libreticker-gtk --screenshot market.png --size 1600x1000 --page dashboard:overview\n"
 
 /* the options */
@@ -48,14 +49,16 @@ static gchar *opt_config = NULL;
 static gchar *opt_screenshot = NULL;
 static gchar *opt_size = NULL;
 static gchar **opt_params = NULL;
+static gchar *opt_search = NULL;
 
 static GOptionEntry option_entries[] = {
 	{ "version", 'V', 0, G_OPTION_ARG_NONE, &opt_version, "Print the version and exit", NULL },
 	{ "license", 0, 0, G_OPTION_ARG_NONE, &opt_license, "Print the license (AGPL-3.0-or-later) and exit", NULL },
 	{ "page", 0, 0, G_OPTION_ARG_STRING, &opt_page,
-	  "Open this page: dashboard:ID, widgets, query or appearance", "PAGE" },
+	  "Open this page: dashboard:ID, lookup, widgets, query or appearance", "PAGE" },
 	{ "param", 0, 0, G_OPTION_ARG_STRING_ARRAY, &opt_params,
 	  "Set a parameter of the dashboard opened (repeatable)", "NAME=VALUE" },
+	{ "search", 0, 0, G_OPTION_ARG_STRING, &opt_search, "Open the Lookup page searching for this", "TEXT" },
 	{ "theme", 0, 0, G_OPTION_ARG_STRING, &opt_theme, "Use this colour theme", "NAME" },
 	{ "database", 0, 0, G_OPTION_ARG_FILENAME, &opt_database, "Use this database", "FILE" },
 	{ "config", 0, 0, G_OPTION_ARG_FILENAME, &opt_config, "Read this configuration file", "FILE" },
@@ -104,7 +107,6 @@ write_screenshot(
 	const gchar  *path,
 	GError      **error
 ){
-	g_autoptr(GdkPaintable) paintable = NULL;
 	g_autoptr(GskRenderNode) node = NULL;
 	g_autoptr(GdkTexture) texture = NULL;
 	GtkSnapshot *snapshot;
@@ -113,11 +115,15 @@ write_screenshot(
 	gint width;
 	gint height;
 
-	/* the window's content: a root widget's own paintable draws nothing */
+	/* the window's content, drawn the way its parent draws it (a widget
+	 * paintable can come back empty after the page changed) */
 	content = adw_application_window_get_content(ADW_APPLICATION_WINDOW(app->window));
+	/* lay the window out now: a window the compositor is not showing gets
+	 * no frames, so a page that changed since it was mapped is unallocated */
+	gtk_widget_allocate(GTK_WIDGET(app->window), gtk_widget_get_width(GTK_WIDGET(app->window)),
+		gtk_widget_get_height(GTK_WIDGET(app->window)), -1, NULL);
 	width = gtk_widget_get_width(content);
 	height = gtk_widget_get_height(content);
-	paintable = gtk_widget_paintable_new(content);
 	snapshot = gtk_snapshot_new();
 	/* the window paints the background under its content: do the same */
 	{
@@ -127,7 +133,7 @@ write_screenshot(
 		ticker_gtk_rgba(theme != NULL ? theme->background : 0x1e1e2e, 1.0, &background);
 		gtk_snapshot_append_color(snapshot, &background, &GRAPHENE_RECT_INIT(0, 0, (float)width, (float)height));
 	}
-	gdk_paintable_snapshot(paintable, snapshot, width, height);
+	gtk_widget_snapshot_child(gtk_widget_get_parent(content), content, snapshot);
 	node = gtk_snapshot_free_to_node(snapshot);
 	if (node == NULL) {
 		g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "the window drew nothing");
@@ -183,6 +189,10 @@ on_activate(
 		gtk_window_present(GTK_WINDOW(app->window));
 		return;
 	}
+	/* a screenshot's window may get no frames from the compositor (it can
+	 * sit on a hidden workspace): no animation may wait on one */
+	if (opt_screenshot != NULL)
+		g_object_set(gtk_settings_get_default(), "gtk-enable-animations", FALSE, NULL);
 	app->window = ticker_gtk_window_new(ADW_APPLICATION(application), app->context);
 	if (opt_theme != NULL)
 		ticker_gtk_window_set_theme(app->window, opt_theme);
@@ -199,6 +209,8 @@ on_activate(
 	gtk_window_present(GTK_WINDOW(app->window));
 	/* no entry starts focused: a focused entry selects its whole text */
 	gtk_window_set_focus(GTK_WINDOW(app->window), NULL);
+	if (opt_search != NULL)
+		ticker_gtk_window_lookup(app->window, opt_search);
 	if (opt_screenshot != NULL)
 		g_timeout_add(200, check_screenshot, app);
 }

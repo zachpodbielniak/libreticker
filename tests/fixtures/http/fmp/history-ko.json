@@ -1,0 +1,25 @@
+[
+ {
+  "symbol": "KO",
+  "date": "2024-11-26",
+  "open": 63.6,
+  "high": 64.12,
+  "low": 63.38,
+  "close": 63.91,
+  "volume": 10871234
+ },
+ {
+  "symbol": "KO",
+  "date": "2024-11-25",
+  "open": 63.8,
+  "high": 64.0,
+  "low": 63.4,
+  "close": 63.5,
+  "volume": 9500000
+ },
+ {
+  "symbol": "KO",
+  "date": "bad",
+  "close": 1
+ }
+]

@@ -51,6 +51,7 @@ cli(
 	g_ptr_array_add(argv, (gpointer)binary);
 	g_ptr_array_add(argv, (gpointer)"--database");
 	g_ptr_array_add(argv, (gpointer)":memory:");
+	g_ptr_array_add(argv, (gpointer)"--demo");
 	va_start(args, first);
 	for (arg = first; arg != NULL; arg = va_arg(args, const gchar *))
 		g_ptr_array_add(argv, (gpointer)arg);

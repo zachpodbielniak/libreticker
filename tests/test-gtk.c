@@ -176,6 +176,38 @@ test_unknown_page(void)
 	g_rmdir(dir);
 }
 
+/* --search opens Lookup with results: a picture of real content */
+static void
+test_search(void)
+{
+	g_autofree gchar *dir = NULL;
+	g_autofree gchar *png = NULL;
+	gsize length;
+	g_autofree gchar *bytes = NULL;
+	Run run;
+
+	if (gtk_binary() == NULL || !have_display()) {
+		g_test_skip("needs libreticker-gtk and a display");
+		return;
+	}
+	dir = g_dir_make_tmp("ticker-gtk-XXXXXX", NULL);
+	png = g_build_filename(dir, "lookup.png", NULL);
+	{
+		const gchar *args[] = { "--database", ":memory:", "--demo", "--search", "dividend", "--size", "1200x800",
+			"--screenshot", png, NULL };
+
+		run = gtk_run(args);
+	}
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_null(strstr(run.err, "WARNING"));
+	/* an empty frame is a few kilobytes of one colour */
+	g_assert_true(g_file_get_contents(png, &bytes, &length, NULL));
+	g_assert_cmpuint(length, >, 30000);
+	run_clear(&run);
+	g_unlink(png);
+	g_rmdir(dir);
+}
+
 int
 main(
 	int    argc,
@@ -189,7 +221,9 @@ main(
 	g_test_add_data_func("/gtk/page/instrument", "dashboard:instrument", test_page);
 	g_test_add_data_func("/gtk/page/widgets", "widgets", test_page);
 	g_test_add_data_func("/gtk/page/query", "query", test_page);
+	g_test_add_data_func("/gtk/page/lookup", "lookup", test_page);
 	g_test_add_data_func("/gtk/page/appearance", "appearance", test_page);
 	g_test_add_func("/gtk/page/unknown", test_unknown_page);
+	g_test_add_func("/gtk/search", test_search);
 	return g_test_run();
 }

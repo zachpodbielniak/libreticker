@@ -89,6 +89,15 @@ static const gchar migration_1_down[] =
 	"DROP TABLE splits; DROP TABLE dividends; DROP TABLE bars; DROP TABLE quotes;"
 	"DROP TABLE instruments;";
 
+/* 2: what the dividend merge noticed (providers disagreeing on an amount) */
+static const gchar migration_2_up[] =
+	"CREATE TABLE dividend_notes ("
+	"  symbol TEXT NOT NULL, note TEXT NOT NULL, noted_at INTEGER NOT NULL,"
+	"  PRIMARY KEY (symbol, note));";
+
+static const gchar migration_2_down[] =
+	"DROP TABLE dividend_notes;";
+
 /*
  * migrate:
  * Applies every pending migration.
@@ -101,12 +110,13 @@ migrate(
 	g_autoptr(OrmMigrator) migrator = NULL;
 	g_autoptr(GArray) applied = NULL;
 	g_autoptr(GArray) pending = NULL;
-	OrmMigration *migrations[1];
+	OrmMigration *migrations[2];
 	GError *cause;
 	gboolean ok;
 	guint i;
 
 	migrations[0] = orm_migration_new(1, "market data cache", migration_1_up, migration_1_down);
+	migrations[1] = orm_migration_new(2, "dividend merge notes", migration_2_up, migration_2_down);
 
 	cause = NULL;
 	migrator = orm_migrator_new(self->connection, (OrmMigration * const *)migrations,
@@ -986,6 +996,145 @@ ticker_store_put_dividends(
 		}
 	}
 	return ticker_store_commit(self, error);
+}
+
+/**
+ * ticker_store_replace_dividends:
+ * @self: a store
+ * @symbol: the symbol
+ * @dividends: (element-type TickerDividend): its whole dividend history
+ * @error: return location for a %TICKER_ERROR_STORE error
+ *
+ * Replaces everything stored about @symbol's dividends with @dividends,
+ * in one transaction: a payment a provider has since moved by a day (or
+ * withdrawn) does not linger beside the corrected one.
+ *
+ * Returns: %FALSE on failure (nothing is changed)
+ */
+gboolean
+ticker_store_replace_dividends(
+	TickerStore  *self,
+	const gchar  *symbol,
+	GPtrArray    *dividends,
+	GError      **error
+){
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_STORE(self), FALSE);
+	g_return_val_if_fail(symbol != NULL && dividends != NULL, FALSE);
+
+	if (!ticker_store_begin(self, error))
+		return FALSE;
+	if (!ticker_store_exec(self, error, "DELETE FROM dividends WHERE symbol = ?",
+			ticker_store_value_string(symbol), NULL)) {
+		ticker_store_rollback(self);
+		return FALSE;
+	}
+	for (i = 0; i < dividends->len; i++) {
+		TickerDividend *d = g_ptr_array_index(dividends, i);
+
+		if (g_strcmp0(d->symbol, symbol) != 0)
+			continue;
+		if (!ticker_store_exec(self, error,
+				"INSERT OR REPLACE INTO dividends (symbol, ex_day, kind, amount, adjusted_amount,"
+				" currency, declared_day, record_day, pay_day, frequency, provider, fetched_at)"
+				" VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+				ticker_store_value_string(d->symbol),
+				ticker_store_value_int(d->ex_day),
+				ticker_store_value_string(nick_of(TICKER_TYPE_DIVIDEND_KIND, d->kind)),
+				ticker_store_value_decimal(&d->amount),
+				ticker_store_value_decimal(&d->adjusted_amount),
+				ticker_store_value_string(d->currency),
+				ticker_store_value_day(d->declared_day),
+				ticker_store_value_day(d->record_day),
+				ticker_store_value_day(d->pay_day),
+				ticker_store_value_string(nick_of(TICKER_TYPE_DIVIDEND_FREQUENCY, d->frequency)),
+				ticker_store_value_string(d->provider),
+				ticker_store_value_int(d->fetched_at),
+				NULL)) {
+			ticker_store_rollback(self);
+			return FALSE;
+		}
+	}
+	return ticker_store_commit(self, error);
+}
+
+/**
+ * ticker_store_put_dividend_notes:
+ * @self: a store
+ * @symbol: the symbol
+ * @notes: (element-type utf8): what the last merge noticed, possibly nothing
+ * @error: return location for a %TICKER_ERROR_STORE error
+ *
+ * Replaces the symbol's dividend notes.
+ *
+ * Returns: %FALSE on failure
+ */
+gboolean
+ticker_store_put_dividend_notes(
+	TickerStore  *self,
+	const gchar  *symbol,
+	GPtrArray    *notes,
+	GError      **error
+){
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_STORE(self), FALSE);
+	g_return_val_if_fail(symbol != NULL && notes != NULL, FALSE);
+
+	if (!ticker_store_begin(self, error))
+		return FALSE;
+	if (!ticker_store_exec(self, error, "DELETE FROM dividend_notes WHERE symbol = ?",
+			ticker_store_value_string(symbol), NULL)) {
+		ticker_store_rollback(self);
+		return FALSE;
+	}
+	for (i = 0; i < notes->len; i++) {
+		if (!ticker_store_exec(self, error,
+				"INSERT OR IGNORE INTO dividend_notes (symbol, note, noted_at) VALUES (?,?,?)",
+				ticker_store_value_string(symbol),
+				ticker_store_value_string(g_ptr_array_index(notes, i)),
+				ticker_store_value_int(g_get_real_time()),
+				NULL)) {
+			ticker_store_rollback(self);
+			return FALSE;
+		}
+	}
+	return ticker_store_commit(self, error);
+}
+
+/**
+ * ticker_store_get_dividend_notes:
+ * @self: a store
+ * @symbol: the symbol
+ * @error: return location for a %TICKER_ERROR_STORE error
+ *
+ * Returns: (transfer full) (nullable): the notes of the symbol's last
+ *   dividend merge, possibly none
+ */
+GStrv
+ticker_store_get_dividend_notes(
+	TickerStore  *self,
+	const gchar  *symbol,
+	GError      **error
+){
+	g_autoptr(OrmResult) result = NULL;
+	GStrvBuilder *builder;
+	GStrv notes;
+
+	g_return_val_if_fail(TICKER_IS_STORE(self), NULL);
+	g_return_val_if_fail(symbol != NULL, NULL);
+
+	result = ticker_store_query(self, error, "SELECT note FROM dividend_notes WHERE symbol = ? ORDER BY note",
+		ticker_store_value_string(symbol), NULL);
+	if (result == NULL)
+		return NULL;
+	builder = g_strv_builder_new();
+	while (orm_result_next(result))
+		g_strv_builder_add(builder, ticker_store_row_string(orm_result_get_row(result), 0));
+	notes = g_strv_builder_end(builder);
+	g_strv_builder_unref(builder);
+	return notes;
 }
 
 /**

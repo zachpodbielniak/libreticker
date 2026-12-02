@@ -140,6 +140,9 @@ ticker_context_dispose(
 	self->collections_handler = 0;
 	g_clear_object(&self->collections);
 	g_clear_pointer(&self->plugins, g_ptr_array_unref);
+	/* turns still running end now: their agents must not outlive the program */
+	if (self->chat_agent != NULL)
+		ticker_chat_agent_stop_all(self->chat_agent);
 	if (self->chat_agent != NULL && self->chat_agent_handler != 0)
 		g_signal_handler_disconnect(self->chat_agent, self->chat_agent_handler);
 	self->chat_agent_handler = 0;

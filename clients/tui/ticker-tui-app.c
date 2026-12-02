@@ -92,6 +92,9 @@ struct _TickerTuiApp
 	guint            result_row;
 	gboolean         command_running;
 
+	/* the chat page */
+	TickerTuiChat   *chat;
+
 	gchar           *status;
 	TickerTuiStyle   status_style;
 	gboolean         quit;
@@ -193,6 +196,10 @@ fill_pages(
 	entry->label = g_strdup("Query");
 	g_ptr_array_add(app->pages, entry);
 	entry = g_new0(PageEntry, 1);
+	entry->name = g_strdup("chat");
+	entry->label = g_strdup("Chat");
+	g_ptr_array_add(app->pages, entry);
+	entry = g_new0(PageEntry, 1);
 	entry->name = g_strdup("help");
 	entry->label = g_strdup("Help");
 	g_ptr_array_add(app->pages, entry);
@@ -290,7 +297,7 @@ refresh(
 /**
  * ticker_tui_app_show_page:
  * @app: the app
- * @page: "dashboard:ID", "query", "result" or "help"
+ * @page: "dashboard:ID", "query", "chat" (or "chat:SESSION"), "result" or "help"
  *
  * Returns: %FALSE for an unknown page (the page shown stays)
  */
@@ -329,7 +336,12 @@ ticker_tui_app_show_page(
 		app->zoom = FALSE;
 		app->show_lql = FALSE;
 		refresh(app);
-	} else if (g_strcmp0(page, "query") != 0 && g_strcmp0(page, "help") != 0 && g_strcmp0(page, "result") != 0) {
+	} else if (g_str_has_prefix(page, "chat:")) {
+		/* chat:SESSION: the chat page with that session */
+		ticker_tui_chat_show(app->chat, g_ascii_strtoll(page + 5, NULL, 10));
+		page = "chat";
+	} else if (g_strcmp0(page, "query") != 0 && g_strcmp0(page, "help") != 0 && g_strcmp0(page, "result") != 0 &&
+	           g_strcmp0(page, "chat") != 0) {
 		return FALSE;
 	}
 	/* the dashboard a Query, Help or Result page was opened from, for Esc */
@@ -361,6 +373,11 @@ ticker_tui_app_set_param(
 
 	g_return_if_fail(app != NULL && name != NULL && value != NULL);
 
+	/* the chat page: send=TEXT sends it, as if typed */
+	if (g_strcmp0(app->page, "chat") == 0 && g_strcmp0(name, "send") == 0) {
+		ticker_tui_chat_send(app->chat, value);
+		return;
+	}
 	if (app->dashboard == NULL) {
 		set_status(app, TICKER_TUI_STYLE_WARN, "parameters belong to a dashboard: open one first");
 		return;
@@ -531,6 +548,12 @@ ticker_tui_app_run_command(
 		refresh(app);
 		return;
 	}
+	/* ':chat model opus' and the like act on the chat page's session */
+	if (ticker_tui_chat_command(app->chat, (const gchar * const *)words)) {
+		if (g_strcmp0(app->page, "chat") != 0)
+			ticker_tui_app_show_page(app, "chat");
+		return;
+	}
 
 	/* any command; --yes confirms */
 	kept = g_ptr_array_new();
@@ -622,9 +645,19 @@ run_query(
  * Keys
  * ------------------------------------------------------------------------- */
 
-/* edits a one-line text: returns FALSE for a key it does not take */
-static gboolean
-edit_line(
+/**
+ * ticker_tui_edit_line: (skip)
+ * @text: a one-line text
+ * @cursor: the cursor, in characters
+ * @key: a key
+ *
+ * Edits a one-line text: arrows, Home, End, Backspace, Delete, Ctrl+U,
+ * Ctrl+W, and printable characters.
+ *
+ * Returns: FALSE for a key it does not take
+ */
+gboolean
+ticker_tui_edit_line(
 	GString  *text,
 	guint    *cursor,
 	gunichar  key
@@ -723,7 +756,7 @@ command_line_key(
 		return;
 	}
 	default:
-		edit_line(app->command, &app->command_cursor, key);
+		ticker_tui_edit_line(app->command, &app->command_cursor, key);
 		return;
 	}
 }
@@ -785,6 +818,15 @@ ticker_tui_app_key(
 		command_line_key(app, key);
 		return;
 	}
+	/* the chat page types into its input; ':' opens the command line only
+	 * when nothing is typed; keys the chat does not take go on below */
+	if (g_strcmp0(app->page, "chat") == 0 && key != TICKER_TUI_KEY_TAB && key != TICKER_TUI_KEY_BACKTAB &&
+	    key != TICKER_TUI_KEY_CTRL_C && !(key == ':' && !ticker_tui_chat_is_typing(app->chat))) {
+		if (ticker_tui_chat_key(app->chat, key))
+			return;
+		if (key != TICKER_TUI_KEY_ESCAPE)
+			return;
+	}
 	/* the Query page edits its query; Esc leaves it */
 	if (g_strcmp0(app->page, "query") == 0 && key != TICKER_TUI_KEY_ESCAPE && key != TICKER_TUI_KEY_TAB &&
 	    key != TICKER_TUI_KEY_BACKTAB && key != TICKER_TUI_KEY_PAGE_UP && key != TICKER_TUI_KEY_PAGE_DOWN &&
@@ -792,7 +834,7 @@ ticker_tui_app_key(
 		if (key == TICKER_TUI_KEY_ENTER)
 			run_query(app);
 		else
-			edit_line(app->query, &app->query_cursor, key);
+			ticker_tui_edit_line(app->query, &app->query_cursor, key);
 		return;
 	}
 
@@ -819,7 +861,7 @@ ticker_tui_app_key(
 		else if (app->zoom)
 			app->zoom = FALSE;
 		else if ((g_strcmp0(app->page, "result") == 0 || g_strcmp0(app->page, "help") == 0 ||
-		          g_strcmp0(app->page, "query") == 0) && app->previous != NULL)
+		          g_strcmp0(app->page, "query") == 0 || g_strcmp0(app->page, "chat") == 0) && app->previous != NULL)
 			ticker_tui_app_show_page(app, app->previous);
 		break;
 	case TICKER_TUI_KEY_TAB:
@@ -1085,10 +1127,20 @@ draw_dashboard(
 	}
 }
 
-/* a one-line editor with its cursor */
-static void
-draw_editor(
-	TickerTuiApp  *app,
+/**
+ * ticker_tui_draw_editor: (skip)
+ * @grid: the frame
+ * @x: where
+ * @y: where
+ * @width: its width
+ * @prompt: what comes before the text
+ * @text: the text
+ * @cursor: the cursor, in characters
+ *
+ * Draws a one-line editor with its cursor, scrolled to keep the cursor in view.
+ */
+void
+ticker_tui_draw_editor(
 	TickerTuiGrid *grid,
 	gint           x,
 	gint           y,
@@ -1104,7 +1156,6 @@ draw_editor(
 	const gchar *from = g_utf8_offset_to_pointer(text->str, start);
 	TickerTuiCell *cell;
 
-	(void)app;
 	ticker_tui_grid_text(grid, x, y, width, prompt, TICKER_TUI_STYLE_ACCENT, TRUE);
 	ticker_tui_grid_text(grid, x + (gint)prompt_width, y, room, from, TICKER_TUI_STYLE_NORMAL, FALSE);
 	cell = ticker_tui_grid_cell(grid, x + (gint)prompt_width + (gint)(before - start), y);
@@ -1126,7 +1177,7 @@ draw_query(
 		"LQL over libreticker's data. Enter runs it; a query ending in a chart stage is drawn. Esc leaves.",
 		TICKER_TUI_STYLE_MUTED, FALSE);
 	ticker_tui_grid_box(grid, x, y + 2, width, 3, TICKER_TUI_STYLE_FOCUS, app->unicode);
-	draw_editor(app, grid, x + 2, y + 3, width - 4, "> ", app->query, app->query_cursor);
+	ticker_tui_draw_editor(grid, x + 2, y + 3, width - 4, "> ", app->query, app->query_cursor);
 	if (app->query_loading)
 		ticker_tui_grid_text(grid, x + 1, y + 6, width - 2, "running ...", TICKER_TUI_STYLE_MUTED, FALSE);
 	else if (app->query_error != NULL)
@@ -1194,6 +1245,7 @@ static const gchar * const help_lines[] = {
 	"  Space, PgDn, PgUp  scroll a screen",
 	"  [, ], 1-9          previous, next, n-th page",
 	"  /                  the Query page (Enter runs, Esc leaves)",
+	"  (Chat page)        type and Enter to send; Up, Down: sessions; PgUp, PgDn: scroll; Esc stops",
 	"  :                  a command line (Up, Down: history)",
 	"  r                  run the cards again",
 	"  t                  the next theme",
@@ -1209,6 +1261,8 @@ static const gchar * const help_lines[] = {
 	"  :quote get KO O             any libreticker command, as on the command line",
 	"  :help, :help quote get      every command, one command's arguments",
 	"  :watchlist delete X --yes   --yes confirms what cannot be undone",
+	"  :chat model opus            the chat session's model (also provider, effort, permission)",
+	"  :chat new, :chat attach F   another session; an image for the next message",
 	NULL
 };
 
@@ -1289,6 +1343,8 @@ ticker_tui_app_draw(
 		draw_dashboard(app, grid, main_x, 2, main_width, height - 3);
 	else if (g_strcmp0(app->page, "query") == 0)
 		draw_query(app, grid, main_x, 2, main_width, height - 3);
+	else if (g_strcmp0(app->page, "chat") == 0)
+		ticker_tui_chat_draw(app->chat, grid, main_x, 2, main_width, height - 3);
 	else if (g_strcmp0(app->page, "result") == 0)
 		draw_result(app, grid, main_x, 2, main_width, height - 3);
 	else
@@ -1297,7 +1353,7 @@ ticker_tui_app_draw(
 	/* the bottom line: the ':' line, a status, or the keys */
 	ticker_tui_grid_fill(grid, 0, height - 1, width, 1, ' ', TICKER_TUI_STYLE_HEADER);
 	if (app->editing_command)
-		draw_editor(app, grid, 0, height - 1, width, ":", app->command, app->command_cursor);
+		ticker_tui_draw_editor(grid, 0, height - 1, width, ":", app->command, app->command_cursor);
 	else if (app->status != NULL) {
 		fitted = ticker_tui_fit(app->status, (guint)width - 1, app->unicode);
 		ticker_tui_grid_text(grid, 1, height - 1, width - 1, fitted, app->status_style, FALSE);
@@ -1309,6 +1365,24 @@ ticker_tui_app_draw(
 /* ---------------------------------------------------------------------------
  * Life
  * ------------------------------------------------------------------------- */
+
+/* the chat page asks for frames and shows statuses through the app */
+static gboolean
+chat_redraw(
+	gpointer data
+){
+	redraw(data);
+	return G_SOURCE_REMOVE;
+}
+
+static void
+chat_status(
+	gpointer        data,
+	TickerTuiStyle  style,
+	const gchar    *text
+){
+	set_status(data, style, "%s", text);
+}
 
 /**
  * ticker_tui_app_new:
@@ -1337,6 +1411,7 @@ ticker_tui_app_new(
 	app->query = g_string_new("quotes \"SCHD\", \"O\", \"KO\" | fields symbol, price, change_pct");
 	app->query_cursor = (guint)g_utf8_strlen(app->query->str, -1);
 	app->cancellable = g_cancellable_new();
+	app->chat = ticker_tui_chat_new(context, unicode, chat_redraw, chat_status, app);
 	fill_pages(app);
 	if (app->pages->len > 2)
 		ticker_tui_app_show_page(app, ((PageEntry *)g_ptr_array_index(app->pages, 0))->name);
@@ -1360,6 +1435,7 @@ ticker_tui_app_free(
 	if (app->query_cancellable != NULL)
 		g_cancellable_cancel(app->query_cancellable);
 	g_clear_object(&app->query_cancellable);
+	g_clear_pointer(&app->chat, ticker_tui_chat_free);
 	g_clear_pointer(&app->dashboard, ticker_dashboard_unref);
 	g_clear_pointer(&app->overrides, lql_record_unref);
 	g_clear_pointer(&app->cards, g_ptr_array_unref);
@@ -1390,7 +1466,8 @@ ticker_tui_app_count_loading(
 
 	for (i = 0; i < app->cards->len; i++)
 		count += ((Card *)g_ptr_array_index(app->cards, i))->loading ? 1 : 0;
-	return count + (app->query_loading ? 1 : 0) + (app->command_running ? 1 : 0);
+	return count + (app->query_loading ? 1 : 0) + (app->command_running ? 1 : 0) +
+		(g_strcmp0(app->page, "chat") == 0 ? ticker_tui_chat_count_loading(app->chat) : 0);
 }
 
 gboolean

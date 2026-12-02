@@ -48,7 +48,24 @@ static const gchar structure_css[] =
 	".ticker-params { padding: 8px 18px; }\n"
 	".ticker-page-title { font-size: 20pt; font-weight: 800; }\n"
 	".ticker-page-subtitle { color: alpha(@window_fg_color, 0.6); }\n"
-	".ticker-inspector { background: @sidebar_bg_color; }\n";
+	".ticker-inspector { background: @sidebar_bg_color; }\n"
+	".ticker-chat-sessions { background: @sidebar_bg_color; }\n"
+	".ticker-chat-sessions .navigation-sidebar row { margin: 1px 8px; border-radius: 9px; padding: 6px 10px; }\n"
+	".ticker-chat-sessions .navigation-sidebar row:selected { background: alpha(@accent_bg_color, 0.22); }\n"
+	".ticker-chat-settings { padding: 10px 18px; }\n"
+	".ticker-chat-message { border-radius: 16px; padding: 10px 14px; margin: 0 18px; }\n"
+	".ticker-chat-user { background: alpha(@accent_bg_color, 0.20); }\n"
+	".ticker-chat-assistant { background: @card_bg_color; border: 1px solid alpha(@window_fg_color, 0.07); }\n"
+	".ticker-chat-error { background: alpha(@error_color, 0.12); }\n"
+	".ticker-chat-live { border: 1px solid alpha(@accent_color, 0.45); }\n"
+	".ticker-chat-meta { font-size: 8pt; color: alpha(@window_fg_color, 0.55); }\n"
+	".ticker-chat-steps { font-size: 8.5pt; color: alpha(@window_fg_color, 0.7); }\n"
+	".ticker-chat-step { font-family: monospace; font-size: 8.5pt; color: alpha(@window_fg_color, 0.7); }\n"
+	".ticker-chat-image { border-radius: 10px; }\n"
+	".ticker-chat-composer { background: @card_bg_color; border-radius: 16px; padding: 8px 10px;"
+	"  border: 1px solid alpha(@window_fg_color, 0.10); }\n"
+	".ticker-chat-input { background: transparent; font-size: 10.5pt; }\n"
+	".ticker-chat-chip { background: alpha(@window_fg_color, 0.06); border-radius: 10px; padding: 3px 4px 3px 6px; }\n";
 
 static GtkCssProvider *structure_provider;
 static GtkCssProvider *palette_provider;

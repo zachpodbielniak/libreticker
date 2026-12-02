@@ -248,6 +248,150 @@ test_search(void)
 	g_rmdir(dir);
 }
 
+/* runs the CLI on @db with @args (NULL-terminated); its exit status */
+static gint
+cli_on(
+	const gchar         *db,
+	const gchar * const *args,
+	const gchar         *answer
+){
+	const gchar *cli = g_getenv("TICKER_CLI");
+	g_autoptr(GPtrArray) argv = g_ptr_array_new();
+	g_auto(GStrv) env = g_environ_setenv(g_get_environ(), "LIBRETICKER_DEMO_ANCHOR", "2026-12-02", TRUE);
+	gint status = -1;
+	guint i;
+
+	g_ptr_array_add(argv, (gpointer)cli);
+	g_ptr_array_add(argv, (gpointer)"--demo");
+	g_ptr_array_add(argv, (gpointer)"--quiet");
+	g_ptr_array_add(argv, (gpointer)"--database");
+	g_ptr_array_add(argv, (gpointer)db);
+	for (i = 0; args[i] != NULL; i++)
+		g_ptr_array_add(argv, (gpointer)args[i]);
+	g_ptr_array_add(argv, NULL);
+	if (answer != NULL)
+		env = g_environ_setenv(env, "FAKE_CLAUDE_TEXT", answer, TRUE);
+	g_assert_true(g_spawn_sync(NULL, (gchar **)argv->pdata, env, G_SPAWN_STDOUT_TO_DEV_NULL, NULL, NULL, NULL, NULL,
+		&status, NULL));
+	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+/* checks a run drew a real picture, without warnings */
+static void
+assert_drawn(
+	Run         *run,
+	const gchar *png,
+	gsize        at_least
+){
+	g_autofree gchar *bytes = NULL;
+	gsize length = 0;
+
+	if (run->status != 0)
+		g_printerr("%s", run->err);
+	g_assert_cmpint(run->status, ==, 0);
+	g_assert_null(strstr(run->err, "WARNING"));
+	g_assert_null(strstr(run->err, "CRITICAL"));
+	g_assert_true(g_file_get_contents(png, &bytes, &length, NULL));
+	g_assert_cmpuint(length, >, at_least);
+}
+
+/* the Chat page with a conversation (seeded through the CLI and the fake
+ * agent: text, a table, an image), long and hostile text, many sessions,
+ * and a turn caught answering */
+static void
+test_chat(void)
+{
+	g_autofree gchar *dir = NULL;
+	g_autofree gchar *db = NULL;
+	g_autofree gchar *image = NULL;
+	g_autofree gchar *png = NULL;
+	g_autofree gchar *long_text = NULL;
+	const gchar *cli = g_getenv("TICKER_CLI");
+	const gchar *claude = g_getenv("LIBRETICKER_CHAT_CLAUDE_CODE");
+	static const guchar one_pixel[] = {
+		0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 6,
+		0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 13, 'I', 'D', 'A', 'T', 0x78, 0xda, 0x63, 0xf8, 0xcf, 0xc0, 0xf0,
+		0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d, 0x1d, 0, 0, 0, 0, 'I', 'E', 'N', 'D', 0xae, 0x42,
+		0x60, 0x82
+	};
+	guint i;
+	Run run;
+
+	if (gtk_binary() == NULL || !have_display() || cli == NULL || claude == NULL ||
+	    g_strrstr(claude, "fake-claude") == NULL) {
+		g_test_skip("needs libreticker-gtk, the CLI, the fake agent and a headless display (make tests)");
+		return;
+	}
+	dir = g_dir_make_tmp("ticker-gtk-chat-XXXXXX", NULL);
+	db = g_build_filename(dir, "ticker.db", NULL);
+	image = g_build_filename(dir, "pixel.png", NULL);
+	png = g_build_filename(dir, "chat.png", NULL);
+	g_assert_true(g_file_set_contents(image, (const gchar *)one_pixel, sizeof(one_pixel), NULL));
+
+	/* a conversation: markdown with a table, an image, an error; then many sessions */
+	{
+		const gchar *new_one[] = { "chat", "new", "--title", "Dividends <b>& \"quotes\"</b> — ünïcode", NULL };
+		const gchar *send_one[] = { "chat", "send", "1", "What does KO yield?", NULL };
+		const gchar *send_image[] = { "chat", "send", "1", "And this?", "--image", image, NULL };
+
+		g_assert_cmpint(cli_on(db, new_one, NULL), ==, 0);
+		g_assert_cmpint(cli_on(db, send_one, "**KO** yields 2.9%.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n"
+			"</span><span size='999999'> hostile & markup"), ==, 0);
+		g_assert_cmpint(cli_on(db, send_image, "A single pixel."), ==, 0);
+	}
+	long_text = g_strnfill(6000, 'w');
+	for (i = 0; i < 40; i++) {
+		g_autofree gchar *title = g_strdup_printf("Session %u", i);
+		const gchar *new_more[] = { "chat", "new", "--title", title, NULL };
+
+		g_assert_cmpint(cli_on(db, new_more, NULL), ==, 0);
+	}
+	{
+		const gchar *send_long[] = { "chat", "send", "41", long_text, NULL };
+
+		g_assert_cmpint(cli_on(db, send_long, long_text), ==, 0);
+	}
+
+	/* the conversation */
+	{
+		const gchar *args[] = { "--database", db, "--demo", "--page", "chat:1", "--size", "1400x900",
+			"--screenshot", png, NULL };
+
+		run = gtk_run(args);
+	}
+	if (run.status != 0 && display_broken(run.err)) {
+		g_test_skip("the display refuses clients right now");
+		run_clear(&run);
+		return;
+	}
+	assert_drawn(&run, png, 30000);
+	run_clear(&run);
+
+	/* very long text, in a narrow window */
+	{
+		const gchar *args[] = { "--database", db, "--demo", "--page", "chat:41", "--size", "900x700",
+			"--screenshot", png, NULL };
+
+		run = gtk_run(args);
+	}
+	assert_drawn(&run, png, 10000);
+	run_clear(&run);
+
+	/* a turn caught answering, sent with --param send= */
+	g_setenv("FAKE_CLAUDE_MODE", "slow", TRUE);
+	g_setenv("FAKE_CLAUDE_SLEEP", "15", TRUE);
+	{
+		const gchar *args[] = { "--database", db, "--demo", "--page", "chat:1", "--param",
+			"send=How far has Bridge drifted?", "--size", "1400x900", "--screenshot", png, NULL };
+
+		run = gtk_run(args);
+	}
+	g_unsetenv("FAKE_CLAUDE_MODE");
+	g_unsetenv("FAKE_CLAUDE_SLEEP");
+	assert_drawn(&run, png, 30000);
+	run_clear(&run);
+}
+
 int
 main(
 	int    argc,
@@ -274,6 +418,8 @@ main(
 	g_test_add_data_func("/gtk/page/edit-dashboard", "edit-dashboard:income", test_page);
 	g_test_add_data_func("/gtk/page/appearance", "appearance", test_page);
 	g_test_add_func("/gtk/page/unknown", test_unknown_page);
+	g_test_add_data_func("/gtk/page/chat", "chat", test_page);
+	g_test_add_func("/gtk/chat", test_chat);
 	g_test_add_func("/gtk/search", test_search);
 	return g_test_run();
 }

@@ -27,6 +27,7 @@ libreticker alert add ko-ex --kind ex-dividend-within --symbol KO --threshold 7 
 libretickerd                                    # refreshes, alerts, every command on D-Bus
 libreticker plugin list                         # provider plugins (e.g. stable-nav: money market funds at $1.00)
 libreticker option price KO261218C00070000      # an option's model value and greeks
+libreticker chat send 1 "What does KO yield?"   # ask an AI agent (Claude Code, Codex, ...) that uses libreticker
 libreticker --remote alert check                # run by the daemon
 libreticker-gtk                                 # dashboards, lookup, LQL widgets
 #+end_src

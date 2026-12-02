@@ -95,6 +95,23 @@ keys(
 		ticker_tui_app_key(app, g_utf8_get_char(p));
 }
 
+/* the fake Claude Code answers turns (make tests points the others at nothing) */
+static void
+use_fake_agent(
+	Fixture *fixture
+){
+	g_autofree gchar *claude = g_build_filename(TICKER_TEST_SRCDIR, "fixtures", "chat", "fake-claude", NULL);
+	g_autofree gchar *state = g_build_filename(fixture->dir, "state", NULL);
+
+	g_setenv("LIBRETICKER_CHAT_CLAUDE_CODE", claude, TRUE);
+	g_setenv("XDG_STATE_HOME", state, TRUE);
+	if (g_getenv("TICKER_MCP") != NULL)
+		g_setenv("LIBRETICKER_MCP", g_getenv("TICKER_MCP"), TRUE);
+	g_unsetenv("FAKE_CLAUDE_LOG");
+	g_unsetenv("FAKE_CLAUDE_MODE");
+	g_unsetenv("FAKE_CLAUDE_TEXT");
+}
+
 /* ---------------------------------------------------------------------------
  * The grid
  * ------------------------------------------------------------------------- */
@@ -647,6 +664,135 @@ test_binary(
 
 #define ADD(path, func) g_test_add(path, Fixture, NULL, setup, func, teardown)
 
+/* the chat page: typing, sending, the answer, ':chat' lines, sessions */
+static void
+test_chat_page(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autofree gchar *text = NULL;
+
+	(void)data;
+	use_fake_agent(fixture);
+	g_assert_true(ticker_tui_app_show_page(fixture->app, "dashboard:overview"));
+	settle(fixture->app);
+	g_assert_true(ticker_tui_app_show_page(fixture->app, "chat"));
+	text = frame(fixture->app, 120, 40);
+	g_assert_nonnull(strstr(text, "No messages yet"));
+	g_assert_nonnull(strstr(text, " Chat"));
+	g_clear_pointer(&text, g_free);
+
+	/* typed letters (q, ':' and all) go to the input; Esc clears it */
+	keys(fixture->app, "q: and more");
+	g_assert_false(ticker_tui_app_wants_quit(fixture->app));
+	text = frame(fixture->app, 120, 40);
+	g_assert_nonnull(strstr(text, "> q: and more"));
+	g_clear_pointer(&text, g_free);
+	ticker_tui_app_key(fixture->app, TICKER_TUI_KEY_ESCAPE);
+	text = frame(fixture->app, 120, 40);
+	g_assert_null(strstr(text, "q: and more"));
+	g_assert_true(g_strcmp0(ticker_tui_app_get_page(fixture->app), "chat") == 0);
+	g_clear_pointer(&text, g_free);
+
+	/* the first message makes its session; the answer comes back */
+	keys(fixture->app, "What does KO yield?");
+	ticker_tui_app_key(fixture->app, TICKER_TUI_KEY_ENTER);
+	settle(fixture->app);
+	text = frame(fixture->app, 120, 40);
+	g_assert_nonnull(strstr(text, "What does KO yield?"));
+	g_assert_nonnull(strstr(text, "KO yields 2.9%."));
+	g_assert_nonnull(strstr(text, "dividends_summary"));
+	g_assert_nonnull(strstr(text, "$0.0123"));
+	g_assert_nonnull(strstr(text, "may read"));
+	g_clear_pointer(&text, g_free);
+
+	/* ':chat' lines act on the session shown */
+	ticker_tui_app_run_command(fixture->app, "chat permission changes");
+	settle(fixture->app);
+	text = frame(fixture->app, 120, 40);
+	g_assert_nonnull(strstr(text, "may changes"));
+	g_clear_pointer(&text, g_free);
+	ticker_tui_app_run_command(fixture->app, "chat permission root");
+	settle(fixture->app);
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "read, changes or all"));
+	ticker_tui_app_run_command(fixture->app, "chat attach /nonexistent/pic.png");
+	g_assert_nonnull(ticker_tui_app_get_status(fixture->app));
+	ticker_tui_app_run_command(fixture->app, "chat delete");
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "--yes"));
+	ticker_tui_app_run_command(fixture->app, "chat rename Income ideas");
+	settle(fixture->app);
+	text = frame(fixture->app, 120, 40);
+	g_assert_nonnull(strstr(text, "Income ideas"));
+	g_clear_pointer(&text, g_free);
+
+	/* another session; Up and Down move between them */
+	ticker_tui_app_run_command(fixture->app, "chat new");
+	settle(fixture->app);
+	text = frame(fixture->app, 120, 40);
+	g_assert_nonnull(strstr(text, "New chat"));
+	g_assert_nonnull(strstr(text, "No messages yet"));
+	g_clear_pointer(&text, g_free);
+	ticker_tui_app_key(fixture->app, TICKER_TUI_KEY_DOWN);
+	text = frame(fixture->app, 120, 40);
+	g_assert_nonnull(strstr(text, "KO yields 2.9%."));
+	g_clear_pointer(&text, g_free);
+
+	/* narrow: no session list; plain characters; very long text wraps */
+	{
+		g_autofree gchar *long_text = g_strnfill(900, 'x');
+		g_autofree gchar *line = g_strdup_printf("send=%s", long_text);
+
+		g_setenv("FAKE_CLAUDE_TEXT", long_text, TRUE);
+		ticker_tui_app_set_param(fixture->app, "send", long_text);
+		settle(fixture->app);
+		g_unsetenv("FAKE_CLAUDE_TEXT");
+		text = frame(fixture->app, 60, 30);
+		g_assert_null(strstr(text, "CHATS"));
+		g_assert_nonnull(strstr(text, "xxxxxxxxxx"));
+		(void)line;
+	}
+
+	/* Esc with nothing typed and nothing running: back to the dashboard */
+	ticker_tui_app_key(fixture->app, TICKER_TUI_KEY_ESCAPE);
+	g_assert_cmpstr(ticker_tui_app_get_page(fixture->app), ==, "dashboard:overview");
+}
+
+/* a turn caught answering, stopped with Esc */
+static void
+test_chat_stop(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autofree gchar *text = NULL;
+	gint64 deadline;
+
+	(void)data;
+	use_fake_agent(fixture);
+	g_setenv("FAKE_CLAUDE_MODE", "slow", TRUE);
+	g_setenv("FAKE_CLAUDE_SLEEP", "20", TRUE);
+	g_assert_true(ticker_tui_app_show_page(fixture->app, "chat"));
+	ticker_tui_app_set_param(fixture->app, "send", "How far has Bridge drifted?");
+	/* until the tool's answer has streamed in */
+	deadline = g_get_monotonic_time() + 15 * G_USEC_PER_SEC;
+	do {
+		g_main_context_iteration(NULL, FALSE);
+		g_usleep(5000);
+		g_free(text);
+		text = frame(fixture->app, 120, 40);
+	} while (strstr(text, "drift +6.2") == NULL && g_get_monotonic_time() < deadline);
+	g_assert_nonnull(strstr(text, "answering"));
+	g_assert_nonnull(strstr(text, "portfolio_drift"));
+	g_assert_cmpuint(ticker_tui_app_count_loading(fixture->app), >=, 1);
+	ticker_tui_app_key(fixture->app, TICKER_TUI_KEY_ESCAPE);
+	g_unsetenv("FAKE_CLAUDE_MODE");
+	g_unsetenv("FAKE_CLAUDE_SLEEP");
+	settle(fixture->app);
+	g_free(text);
+	text = frame(fixture->app, 120, 40);
+	g_assert_nonnull(strstr(text, "Stopped."));
+	g_assert_cmpstr(ticker_tui_app_get_page(fixture->app), ==, "chat");
+}
+
 int
 main(
 	int    argc,
@@ -663,5 +809,7 @@ main(
 	ADD("/tui/sizes", test_sizes);
 	ADD("/tui/late-answers", test_late_answers);
 	g_test_add_func("/tui/binary", test_binary);
+	g_test_add("/tui/chat", Fixture, NULL, setup, test_chat_page, teardown);
+	g_test_add("/tui/chat-stop", Fixture, NULL, setup, test_chat_stop, teardown);
 	return g_test_run();
 }

@@ -27,6 +27,7 @@ Colours come from the theme (=t= cycles, =:theme NAME= picks): the nearest of th
 | =Space=, =PgDn=, =PgUp=, =g= | scroll a screen, to the top                                 |
 | =[=, =]=, =1=-=9=           | the previous, next, n-th page                                |
 | =/=                        | the Query page                                               |
+| (on the chat page)         | type and =Enter= to send; =Up=, =Down=: sessions; =PgUp=, =PgDn=: scroll; =Esc=: stop the agent, clear the input, leave |
 | =:=                        | the command line                                             |
 | =r=                        | run the cards again                                          |
 | =t=                        | the next theme                                               |
@@ -52,7 +53,14 @@ A table, record or text answer opens the result page (=Esc= returns); a one-line
 | =:param symbol=KO=       | sets a parameter of the dashboard shown (a list comma-separated: =:param symbols=O,MAIN=) |
 | =:theme nord=            | switches theme                                  |
 | =:refresh=               | runs the cards again                            |
+| =:chat model opus=       | the chat session's model; likewise =:chat provider=, =:chat effort=, =:chat permission read/changes/all= (no value: the default) |
+| =:chat new=              | starts a chat session                           |
+| =:chat attach FILE=      | an image for the next message                   |
+| =:chat rename TITLE=, =:chat delete --yes= | renames, deletes the session shown |
 | =:q=, =:quit=            | quits                                           |
+
+* The chat page
+The [[file:chat.org][chat]]: sessions on the left (=*= marks one whose agent is answering), the transcript on the right -- the agent's markdown as text, each tool it used as a dim line with its answer, images named with their size -- and a one-line input at the bottom. Everything typed goes to the input (=q= too); =:= opens the command line only when the input is empty. A turn in progress shows its steps as they come; =Esc= stops it. =--page chat:SESSION= opens a session; =--param send=TEXT= sends a message.
 
 * The Query page
 =/= opens a one-line LQL editor; =Enter= runs the query, and its result appears below: a chart when it ends in a =chart= stage, a table otherwise (=Up=/=Down= scroll it). =Ctrl+U= clears to the start, =Ctrl+W= deletes a word, =Home=/=End= and arrows move. =Esc= returns to the dashboard.

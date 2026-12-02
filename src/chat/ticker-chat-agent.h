@@ -158,6 +158,11 @@ ticker_chat_agent_get_turn(
 	gint64           session_id
 );
 
+void
+ticker_chat_agent_stop_all(
+	TickerChatAgent *self
+);
+
 gboolean
 ticker_chat_agent_cancel(
 	TickerChatAgent *self,

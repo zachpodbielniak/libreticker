@@ -188,6 +188,7 @@ struct _TickerChatTurn
 	GString      *text;
 	GPtrArray    *steps;        /* what the answer is stored with: no text deltas */
 	gboolean      running;
+	gboolean      closed;       /* stopped by ticker_chat_agent_stop_all(): its end is already kept */
 	GCancellable *cancellable;
 };
 
@@ -383,19 +384,48 @@ ticker_chat_agent_dispose(
 	GObject *object
 ){
 	TickerChatAgent *self = TICKER_CHAT_AGENT(object);
-	GHashTableIter iter;
-	gpointer turn;
 
-	/* running turns are stopped: their processes must not outlive us */
-	if (self->turns != NULL) {
-		g_hash_table_iter_init(&iter, self->turns);
-		while (g_hash_table_iter_next(&iter, NULL, &turn))
-			ticker_chat_turn_cancel(turn);
-	}
+	ticker_chat_agent_stop_all(self);
 	g_clear_object(&self->store);
 	g_clear_object(&self->config);
 
 	G_OBJECT_CLASS(ticker_chat_agent_parent_class)->dispose(object);
+}
+
+/**
+ * ticker_chat_agent_stop_all:
+ * @self: the agent
+ *
+ * Stops every running turn now (their agents' processes are killed) and
+ * notes in each session that libreticker closed while the agent answered:
+ * for a program about to exit, whose turns would otherwise never end.
+ */
+void
+ticker_chat_agent_stop_all(
+	TickerChatAgent *self
+){
+	GHashTableIter iter;
+	gpointer turn;
+
+	g_return_if_fail(TICKER_IS_CHAT_AGENT(self));
+
+	if (self->turns == NULL)
+		return;
+	g_hash_table_iter_init(&iter, self->turns);
+	while (g_hash_table_iter_next(&iter, NULL, &turn)) {
+		TickerChatMessage *note = NULL;
+
+		TICKER_CHAT_TURN(turn)->closed = TRUE;
+		TICKER_CHAT_TURN(turn)->running = FALSE;
+		ticker_chat_turn_cancel(turn);
+		if (self->store != NULL)
+			note = ticker_chat_store_add_message(self->store, TICKER_CHAT_TURN(turn)->session_id,
+				TICKER_CHAT_ROLE_ERROR, "Stopped: libreticker was closed while the agent answered.", NULL, -1, NULL,
+				NULL);
+		if (note != NULL)
+			ticker_chat_message_unref(note);
+	}
+	g_hash_table_remove_all(self->turns);
 }
 
 static void
@@ -796,7 +826,9 @@ on_event(
 		}
 		break;
 	case AI_EVENT_STATUS:
-		if (ai_event_get_text(event) != NULL && *ai_event_get_text(event) != '\0')
+		/* "claude: init" and the like say the agent started: nothing to show */
+		if (ai_event_get_text(event) != NULL && *ai_event_get_text(event) != '\0' &&
+		    !g_str_has_suffix(ai_event_get_text(event), ": init"))
 			turn_step(job->turn, TICKER_CHAT_STEP_STATUS, NULL, ai_event_get_text(event));
 		break;
 	case AI_EVENT_ERROR:
@@ -840,9 +872,10 @@ turn_failed(
 	TurnJob *job = g_task_get_task_data(task);
 	g_autofree gchar *steps = steps_to_json(job->turn->steps);
 	const gchar *text = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) ? "Stopped." : error->message;
-	TickerChatMessage *stored;
+	TickerChatMessage *stored = NULL;
 
-	stored = ticker_chat_store_add_message(job->agent->store, job->session->id, TICKER_CHAT_ROLE_ERROR, text, steps,
+	if (!job->turn->closed)
+		stored = ticker_chat_store_add_message(job->agent->store, job->session->id, TICKER_CHAT_ROLE_ERROR, text, steps,
 		-1, NULL, NULL);
 	if (stored != NULL)
 		ticker_chat_message_unref(stored);
@@ -958,6 +991,7 @@ ticker_chat_agent_send_async(
 	g_autoptr(JsonObject) servers = NULL;
 	g_autoptr(GPtrArray) skipped = g_ptr_array_new_with_free_func(g_free);
 	g_autofree gchar *workspace = NULL;
+	g_autofree gchar *executable = NULL;
 	g_autofree gchar *server = NULL;
 	g_autofree gchar *prompt = NULL;
 	g_autofree gchar *system_prompt = NULL;
@@ -1036,7 +1070,8 @@ ticker_chat_agent_send_async(
 			session->provider));
 		return;
 	}
-	if (ticker_chat_provider_find_executable(provider) == NULL) {
+	executable = ticker_chat_provider_find_executable(provider);
+	if (executable == NULL) {
 		turn_failed(task, g_error_new(TICKER_ERROR, TICKER_ERROR_NOT_FOUND, "%s is not installed: '%s' is not on "
 			"PATH", provider->label, provider->executable));
 		return;

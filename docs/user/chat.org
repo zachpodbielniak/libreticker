@@ -11,7 +11,7 @@ libreticker chat send 1 "What is on this chart?" --image chart.png
 libreticker chat set 1 --permission changes --model opus --effort high
 libreticker chat show 1                          # the transcript
 #+end_src
-The GTK client has a Chat page and the TUI a chat page (see below); both use the same sessions.
+The GTK client has a Chat page ([[file:gtk.org][GTK]]: drop-downs for agent, model, effort and permission, images inline, screenshots of a page or the desktop to attach) and the TUI a chat page ([[file:tui.org][TUI]]: =:chat model opus= and the like); they use the same sessions.
 
 * Agents
 | Provider      | Program        | Efforts                          | Images |
@@ -42,7 +42,7 @@ A tool the permission leaves out does not exist for the agent. The agent's own t
 * Sessions
 A session keeps its messages, the images sent with them, the tools the agent used on the way, and what each turn cost. Its title is its first message until you rename it. The agent's own session is kept and resumed on the next turn, so it remembers; after a change of agent (or when it cannot resume) it is given the conversation so far instead -- the last twenty messages.
 
-One turn runs in a session at a time; a second message waits for you to stop the first (=chat cancel=, the Stop button, Esc in the TUI). A turn that fails keeps what went wrong in the transcript ("Stopped." for one you stopped). A turn has thirty minutes.
+One turn runs in a session at a time; a second message waits for you to stop the first (=chat cancel=, the Stop button, Esc in the TUI). A turn that fails keeps what went wrong in the transcript ("Stopped." for one you stopped). A turn has thirty minutes. Closing libreticker while an agent answers stops it, and the session says so.
 
 Every client shares the running turns: a turn started in the GTK client shows in the TUI, and the daemon runs those sent over D-Bus (=libreticker --remote chat send ...=).
 

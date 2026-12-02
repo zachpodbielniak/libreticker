@@ -46,6 +46,8 @@ struct _TickerGtkWindow
 	GtkWidget *inspector_toggle;
 	TickerWidget *inspected;
 	gulong     event_handler;
+	GdkTexture *previous_shot;    /* the page shown before Chat, pictured on leaving it */
+	gchar      *previous_title;
 };
 
 G_DEFINE_FINAL_TYPE(TickerGtkWindow, ticker_gtk_window, ADW_TYPE_APPLICATION_WINDOW)
@@ -83,6 +85,8 @@ ensure_page(
 		page = ticker_gtk_query_page_new(self->context, self->theme);
 	} else if (strcmp(name, "screens") == 0) {
 		page = ticker_gtk_screens_page_new(self->context, self->theme);
+	} else if (strcmp(name, "chat") == 0) {
+		page = ticker_gtk_chat_page_new(self->context);
 	} else if (strcmp(name, "new-widget") == 0) {
 		page = ticker_gtk_widget_editor_new(self->context, self->theme, NULL, "my.widget");
 	} else if (g_str_has_prefix(name, "edit-widget:")) {
@@ -149,6 +153,8 @@ page_title(
 		return g_strdup("Query");
 	if (strcmp(name, "screens") == 0)
 		return g_strdup("Screens");
+	if (strcmp(name, "chat") == 0)
+		return g_strdup("Chat");
 	if (strcmp(name, "new-widget") == 0 || g_str_has_prefix(name, "edit-widget:"))
 		return g_strdup("Widget editor");
 	if (strcmp(name, "new-dashboard") == 0 || g_str_has_prefix(name, "edit-dashboard:"))
@@ -176,11 +182,63 @@ select_row(
 	gtk_list_box_unselect_all(GTK_LIST_BOX(self->sidebar));
 }
 
+/* the visible page, drawn now into previous_shot (and its title) */
+static void
+picture_current_page(
+	TickerGtkWindow *self
+){
+	GtkWidget *child = gtk_stack_get_visible_child(GTK_STACK(self->stack));
+	g_autoptr(GskRenderNode) node = NULL;
+	GtkSnapshot *snapshot;
+	GskRenderer *renderer;
+	gint width;
+	gint height;
+
+	if (child == NULL || !gtk_widget_get_mapped(child) || gtk_widget_get_native(child) == NULL)
+		return;
+	width = gtk_widget_get_width(child);
+	height = gtk_widget_get_height(child);
+	if (width <= 0 || height <= 0)
+		return;
+	snapshot = gtk_snapshot_new();
+	gtk_widget_snapshot_child(self->stack, child, snapshot);
+	node = gtk_snapshot_free_to_node(snapshot);
+	renderer = gtk_native_get_renderer(gtk_widget_get_native(child));
+	if (node == NULL || renderer == NULL)
+		return;
+	g_clear_object(&self->previous_shot);
+	self->previous_shot = gsk_renderer_render_texture(renderer, node,
+		&GRAPHENE_RECT_INIT(0, 0, (float)width, (float)height));
+	g_free(self->previous_title);
+	self->previous_title = page_title(self, self->current);
+	g_strdelimit(self->previous_title, " /", '-');
+}
+
+/**
+ * ticker_gtk_window_get_previous_page_shot:
+ * @self: the window
+ * @title: (out) (optional) (transfer none): that page's title
+ *
+ * Returns: (transfer none) (nullable): a picture of the page shown before
+ *   the Chat page, taken when it was left
+ */
+GdkTexture *
+ticker_gtk_window_get_previous_page_shot(
+	TickerGtkWindow  *self,
+	const gchar     **title
+){
+	g_return_val_if_fail(TICKER_GTK_IS_WINDOW(self), NULL);
+
+	if (title != NULL)
+		*title = self->previous_title;
+	return self->previous_shot;
+}
+
 /**
  * ticker_gtk_window_show_page:
  * @self: the window
  * @page: "dashboard:ID", "lookup", "widgets", "screens" (or "screens:NAME"),
- *   "query", "import",
+ *   "query", "chat" (or "chat:SESSION"), "import",
  *   "appearance", "new-widget", "edit-widget:ID", "new-dashboard" or
  *   "edit-dashboard:ID"
  *
@@ -207,6 +265,14 @@ ticker_gtk_window_show_page(
 		return TRUE;
 	}
 
+	/* chat:ID: the Chat page with that session shown */
+	if (g_str_has_prefix(page, "chat:")) {
+		if (!ticker_gtk_window_show_page(self, "chat"))
+			return FALSE;
+		ticker_gtk_chat_page_show_session(g_hash_table_lookup(self->pages, "chat"), g_ascii_strtoll(page + 5, NULL, 10));
+		return TRUE;
+	}
+
 	/* editors always start from what is saved */
 	if (is_editor(page) && g_hash_table_contains(self->pages, page)) {
 		gtk_stack_remove(GTK_STACK(self->stack), g_hash_table_lookup(self->pages, page));
@@ -215,6 +281,9 @@ ticker_gtk_window_show_page(
 	widget = ensure_page(self, page);
 	if (widget == NULL)
 		return FALSE;
+	/* going to the chat: a picture of the page left, to attach */
+	if (strcmp(page, "chat") == 0 && self->current != NULL && strcmp(self->current, "chat") != 0)
+		picture_current_page(self);
 	gtk_stack_set_visible_child(GTK_STACK(self->stack), widget);
 	g_free(self->current);
 	self->current = g_strdup(page);
@@ -322,6 +391,7 @@ fill_sidebar(
 	add_entry(self->sidebar, "edit-find-symbolic", "Screens", "screens");
 	add_entry(self->sidebar, "system-search-symbolic", "Lookup", "lookup");
 	add_entry(self->sidebar, "utilities-terminal-symbolic", "Query", "query");
+	add_entry(self->sidebar, "user-available-symbolic", "Chat", "chat");
 	add_section(self->sidebar, "ACCOUNTS");
 	add_entry(self->sidebar, "document-open-symbolic", "Import", "import");
 	add_section(self->sidebar, "SETTINGS");
@@ -349,6 +419,8 @@ ticker_gtk_window_show_query(
 	if (widget != NULL)
 		ticker_widget_ref(widget);
 	g_clear_pointer(&self->inspected, ticker_widget_unref);
+	g_clear_object(&self->previous_shot);
+	g_clear_pointer(&self->previous_title, g_free);
 	self->inspected = widget;
 	if (widget == NULL)
 		return;
@@ -698,6 +770,7 @@ open_palette(
 	palette_add(palette, "list-add-symbolic", "New dashboard", "Editor", "new-dashboard");
 	palette_add(palette, "document-open-symbolic", "Import", "Page", "import");
 	palette_add(palette, "utilities-terminal-symbolic", "Query", "Page", "query");
+	palette_add(palette, "user-available-symbolic", "Chat", "Page", "chat");
 	palette_add(palette, "applications-graphics-symbolic", "Appearance", "Page", "appearance");
 	widgets = ticker_context_list_widgets(self->context);
 	for (i = 0; i < widgets->len; i++) {
@@ -1036,6 +1109,8 @@ ticker_gtk_window_count_loading(
 			count += ticker_gtk_import_page_is_busy(page) ? 1 : 0;
 		else if (g_strcmp0(name, "screens") == 0)
 			count += ticker_gtk_screens_page_is_busy(page) ? 1 : 0;
+		else if (g_strcmp0(name, "chat") == 0)
+			count += ticker_gtk_chat_page_is_busy(page) ? 1 : 0;
 		else if (g_strcmp0(name, "new-widget") == 0 || g_str_has_prefix(name, "edit-widget:"))
 			count += ticker_gtk_widget_editor_is_busy(page) ? 1 : 0;
 		else if (TICKER_GTK_IS_DASHBOARD_PAGE(page))
@@ -1101,4 +1176,7 @@ ticker_gtk_window_set_page_param(
 	page = self->current != NULL ? g_hash_table_lookup(self->pages, self->current) : NULL;
 	if (page != NULL && TICKER_GTK_IS_DASHBOARD_PAGE(page))
 		ticker_gtk_dashboard_page_set_param(TICKER_GTK_DASHBOARD_PAGE(page), name, value);
+	/* the Chat page: send=TEXT sends it, as if typed */
+	else if (page != NULL && g_strcmp0(self->current, "chat") == 0 && g_strcmp0(name, "send") == 0)
+		ticker_gtk_chat_page_send(page, value);
 }

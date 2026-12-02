@@ -942,6 +942,35 @@ test_delete_while_running(
 	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_NOT_FOUND);
 }
 
+/* closing libreticker mid-turn: the agent killed, the session told, once */
+static void
+test_stop_all(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(TickerChatSession) session = new_session(fixture, TICKER_CHAT_PERMISSION_READ);
+	g_autoptr(GPtrArray) messages = NULL;
+	TickerTestWait wait;
+
+	(void)data;
+	g_setenv("FAKE_CLAUDE_MODE", "hang", TRUE);
+	ticker_test_wait_init(&wait);
+	ticker_chat_agent_send_async(fixture->agent, session->id, "slow", NULL, NULL, ticker_test_wait_callback, &wait);
+	wait_until_started(fixture);
+	ticker_chat_agent_stop_all(fixture->agent);
+	g_assert_null(ticker_chat_agent_get_turn(fixture->agent, session->id));
+	g_assert_null(ticker_chat_agent_send_finish(fixture->agent, ticker_test_wait_run(&wait), &error));
+	ticker_test_wait_clear(&wait);
+	g_assert_error(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+	messages = messages_of(fixture, session->id);
+	/* the question and one note: the turn's own end added nothing */
+	g_assert_cmpuint(messages->len, ==, 2);
+	g_assert_nonnull(strstr(((TickerChatMessage *)g_ptr_array_index(messages, 1))->text, "libreticker was closed"));
+	/* nothing running: nothing to do */
+	ticker_chat_agent_stop_all(fixture->agent);
+}
+
 /* ===========================================================================
  * The commands
  * ========================================================================= */
@@ -1137,6 +1166,7 @@ main(
 	ADD("/chat/failures", test_failures);
 	ADD("/chat/cancel", test_cancel);
 	ADD("/chat/delete-while-running", test_delete_while_running);
+	ADD("/chat/stop-all", test_stop_all);
 	ADD("/chat/commands", test_commands);
 	g_test_add_func("/chat/config", test_config);
 #undef ADD

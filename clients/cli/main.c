@@ -150,7 +150,7 @@ main(
 	g_autoptr(TickerCommandResult) result = NULL;
 	g_autofree gchar *overview = NULL;
 	g_autofree gchar *output = NULL;
-	TickerCliParse parse;
+	TickerCommandLine parse;
 	TickerOutputFormat format;
 	const gchar * const *warnings;
 	gchar **global_argv;
@@ -166,7 +166,7 @@ main(
 	words = g_ptr_array_new_with_free_func(g_free);
 	split_argv(argc, argv, globals, words);
 
-	overview = ticker_cli_overview(registry);
+	overview = ticker_command_line_overview(registry);
 	options = g_option_context_new("COMMAND [ARGUMENTS] - track stocks, dividends and portfolios");
 	g_option_context_add_main_entries(options, option_entries, NULL);
 	g_option_context_set_description(options, overview);
@@ -198,13 +198,13 @@ main(
 		return fail(error);
 
 	/* the command, or help */
-	if (!ticker_cli_parse(registry, (const gchar * const *)words->pdata, &parse, &error))
+	if (!ticker_command_line_parse(registry, (const gchar * const *)words->pdata, "cli", &parse, &error))
 		return fail(error);
 	if (parse.help_command != NULL) {
-		g_autofree gchar *help = ticker_cli_command_help(parse.help_command);
+		g_autofree gchar *help = ticker_command_line_help(parse.help_command);
 
 		fputs(help, stdout);
-		ticker_cli_parse_clear(&parse);
+		ticker_command_line_clear(&parse);
 		return TICKER_CLI_EXIT_OK;
 	}
 	if (parse.request == NULL) {
@@ -218,7 +218,7 @@ main(
 	config = opt_config != NULL ? ticker_config_load(opt_config, &error) :
 		ticker_config_load_default(&error);
 	if (config == NULL) {
-		ticker_cli_parse_clear(&parse);
+		ticker_command_line_clear(&parse);
 		return fail(error);
 	}
 	if (opt_database != NULL)
@@ -229,13 +229,13 @@ main(
 		ticker_config_set_demo(config, FALSE);
 	context = ticker_context_new(config, &error);
 	if (context == NULL) {
-		ticker_cli_parse_clear(&parse);
+		ticker_command_line_clear(&parse);
 		return fail(error);
 	}
 
 	ticker_command_request_set_confirmed(parse.request, opt_yes);
 	result = ticker_context_invoke_sync(context, parse.request, NULL, &error);
-	ticker_cli_parse_clear(&parse);
+	ticker_command_line_clear(&parse);
 	if (result == NULL)
 		return fail(error);
 

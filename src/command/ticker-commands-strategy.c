@@ -370,13 +370,21 @@ forecast_run(
 	gpointer                 user_data
 ){
 	g_autofree gchar *query = NULL;
+	const gchar *text;
 	GError *error = NULL;
+	gdouble interval;
 
 	(void)user_data;
-	query = ticker_forecast_query(ticker_command_invocation_get_enum(invocation, "metric"),
+	interval = 0;
+	text = ticker_command_invocation_get_string(invocation, "interval");
+	if (text != NULL && !ticker_forecast_parse_interval(text, &interval, &error)) {
+		ticker_command_invocation_return_error(invocation, error);
+		return;
+	}
+	query = ticker_forecast_query_with_interval(ticker_command_invocation_get_enum(invocation, "metric"),
 		ticker_command_invocation_get_string(invocation, "symbol"),
 		(guint)ticker_command_invocation_get_int(invocation, "horizon"),
-		ticker_command_invocation_get_string(invocation, "method"), &error);
+		ticker_command_invocation_get_string(invocation, "method"), interval, &error);
 	if (query == NULL) {
 		ticker_command_invocation_return_error(invocation, error);
 		return;
@@ -543,7 +551,7 @@ ticker_commands_register_strategy(
 	ticker_command_set_description(command,
 		"Continues a security's history with LQL's forecast command: the price (monthly, horizon in months), "
 		"dividends per share, EPS, revenue or P/E (yearly, horizon in years). The model is chosen on held-out "
-		"data unless --method names one; forecast rows carry a 95% interval (_lower, _upper); the price, dividends and P/E are forecast on a log scale, so they and their intervals stay above zero. --show-query "
+		"data unless --method names one; forecast rows carry an interval (_lower, _upper) of the coverage --interval asks for: 95% by default, or e.g. 80, 1sd (68.27%), 2sd (95.45%), 3sd (99.73%). The price, dividends and P/E are forecast on a log scale, so they and their intervals stay above zero. --show-query "
 		"prints the query to put in a widget of your own.");
 	ticker_command_add_string(command, "symbol", "The security", TICKER_PARAM_KIND_SYMBOL,
 		TICKER_PARAM_FLAG_REQUIRED | TICKER_PARAM_FLAG_POSITIONAL, NULL);
@@ -553,8 +561,11 @@ ticker_commands_register_strategy(
 		120, 0);
 	ticker_command_add_string(command, "method", "auto, ets, arima, holt_winters, holt, holt_damped, ses, linear, "
 		"drift, naive or mean", TICKER_PARAM_KIND_PLAIN, TICKER_PARAM_FLAG_NONE, "auto");
+	ticker_command_add_string(command, "interval", "The interval's coverage: a percentage (80, 95.45), or 1sd, 2sd, 3sd",
+		TICKER_PARAM_KIND_PLAIN, TICKER_PARAM_FLAG_NONE, "95");
 	add_show_query(command);
 	ticker_command_add_example(command, "libreticker forecast run KO --metric dividends");
+	ticker_command_add_example(command, "libreticker forecast run VICI --interval 1sd");
 	ticker_command_add_example(command, "libreticker forecast run SCHD --horizon 24 --method ets");
 	ticker_command_add_example(command, "libreticker forecast run KO --metric pe --show-query");
 	ticker_commands_add(registry, command);

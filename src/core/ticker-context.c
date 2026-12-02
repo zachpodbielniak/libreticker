@@ -393,6 +393,23 @@ ticker_context_new(
 	if (self->store == NULL)
 		return NULL;
 
+	/* demo mode off: the demo market's synthetic data, cached by an earlier
+	 * run with it on, must not pass for real -- forget it, and the
+	 * fundamentals derived meanwhile (they may rest on it); what it covered
+	 * is fetched from the real providers on the next request */
+	if (!ticker_config_get_demo(self->config)) {
+		g_autoptr(GError) cause = NULL;
+		gint forgotten = ticker_store_forget_provider(self->store, "demo", &cause);
+
+		if (forgotten > 0) {
+			g_message("forgot %d cached fetches from the demo market (demo mode is off)", forgotten);
+			if (ticker_store_forget_provider(self->store, "derived", &cause) < 0)
+				g_warning("cannot forget derived fundamentals: %s", cause->message);
+		} else if (forgotten < 0) {
+			g_warning("cannot forget the demo market's cached data: %s", cause->message);
+		}
+	}
+
 	self->market = ticker_market_service_new(self->store, self->config);
 	demo = ticker_demo_provider_new(demo_anchor());
 	fixture = ticker_fixture_provider_new(ticker_config_get_fixture_directory(self->config));

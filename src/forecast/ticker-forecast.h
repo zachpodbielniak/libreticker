@@ -60,6 +60,23 @@ ticker_forecast_query(
 	GError               **error
 );
 
+gboolean
+ticker_forecast_parse_interval(
+	const gchar  *text,
+	gdouble      *interval,
+	GError      **error
+);
+
+gchar *
+ticker_forecast_query_with_interval(
+	TickerForecastMetric   metric,
+	const gchar           *symbol,
+	guint                  horizon,
+	const gchar           *method,
+	gdouble                interval,
+	GError               **error
+);
+
 void
 ticker_forecast_async(
 	TickerContext        *context,

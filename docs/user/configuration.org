@@ -31,7 +31,7 @@ plugins:
 | =database=                    | =~/.local/share/libreticker/ticker.db=    | The SQLite database; =~= is expanded                        |
 | =base_currency=               | =USD=                                     | The currency totals are shown in                           |
 | =theme=                       | =catppuccin-mocha=                        | The colour theme of the TUI, GTK client and charts         |
-| =demo=                        | =false=                                   | Serve the synthetic demo market before other providers     |
+| =demo=                        | =false=                                   | Serve the synthetic demo market before other providers; when off, its cached data is forgotten ([[file:providers.org][providers]]) |
 | =user_agent=                  | =libreticker/VERSION=                     | The HTTP User-Agent providers send; SEC EDGAR needs an e-mail address in it |
 | =providers.order=             | yahoo, keyed providers with a key, sec, fixture | Providers to ask, in order, for every capability     |
 | =providers.<capability>=      | (the default order)                       | The order for one capability                               |

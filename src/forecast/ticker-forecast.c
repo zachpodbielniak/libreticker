@@ -3,6 +3,7 @@
  * ticker-forecast.c - forecast queries (see ticker-forecast.h).
  */
 
+#include <math.h>
 #include <string.h>
 
 #include "ticker.h"
@@ -121,6 +122,99 @@ forecast_done(
 		g_task_return_error(task, error);
 	else
 		g_task_return_pointer(task, table, (GDestroyNotify)lql_table_unref);
+}
+
+/**
+ * ticker_forecast_parse_interval:
+ * @text: a coverage: a percentage ("80", "95.45", "95%"), a fraction
+ *   ("0.8"), or a number of standard deviations ("1sd", "2sd", "3sd")
+ * @interval: (out): the coverage in percent (68.27 for "1sd")
+ * @error: return location for a %TICKER_ERROR_INVALID_ARGUMENT error
+ *
+ * Reads the interval a forecast should carry. One, two and three standard
+ * deviations of a normal distribution cover 68.27%, 95.45% and 99.73%.
+ *
+ * Returns: %TRUE when @text is a coverage between 0 and 100 (exclusive)
+ */
+gboolean
+ticker_forecast_parse_interval(
+	const gchar  *text,
+	gdouble      *interval,
+	GError      **error
+){
+	static const struct {
+		const gchar *name;
+		gdouble      percent;
+	} deviations[] = {
+		{ "1sd", 68.27 }, { "2sd", 95.45 }, { "3sd", 99.73 },
+	};
+	g_autofree gchar *trimmed = NULL;
+	gchar *end;
+	gdouble value;
+	guint i;
+
+	g_return_val_if_fail(interval != NULL, FALSE);
+
+	trimmed = g_ascii_strdown(text != NULL ? text : "", -1);
+	g_strstrip(trimmed);
+	for (i = 0; i < G_N_ELEMENTS(deviations); i++)
+		if (strcmp(trimmed, deviations[i].name) == 0) {
+			*interval = deviations[i].percent;
+			return TRUE;
+		}
+	if (g_str_has_suffix(trimmed, "%"))
+		trimmed[strlen(trimmed) - 1] = '\0';
+	value = g_ascii_strtod(trimmed, &end);
+	if (*trimmed == '\0' || *end != '\0' || !isfinite(value) || value <= 0 || value >= 100 || value == 1) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+			"'%s' is not an interval: a coverage such as 80 or 95.45 (percent), 0.8, or 1sd, 2sd, 3sd",
+			text != NULL ? text : "");
+		return FALSE;
+	}
+	/* a fraction is a coverage too: 0.8 is 80% */
+	*interval = value < 1 ? value * 100 : value;
+	return TRUE;
+}
+
+/**
+ * ticker_forecast_query_with_interval:
+ * @metric: what to forecast
+ * @symbol: the security
+ * @horizon: steps ahead, or 0 (see ticker_forecast_query())
+ * @method: (nullable): the model, or %NULL for auto
+ * @interval: the interval's coverage in percent (between 0 and 100); 0 or 95
+ *   for LQL's default, 95
+ * @error: return location for a %TICKER_ERROR_INVALID_ARGUMENT error
+ *
+ * As ticker_forecast_query(), with the forecast rows' _lower and _upper
+ * bounds covering @interval percent instead of 95.
+ *
+ * Returns: (transfer full) (nullable): the query
+ */
+gchar *
+ticker_forecast_query_with_interval(
+	TickerForecastMetric   metric,
+	const gchar           *symbol,
+	guint                  horizon,
+	const gchar           *method,
+	gdouble                interval,
+	GError               **error
+){
+	g_autofree gchar *query = NULL;
+	gchar level[G_ASCII_DTOSTR_BUF_SIZE];
+
+	if (interval != 0 && (!isfinite(interval) || interval <= 0 || interval >= 100)) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+			"an interval is a coverage between 0 and 100 percent, not %g", interval);
+		return NULL;
+	}
+	query = ticker_forecast_query(metric, symbol, horizon, method, error);
+	/* 95 is LQL's own default: the query stays as ticker_forecast_query() writes it */
+	if (query == NULL || interval == 0 || interval == 95)
+		return g_steal_pointer(&query);
+	/* the forecast stage ends every query: the level goes on its end */
+	g_ascii_formatd(level, sizeof level, "%.10g", interval);
+	return g_strdup_printf("%s, level: %s", query, level);
 }
 
 /**

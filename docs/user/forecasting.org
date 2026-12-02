@@ -31,11 +31,15 @@ Every actual row comes first, then the forecast rows:
 |-------------------+------------------------------+------------------------------------------|
 | the metric        | as it was                    | the forecast                             |
 | =<metric>_fitted= | the model's one-step forecast | NULL                                    |
-| =<metric>_lower=, =<metric>_upper= | NULL       | the 95% prediction interval              |
+| =<metric>_lower=, =<metric>_upper= | NULL       | the prediction interval (95% unless =--interval= says otherwise) |
 | =<metric>_method= | the model fitted             | the model fitted                         |
 | =_kind=           | =actual=                     | =forecast=                               |
 
-On the dashboards the interval is yours to choose (below); the =forecast= command always gives 95%.
+The interval is yours to choose: on the command line with =--interval= -- a percentage (=80=, =95.45=, =90%=), a fraction (=0.8=), or a number of standard deviations (=1sd= 68.27%, =2sd= 95.45%, =3sd= 99.73%); 95 by default -- and on the dashboards with a drop-down (below).
+#+begin_src sh
+libreticker forecast run VICI --interval 1sd
+libreticker forecast run KO --metric dividends --interval 80
+#+end_src
 
 A forecast continues the past; it knows nothing of a coming cut, an acquisition or a recession. Read the interval more than the line: a wide one says the history is too short or too rough to say much.
 

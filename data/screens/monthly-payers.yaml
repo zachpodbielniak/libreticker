@@ -1,0 +1,6 @@
+name: monthly-payers
+description: Securities paying every month, highest yield first
+query: |
+  dividend_stats tag: "monthly_dividend"
+  | sort yield DESC
+  | fields symbol, yield, forward, growth_5y, years_of_increases, next_ex_date

@@ -411,6 +411,30 @@ ticker_lot_unref(
 }
 
 /**
+ * ticker_position_new:
+ * @symbol: the security
+ *
+ * A position of nothing, its basis known, acquired on no day.
+ *
+ * Returns: (transfer full): a new position
+ */
+TickerPosition *
+ticker_position_new(
+	const gchar *symbol
+){
+	TickerPosition *self;
+
+	g_return_val_if_fail(symbol != NULL, NULL);
+
+	self = g_new0(TickerPosition, 1);
+	g_atomic_ref_count_init(&self->ref_count);
+	self->symbol = g_strdup(symbol);
+	self->basis_known = TRUE;
+	self->first_acquired = TICKER_DAY_NONE;
+	return self;
+}
+
+/**
  * ticker_position_ref:
  * @self: a position
  *
@@ -859,10 +883,8 @@ ticker_lots_compute(
 		Holding *holding = value;
 		TickerPosition *position;
 
-		position = g_new0(TickerPosition, 1);
-		g_atomic_ref_count_init(&position->ref_count);
+		position = ticker_position_new(holding->symbol);
 		position->account_id = holding->account_id;
-		position->symbol = g_strdup(holding->symbol);
 		position->quantity = held(holding);
 		position->cost = held_cost(holding);
 		position->realized = holding->realized;

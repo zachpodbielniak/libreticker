@@ -40,14 +40,25 @@ Each card shows its title, when it last ran, and its result: a chart (hover a li
 |------------------------------+--------------------------------------------------------------------------|
 | Show LQL                     | opens the inspector on the widget's query                                |
 | Copy LQL                     | copies the query to the clipboard                                        |
-| Duplicate as custom widget   | copies the widget to =~/.config/libreticker/widgets/my.NAME.yaml= to edit |
+| Duplicate as custom widget…  | opens the widget editor on a copy, =my.NAME= (a widget of yours: *Edit widget…*) |
 | Refresh                      | runs the card again                                                      |
 | Export CSV…                  | saves the result as CSV                                                  |
 
 A card that fails shows the error, LQL's position marker included, in place of its result; the other cards are not affected.
 
+A built-in dashboard has *Customize…* beside its title (one of yours, *Edit…*): the dashboard editor.
+
 * The Widgets page
-Every widget, built in or yours, running with its own defaults: the place to find one to put on a dashboard of your own, or to copy and change. A duplicated widget appears here at once.
+Every widget, built in or yours, running with its own defaults: the place to find one to put on a dashboard of your own, or to copy and change. *New widget…* opens the editor on a new one; a saved widget appears here at once.
+
+* The widget editor
+A form beside a live preview: id, title, description, kind (chart, table, stat, text), columns and rows, parameters (=name=default; ...=, lists comma-separated) and formats (=field=money; ...=), and the query. =Ctrl+Enter= or Preview runs the query with those parameters and shows the result as the card will; a chart widget's query must end in a chart stage. Save runs =widget.save=; Delete (for your own widgets) sets the file aside. Built-in widgets are only ever copied.
+
+* The dashboard editor
+The dashboard's id, title, description, icon and parameters; its widgets in reading order (up, down, remove) and a searchable list to add any widget. Save runs =dashboard.save= and opens the dashboard; *New dashboard* in the sidebar opens it empty.
+
+* The Screens page
+Under EXPLORE: the screens ([[file:screens.org][tags, classifiers and screens]]) on the left; the chosen one's name, description and query on the right with its matches. =Ctrl+Enter= runs the query as edited; Save keeps it as your screen (under its name, or a new one); Delete removes one of yours. =--page screens:NAME= opens it on a screen.
 
 * The Lookup page
 Type a ticker or part of a name: after a short pause every provider that can search is asked and the results merged (ticker, name, kind, exchange). Enter opens the first result, a click any of them, in the Instrument dashboard. =libreticker-gtk --search "realty income"= opens it searching.
@@ -67,7 +78,7 @@ The theme applies to the whole window and every chart at once and is remembered 
 * Options
 | Option                    | Effect                                                                      |
 |---------------------------+-----------------------------------------------------------------------------|
-| =--page PAGE=             | open =dashboard:ID=, =lookup=, =import=, =widgets=, =query= or =appearance= first |
+| =--page PAGE=             | open =dashboard:ID=, =lookup=, =import=, =widgets=, =screens= (=screens:NAME=), =query=, =appearance=, =new-widget=, =edit-widget:ID=, =new-dashboard= or =edit-dashboard:ID= first |
 | =--search TEXT=           | open the Lookup page searching for =TEXT=                                   |
 | =--import FILE=           | open the Import page on =FILE= (what importing it would do)                |
 | =--param NAME=VALUE=      | set a parameter of the dashboard opened (repeatable)                        |

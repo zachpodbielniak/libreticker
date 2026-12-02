@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: portfolio.rebalance
+title: "Rebalance"
+description: "Each sleeve's drift from its target and the trade that would close it; within 5 points of the target a sleeve is left alone."
+kind: table
+size: [4, 1]
+params:
+  portfolio:
+    default: ""
+    description: "The portfolio (empty: the first)"
+  band:
+    default: 5
+    description: "Drift, in percent points, to leave alone"
+formats:
+  target: percent
+  actual: percent
+  drift: percent
+  value: money
+  difference: money
+query: |
+  portfolio_drift $portfolio, band: $band
+  | fields sleeve, target, actual, drift, value, difference, action, symbols

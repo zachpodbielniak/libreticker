@@ -10,6 +10,8 @@ The same widgets run everywhere: the GTK client draws them as cards, the CLI pri
 | Dashboard    | Id           | Parameters | Shows                                                                               |
 |--------------+--------------+------------+-------------------------------------------------------------------------------------|
 | Accounts     | =accounts=   | =account=  | your holdings' value, cost and gain, income received over the last year, every holding, allocation, income by month, recent activity |
+| Portfolio    | =portfolio=  | =portfolio= | a portfolio's value and gain, each sleeve's target beside its actual share, value by sleeve, the trades that rebalance it, its holdings and their dividend record (empty: the first portfolio) |
+| Watchlists   | =watchlist=  | =watchlist= | watched symbols against their target prices, the nearest their target, a year of prices, the dividend record, the tags in use (empty: every watchlist) |
 | Market       | =overview=   | =symbols=  | market pulse, a quote, today's movers, the watchlist, yields, one-year performance, sparklines |
 | Income       | =income=     | =symbols=  | trailing-twelve-month dividends, yields, dividends per share by month, the next three months (announced and projected), recent payments, each payer's record (years of increases, last cut, growth, Chowder), growth rates, dividends by year |
 | Instrument   | =instrument= | =symbol=   | one symbol: quote, valuation, two-year price, price forecast, its dividend record, dividends by year, payment history, EPS, drawdown |
@@ -23,6 +25,9 @@ The same widgets run everywhere: the GTK client draws them as cards, the CLI pri
 |----------------+-------------------------------------------------------------------------------|
 | =market.*=     | =pulse=, =movers=, =watchlist=, =performance=, =yields=, =sparklines=         |
 | =accounts.*=   | =summary=, =income_summary=, =holdings=, =allocation=, =income_monthly=, =activity= |
+| =portfolio.*=  | =summary=, =drift=, =sleeves=, =rebalance=, =holdings=, =dividends=          |
+| =watchlist.*=  | =quotes=, =near_target=, =performance=, =dividends=                           |
+| =tags.*=       | =overview=                                                                    |
 | =income.*=     | =summary=, =monthly=, =upcoming=, =calendar=, =streaks=, =growth=, =growth_rate= |
 | =instrument.*= | =quote=, =valuation=, =price=, =forecast=, =dividend_record=, =dividends=, =payments=, =eps=, =drawdown= |
 
@@ -44,11 +49,18 @@ libreticker query run "$(libreticker widget show income.monthly --query)" \
 #+end_src
 
 * Making a widget your own
-The quickest way is to duplicate a built-in widget:
-- *GTK:* the card's menu → *Duplicate as custom widget* writes =~/.config/libreticker/widgets/my.<name>.yaml= and shows it in the Widgets page.
-- *CLI:* =libreticker widget copy income.monthly my.income= (add =--replace= to overwrite an earlier copy).
+- *GTK:* the card's menu → *Duplicate as custom widget…* opens the *widget editor* on a copy (=my.<name>=): change the id, title, kind, size, parameters, formats and the query, preview it live (Ctrl+Enter), and Save. A widget of your own has *Edit widget…* instead, and the editor can delete it. *New widget…* on the Widgets page starts from nothing.
+- *CLI:* =widget save= writes a widget from flags, checking the query's syntax first:
+  #+begin_src sh
+  libreticker widget save my.reits --kind table --title "My REITs" \
+      --query 'dividend_stats tag: "reit" | sort yield DESC' --format yield=ratio --size 2x1
+  libreticker widget save my.income --from income.monthly --size 4x2     # a changed copy
+  libreticker widget save my.reits --title "REITs"                         # your own: what is not given stays
+  libreticker widget copy income.monthly my.income                         # an exact copy
+  libreticker --yes widget delete my.reits                                 # set aside as my.reits.yaml.deleted
+  #+end_src
 
-Then edit the file. A widget in =~/.config/libreticker/widgets/= with the *same id* as a built-in one replaces it everywhere, built-in dashboards included; any other id adds a new widget. A file with an error does not stop the others from loading: =libreticker widget list= reports it with its file name.
+Or edit the file. A widget in =~/.config/libreticker/widgets/= with the *same id* as a built-in one replaces it everywhere, built-in dashboards included; any other id adds a new widget. A file with an error does not stop the others from loading: =libreticker widget list= reports it with its file name.
 
 * The widget file
 #+begin_src yaml
@@ -113,6 +125,17 @@ items:
 #+end_src
 
 Items fill a four-column grid left to right; an item too wide for what is left of a row starts the next one.
+
+* Dashboards of your own
+- *GTK:* *Customize…* on a built-in dashboard (or *Edit…* on one of yours) opens the *dashboard editor*: its id, title, description, icon, parameters, and its widgets -- reordered, removed, or added from every widget there is. *New dashboard* in the sidebar starts from nothing.
+- *CLI:*
+  #+begin_src sh
+  libreticker dashboard save mine --title "My income" \
+      --widget income.summary --widget portfolio.drift --widget my.reits --param portfolio=Bridge
+  libreticker dashboard save my-income --from income --param symbols=O,MAIN   # a copy, changed
+  libreticker --yes dashboard delete mine                                       # set aside, .yaml.deleted
+  #+end_src
+Every widget a dashboard names must exist when it is saved. A built-in widget or dashboard is never changed or deleted: saving under its id needs =--replace= and shows yours in its place.
 
 * Parameters
 A widget's parameter gets its value from, in increasing precedence:

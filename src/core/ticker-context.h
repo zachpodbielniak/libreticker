@@ -23,6 +23,8 @@
 #include "../store/ticker-store.h"
 #include "../market/ticker-market-service.h"
 #include "../ledger/ticker-ledger.h"
+#include "../portfolio/ticker-collections.h"
+#include "../portfolio/ticker-classifier.h"
 #include "../command/ticker-command-registry.h"
 
 G_BEGIN_DECLS
@@ -131,6 +133,34 @@ ticker_context_get_commands(
 
 GPtrArray *
 ticker_context_get_catalog_problems(
+	TickerContext *self
+);
+
+GPtrArray *
+ticker_context_list_presets(
+	TickerContext *self
+);
+
+GPtrArray *
+ticker_context_list_screens(
+	TickerContext  *self,
+	GError        **error
+);
+
+TickerScreen *
+ticker_context_find_screen(
+	TickerContext  *self,
+	const gchar    *name,
+	GError        **error
+);
+
+GPtrArray *
+ticker_context_list_classifiers(
+	TickerContext *self
+);
+
+TickerCollections *
+ticker_context_get_collections(
 	TickerContext *self
 );
 

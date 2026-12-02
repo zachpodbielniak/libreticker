@@ -322,6 +322,149 @@ test_import(
 	g_rmdir(dir);
 }
 
+
+/* watchlists, portfolios, tags, screens and one's own widgets and
+ * dashboards, across invocations on one database */
+static void
+test_collections(
+	void
+){
+	g_autofree gchar *dir = g_dir_make_tmp("ticker-cli-XXXXXX", NULL);
+	g_autofree gchar *db = g_build_filename(dir, "collections.db", NULL);
+	g_autofree gchar *history = ticker_test_fixture_path("import", "fidelity-history.csv", NULL);
+	Run run;
+
+	cli_database = db;
+	run = cli("--quiet", "import", "file", history, NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+
+	/* a watchlist: created by adding; a target is one symbol's */
+	run = cli("watchlist", "add", "Income", "o", "main", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("watchlist", "add", "Income", "O", "KO", "--target", "50", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	run_clear(&run);
+	run = cli("watchlist", "add", "Income", "O", "--target", "50", "--note", "below 50", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("--format", "csv", "watchlist", "show", "income", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "1,O,"));
+	g_assert_nonnull(strstr(run.out, ",50,"));
+	g_assert_nonnull(strstr(run.out, "below 50"));
+	run_clear(&run);
+	run = cli("watchlist", "show", "Nope", NULL);
+	g_assert_cmpint(run.status, ==, 3);
+	run_clear(&run);
+	run = cli("watchlist", "remove", "Income", "KO", NULL);
+	g_assert_cmpint(run.status, ==, 3);
+	run_clear(&run);
+
+	/* tags: one's own; classify on the demo market */
+	run = cli("tag", "add", "O", "core", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("tag", "add", "O", "two words", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	run_clear(&run);
+	run = cli("--format", "csv", "tag", "classify", "O", "KO", "SCHD", "MAIN", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "O,\""));
+	g_assert_nonnull(strstr(run.out, "reit"));
+	g_assert_nonnull(strstr(run.out, "SCHD,\"dividend_payer, etf\""));
+	run_clear(&run);
+	run = cli("--format", "csv", "tag", "list", "O", NULL);
+	g_assert_nonnull(strstr(run.out, "O,core,user"));
+	g_assert_nonnull(strstr(run.out, "O,reit,computed"));
+	run_clear(&run);
+	run = cli("tag", "remove", "O", "reit", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	run_clear(&run);
+
+	/* a portfolio from a preset; its drift; a model portfolio */
+	run = cli("portfolio", "create", "Bridge", "--account", "Individual", "--preset", "30-30-30-10", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("portfolio", "create", "Bad", "--target", "A=50%:tag:reit", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	g_assert_nonnull(strstr(run.err, "50%"));
+	run_clear(&run);
+	run = cli("portfolio", "create", "Bad", "--preset", "nope", NULL);
+	g_assert_cmpint(run.status, ==, 3);
+	run_clear(&run);
+	run = cli("--format", "csv", "portfolio", "drift", "bridge", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "sleeve,target,actual,drift,value,difference,action,symbols"));
+	g_assert_nonnull(strstr(run.out, "Real assets,30,"));
+	run_clear(&run);
+	run = cli("portfolio", "create", "Model", "--target", "Stocks=80%:symbols:KO", "--target", "Rest=0.2:rest", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("portfolio", "hold", "Model", "ko", "--quantity", "10", "--cost", "600", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("portfolio", "hold", "Bridge", "KO", "--quantity", "1", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	run_clear(&run);
+	run = cli("--format", "csv", "portfolio", "show", "Model", NULL);
+	g_assert_nonnull(strstr(run.out, "KO,Stocks,10,600,"));
+	run_clear(&run);
+	run = cli("--format", "csv", "portfolio", "list", NULL);
+	g_assert_nonnull(strstr(run.out, "Bridge,accounts,Individual"));
+	g_assert_nonnull(strstr(run.out, "Model,model,"));
+	run_clear(&run);
+	run = cli("portfolio", "delete", "Model", NULL);
+	g_assert_cmpint(run.status, ==, 5);
+	run_clear(&run);
+
+	/* screens: built in, run, saved, deleted */
+	run = cli("--format", "csv", "screen", "list", NULL);
+	g_assert_nonnull(strstr(run.out, "monthly-payers,"));
+	run_clear(&run);
+	run = cli("screen", "run", "monthly-payers", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("screen", "save", "mine", "quotes tag: \"core\" | fields symbol, price", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("--format", "csv", "screen", "run", "MINE", NULL);
+	g_assert_nonnull(strstr(run.out, "O,"));
+	run_clear(&run);
+	run = cli("--yes", "screen", "delete", "monthly-payers", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	run_clear(&run);
+	run = cli("--yes", "screen", "delete", "mine", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+
+	/* one's own widget and dashboard */
+	run = cli("widget", "save", "my.reits", "--kind", "table", "--query", "dividend_stats tag: \"reit\"",
+		"--format", "yield=ratio", "--size", "2x1", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("widget", "save", "my.bad", "--size", "9x9", "--query", "universe", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	run_clear(&run);
+	run = cli("dashboard", "save", "mine", "--widget", "my.reits", "--widget", "portfolio.drift", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("--format", "csv", "dashboard", "run", "mine", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("--yes", "widget", "delete", "my.reits", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+
+	cli_database = ":memory:";
+	{
+		g_autofree gchar *command = g_strdup_printf("rm -rf '%s'", dir);
+
+		g_assert_cmpint(system(command), ==, 0);
+	}
+}
+
 int
 main(
 	int    argc,
@@ -336,6 +479,7 @@ main(
 	g_test_add_func("/cli/formats", test_formats);
 	g_test_add_func("/cli/failures", test_failures);
 	g_test_add_func("/cli/import", test_import);
+	g_test_add_func("/cli/collections", test_collections);
 
 	return g_test_run();
 }

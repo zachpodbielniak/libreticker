@@ -56,6 +56,7 @@ struct _TickerMarketSource
 
 	SourceKind           kind;
 	TickerMarketService *market;
+	TickerContext       *context;   /* not owned: for tag:, watchlist:, portfolio:, held: */
 };
 
 static void ticker_market_source_iface_init(LqlSourceInterface *iface);
@@ -166,6 +167,8 @@ source_get_parameters(
 	if (kind == SOURCE_METRICS)
 		g_ptr_array_add(params, lql_column_new("metric", LQL_VALUE_TYPE_STRING,
 			"The metric: eps_diluted, revenue, dividends_per_share, ..."));
+	if (kind != SOURCE_UNIVERSE)
+		ticker_lql_add_selection_parameters(params);
 	g_ptr_array_add(params, lql_column_new("refresh", LQL_VALUE_TYPE_BOOLEAN,
 		"Ask the providers even when the cache is fresh"));
 	g_ptr_array_add(params, lql_column_new("offline", LQL_VALUE_TYPE_BOOLEAN,
@@ -736,6 +739,27 @@ source_fetch_async(
 				lql_fetch_request_get_predicate(request, i), 1)), &error))
 			goto fail;
 	}
+	/* symbols: chosen by tag:, watchlist:, portfolio: or held: */
+	if (job->kind != SOURCE_UNIVERSE && self->context != NULL) {
+		g_autoptr(GPtrArray) selected = NULL;
+
+		if (!ticker_lql_selected_symbols(self->context, request, &selected, &error))
+			goto fail;
+		if (selected != NULL) {
+			for (i = 0; i < selected->len; i++) {
+				g_autoptr(LqlValue) value = lql_value_new_string(g_ptr_array_index(selected, i));
+
+				if (!add_symbol(job, value, &error))
+					goto fail;
+			}
+			/* a selection of nothing is an empty answer, not an error */
+			if (job->symbols->len == 0) {
+				g_task_return_pointer(task, g_steal_pointer(&job->table), (GDestroyNotify)lql_table_unref);
+				g_object_unref(task);
+				return;
+			}
+		}
+	}
 	if (job->kind == SOURCE_UNIVERSE)
 		universe_symbols(self, job);
 	else if (job->symbols->len == 0) {
@@ -832,11 +856,13 @@ ticker_lql_register(
 		source = g_object_new(TICKER_TYPE_MARKET_SOURCE, NULL);
 		source->kind = source_names[i].kind;
 		source->market = g_object_ref(ticker_context_get_market(context));
+		source->context = context;
 		if (!lql_environment_register_source_command(environment, source_names[i].name,
 				LQL_SOURCE(source), error))
 			return FALSE;
 	}
-	return ticker_lql_register_ledger(context, environment, error);
+	return ticker_lql_register_ledger(context, environment, error) &&
+	       ticker_lql_register_collections(context, environment, error);
 }
 
 /**

@@ -1,0 +1,4 @@
+# Money market funds and broker sweep vehicles: cash in all but name.
+name: money-market
+tag: money_market
+symbols: [SPAXX, FDRXX, FZFXX, SPRXX, FCASH, VMFXX, VMRXX, VUSXX, SWVXX, SNVXX, SNSXX, TTTXX, FTEXX, FZDXX]

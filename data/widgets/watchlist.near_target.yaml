@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: watchlist.near_target
+title: "Near target"
+description: "Watched symbols with a target price, nearest the target first: how far the price must move to reach it."
+kind: chart
+size: [2, 2]
+params:
+  watchlist:
+    default: ""
+    description: "The watchlist (empty: every watchlist)"
+query: |
+  watchlists $watchlist
+  | filter is_not_null(to_target_pct)
+  | fields symbol, to_target_pct = round(to_target_pct, 1), distance = abs(to_target_pct)
+  | sort distance
+  | fields symbol, to_target_pct
+  | chart hbar, x: symbol, y: to_target_pct, title: "Move to target (%)"

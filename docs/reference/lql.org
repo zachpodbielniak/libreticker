@@ -27,6 +27,11 @@ Symbols are normalised (=schd= is =SCHD=) and duplicates are read once. A symbol
 | =metric=   | =metrics= (required)                  | which reported metric, e.g. ="eps_diluted"=, ="revenue"=, ="dividends_per_share"= |
 | =refresh=  | all                                   | =true= asks the providers even when the cache is fresh            |
 | =offline=  | all                                   | =true= reads the cache only, never a provider                      |
+| =tag=      | all but =universe=                    | the symbols with a tag, or any of a list of tags ([[file:../user/screens.org][tags]]) |
+| =watchlist= | all but =universe=                   | the symbols of a watchlist (=""=: every watchlist)                |
+| =portfolio= | all but =universe=                   | what a portfolio holds (=""=: the first portfolio)                |
+| =held=     | all but =universe=                    | =TRUE=: what your accounts hold                                    |
+These four add to the arguments; a selection of nothing gives no rows rather than an error.
 
 * Sources
 ** =quotes=
@@ -129,6 +134,29 @@ income from: "-1y"
 #+end_src
 
 An account argument is a name, number, its last four digits or id; =""= (a dashboard's default) is every account.
+
+** =watchlists=
+Each watchlist's symbols (one, with an argument or =watchlist:=; =""= is all): =watchlist=, =position=, =symbol=, =price=, =change_pct=, =target_price=, =to_target_pct= (how far the price must move to the target, percent), =note=, =added=. =value: FALSE= skips the prices.
+
+** =portfolios=
+Every portfolio: =portfolio=, =kind= (=accounts= or =model=), =accounts= (their names), =holdings= (a model's count), =sleeves= (=name weight%= each), =description=.
+
+** =portfolio_holdings=
+What a portfolio holds (an argument or =portfolio:=; =""= is the first by name), merged across its accounts, valued: =portfolio=, =symbol= (=(cash)= for the cash), =sleeve=, =quantity=, =cost=, =price=, =value=, =gain=, =gain_pct=, =weight= (percent of the value), =income=. =as_of:= gives an earlier day's positions.
+
+** =portfolio_drift=
+A portfolio's sleeves: =portfolio=, =sleeve=, =selector=, =target=, =actual= (percent), =drift= (percent points), =value=, =difference= (to buy, or sell when negative), =action= (=buy=, =sell=, =hold= within =band:= points, 5 by default), =symbols=. See [[file:../user/portfolios.org][portfolios]].
+
+** =tags=
+Symbols' tags: =symbol=, =tag=, =source= (=user= or =computed=); an argument (or =symbol:=) for one symbol, =tag:= for one tag.
+
+** =screens=
+Every screen: =screen=, =description=, =builtin=, =query=.
+
+* Functions
+| Function                   | Returns                                                   |
+|----------------------------+-----------------------------------------------------------|
+| =has_tag(symbol, "reit")=  | whether the symbol has the tag (NULL for a NULL argument) |
 
 * Null values
 A statistic that cannot be computed is null, and a comparison with null is never true: =filter growth_5y != null= keeps nothing. Use =is_not_null(growth_5y)= or =coalesce(growth_5y, 0)=.

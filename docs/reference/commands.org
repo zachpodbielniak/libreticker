@@ -143,6 +143,21 @@ libreticker config show
 
 * dashboard
 
+** =dashboard.delete=
+Delete a dashboard of your own.
+
+Sets your dashboard's file aside (renamed to .yaml.deleted). Built-in dashboards cannot be deleted.
+
+Flags: =mutates= =destructive=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =dashboard= | string | plain | yes | yes |  | The dashboard |
+
+#+begin_src sh
+libreticker --yes dashboard delete mine
+#+end_src
+
 ** =dashboard.list=
 List every dashboard.
 
@@ -165,6 +180,30 @@ Flags: =read-only= =network= =long-running=
 #+begin_src sh
 libreticker dashboard run income
 libreticker dashboard run instrument --param symbol=VICI
+#+end_src
+
+** =dashboard.save=
+Save a dashboard of your own.
+
+Saves a dashboard in ~/.config/libreticker/dashboards: its widgets in order (--widget, repeatable, replaces them), title, description, icon and parameters. Start from another with --from; a dashboard of your own keeps what is not given.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =dashboard= | string | plain | yes | yes |  | Its id: lower-case letters, digits, '-', '_' and '.' |
+| =from= | string | plain |  |  |  | Start from this dashboard |
+| =widget= | list | plain |  |  |  | A widget on it (repeatable, in order) |
+| =title= | string | plain |  |  |  | Its name in navigation |
+| =description= | string | plain |  |  |  | What it is for |
+| =icon= | string | plain |  |  |  | A symbolic icon name |
+| =param= | list | plain |  |  |  | A parameter and its default, NAME=VALUE (repeatable) |
+| =replace= | boolean | plain |  |  | false | Replace a dashboard with that id |
+| =fresh= | boolean | plain |  |  | false | Start from nothing: only what is given (an editor sending every field) |
+
+#+begin_src sh
+libreticker dashboard save mine --title "My income" --widget income.summary --widget portfolio.drift --widget my.reits
+libreticker dashboard save my-income --from income --param symbols=O,MAIN
 #+end_src
 
 ** =dashboard.show=
@@ -432,6 +471,138 @@ libreticker metric get KO eps_diluted
 libreticker metric get KO dividends_per_share
 #+end_src
 
+* portfolio
+
+** =portfolio.create=
+Create a portfolio.
+
+Creates a portfolio viewing accounts (--account, repeatable) or, without any, a model portfolio whose holdings are set with portfolio hold. Targets come from --preset or --target sleeves; their weights must add up to 100%. Sleeves are tried in order: a security goes to the first that takes it, "rest" last; cash goes to the "cash" sleeve.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =portfolio= | string | plain | yes | yes |  | A name no other portfolio has |
+| =target= | list | plain |  |  |  | A target sleeve, NAME=WEIGHT:SELECTOR (repeatable; replaces every target). Selectors: tag:NAME, tag:A,B, symbols:A,B, cash, rest |
+| =preset= | string | plain |  |  |  | Take the targets of a preset (see portfolio presets) |
+| =account= | list | plain |  |  |  | An account it views (repeatable; replaces the accounts). None: a model portfolio |
+| =description= | string | plain |  |  |  | What it is for |
+
+#+begin_src sh
+libreticker portfolio create Bridge --account Individual --account Roth --preset 30-30-30-10
+libreticker portfolio create Simple --target "Stocks=80%:symbols:VTI" --target "Bonds=20%:rest"
+#+end_src
+
+** =portfolio.delete=
+Delete a portfolio.
+
+Deletes a portfolio; the accounts it viewed stay as they are.
+
+Flags: =mutates= =destructive=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =portfolio= | string | plain | yes | yes |  | The portfolio |
+
+#+begin_src sh
+libreticker --yes portfolio delete Old
+#+end_src
+
+** =portfolio.drift=
+A portfolio against its targets.
+
+Each sleeve's target and actual share (percent), the drift between them (percent points), its value and the trade that would bring it back: buy, sell, or hold when the drift is within --band.
+
+Flags: =read-only= =network=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =portfolio= | string | plain | yes | yes |  | The portfolio |
+| =band= | number | plain |  |  | 5 | Drift, in percent points, to leave alone |
+
+#+begin_src sh
+libreticker portfolio drift Bridge
+libreticker portfolio drift Bridge --band 2
+#+end_src
+
+** =portfolio.edit=
+Change a portfolio.
+
+Renames a portfolio or changes its accounts, targets or description; what is not given stays.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =portfolio= | string | plain | yes | yes |  | The portfolio |
+| =name= | string | plain |  |  |  | A new name |
+| =target= | list | plain |  |  |  | A target sleeve, NAME=WEIGHT:SELECTOR (repeatable; replaces every target). Selectors: tag:NAME, tag:A,B, symbols:A,B, cash, rest |
+| =preset= | string | plain |  |  |  | Take the targets of a preset (see portfolio presets) |
+| =account= | list | plain |  |  |  | An account it views (repeatable; replaces the accounts). None: a model portfolio |
+| =description= | string | plain |  |  |  | What it is for |
+| =clear-targets= | boolean | plain |  |  | false | Drop every target |
+| =model= | boolean | plain |  |  | false | Stop viewing accounts: a model portfolio |
+
+#+begin_src sh
+libreticker portfolio edit Bridge --preset dividend-core
+libreticker portfolio edit Bridge --account Individual
+#+end_src
+
+** =portfolio.hold=
+Set a model portfolio's holding.
+
+Sets how many shares of a security a model portfolio holds, and at what cost; --quantity 0 takes it out.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =portfolio= | string | plain | yes | yes |  | The model portfolio |
+| =symbol= | string | symbol | yes | yes |  | The security |
+| =quantity= | string | decimal | yes |  |  | Shares |
+| =cost= | string | decimal |  |  |  | What they cost in total |
+
+#+begin_src sh
+libreticker portfolio hold Model SCHD --quantity 100 --cost 2740
+#+end_src
+
+** =portfolio.list=
+List the portfolios.
+
+Every portfolio: whether it views accounts or holds a model, its accounts, holdings and sleeves.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker portfolio list
+#+end_src
+
+** =portfolio.presets=
+List the target presets.
+
+The strategies whose sleeves a portfolio can take as its targets with --preset: data/strategies and ~/.config/libreticker/strategies.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker portfolio presets
+#+end_src
+
+** =portfolio.show=
+What a portfolio holds.
+
+A portfolio's holdings merged across its accounts (or its model), valued at the latest prices, with each one's sleeve and weight, and its cash.
+
+Flags: =read-only= =network=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =portfolio= | string | plain | yes | yes |  | The portfolio |
+
+#+begin_src sh
+libreticker portfolio show Bridge
+#+end_src
+
 * profile
 
 ** =profile.get=
@@ -502,6 +673,82 @@ libreticker quote get SCHD O KO
 libreticker quote get --refresh SPAXX --format yaml
 #+end_src
 
+* screen
+
+** =screen.delete=
+Delete a saved screen.
+
+Deletes a screen you saved; built-in screens stay.
+
+Flags: =mutates= =destructive=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =screen= | string | plain | yes | yes |  | The screen |
+
+#+begin_src sh
+libreticker --yes screen delete cheap-reits
+#+end_src
+
+** =screen.list=
+List the screens.
+
+The screens that ship with libreticker and the ones you saved (which replace a built-in of the same name).
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker screen list
+#+end_src
+
+** =screen.run=
+Run a screen.
+
+Runs a screen's query; parameters ($name in it) are bound with --param NAME=VALUE.
+
+Flags: =read-only= =network=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =screen= | string | plain | yes | yes |  | The screen |
+| =param= | list | plain |  |  |  | A query parameter, NAME=VALUE (repeatable) |
+
+#+begin_src sh
+libreticker screen run aristocrats-yield
+#+end_src
+
+** =screen.save=
+Save a screen.
+
+Saves an LQL query under a name (replacing a screen of that name). Market sources choose symbols with tag:, watchlist:, portfolio: and held: TRUE.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =screen= | string | plain | yes | yes |  | Its name |
+| =query= | string | query | yes | yes |  | The LQL |
+| =description= | string | plain |  |  |  | What it finds |
+
+#+begin_src sh
+libreticker screen save cheap-reits 'dividend_stats tag: "reit" | filter yield > 0.06 | sort yield DESC'
+#+end_src
+
+** =screen.show=
+Show a screen's query.
+
+Prints a screen's LQL, to copy and change.
+
+Flags: =read-only=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =screen= | string | plain | yes | yes |  | The screen |
+
+#+begin_src sh
+libreticker screen show aristocrats-yield
+#+end_src
+
 * search
 
 ** =search.symbols=
@@ -534,6 +781,86 @@ Flags: =read-only= =network=
 
 #+begin_src sh
 libreticker splits list SCHD
+#+end_src
+
+* tag
+
+** =tag.add=
+Tag a symbol.
+
+Gives a symbol tags of your own (letters, digits, '_' and '-'), for selectors (tag:NAME), has_tag() and the tag: parameter of queries.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =symbol= | string | symbol | yes | yes |  | The symbol |
+| =tags= | list | plain | yes | yes |  | The tags |
+
+#+begin_src sh
+libreticker tag add O core monthly
+#+end_src
+
+** =tag.classify=
+Compute tags from data.
+
+Fetches each symbol's profile and dividend record and stores the tags they earn: dividend streaks (king 50+ years of increases, aristocrat 25+, achiever 10+, grower 5+; companies only), payers, monthly payers, recent cuts; REITs, MLPs, BDCs, ETFs, mutual and closed-end funds, money markets, sectors; and the tag lists (tag lists). Without symbols: everything held, watched, in a model or tagged already.
+
+Flags: =mutates= =network= =long-running=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =symbols= | list | symbols |  | yes |  | The symbols |
+| =refresh= | boolean | plain |  |  | false | Ask the providers even when cached data is still fresh |
+| =offline= | boolean | plain |  |  | false | Use cached data only; never contact a provider |
+
+#+begin_src sh
+libreticker tag classify
+libreticker tag classify KO PEP O MAIN SCHD
+#+end_src
+
+** =tag.list=
+List tags.
+
+Symbols' tags and where each came from: "user" (tag add) or "computed" (tag classify).
+
+Flags: =read-only=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =symbol= | string | symbol |  | yes |  | Only this symbol |
+| =tag= | string | plain |  |  |  | Only this tag |
+
+#+begin_src sh
+libreticker tag list O
+libreticker tag list --tag dividend_aristocrat
+#+end_src
+
+** =tag.lists=
+List the classifiers.
+
+The classifiers tag classify runs, with the tags each gives: dividends, profiles, and the tag lists of data/tags and ~/.config/libreticker/tags.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker tag lists
+#+end_src
+
+** =tag.remove=
+Untag a symbol.
+
+Takes away tags of your own. Computed tags cannot be taken away: classifying gives them back.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =symbol= | string | symbol | yes | yes |  | The symbol |
+| =tags= | list | plain | yes | yes |  | The tags |
+
+#+begin_src sh
+libreticker tag remove O monthly
 #+end_src
 
 * theme
@@ -632,6 +959,100 @@ Flags: =read-only=
 libreticker version show
 #+end_src
 
+* watchlist
+
+** =watchlist.add=
+Watch symbols.
+
+Adds symbols at the end of a watchlist (created when missing). A symbol already there keeps its place; --note and --target change its note and target price.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =watchlist= | string | plain | yes | yes |  | The watchlist |
+| =symbols= | list | symbols | yes | yes |  | The symbols |
+| =note= | string | plain |  |  |  | A note |
+| =target= | string | decimal |  |  |  | A price to watch for |
+
+#+begin_src sh
+libreticker watchlist add Income O MAIN ARCC
+libreticker watchlist add Income O --target 52 --note "add below 52"
+#+end_src
+
+** =watchlist.create=
+Create a watchlist.
+
+Creates an empty watchlist. Adding a symbol creates one too.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =watchlist= | string | plain | yes | yes |  | A name no other watchlist has |
+| =notes= | string | plain |  |  |  | Notes |
+
+#+begin_src sh
+libreticker watchlist create "Buy the dip" --notes "below fair value"
+#+end_src
+
+** =watchlist.delete=
+Delete a watchlist.
+
+Deletes a watchlist and its symbols' notes and targets.
+
+Flags: =mutates= =destructive=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =watchlist= | string | plain | yes | yes |  | The watchlist |
+
+#+begin_src sh
+libreticker --yes watchlist delete "Buy the dip"
+#+end_src
+
+** =watchlist.list=
+List the watchlists.
+
+Every watchlist: how many symbols it has, the first few, its notes.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker watchlist list
+#+end_src
+
+** =watchlist.remove=
+Stop watching symbols.
+
+Takes symbols off a watchlist.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =watchlist= | string | plain | yes | yes |  | The watchlist |
+| =symbols= | list | symbols | yes | yes |  | The symbols |
+
+#+begin_src sh
+libreticker watchlist remove Income ARCC
+#+end_src
+
+** =watchlist.show=
+Show a watchlist with prices.
+
+A watchlist's symbols in order, with the latest price, today's change, the target price and how far the price must move to reach it (percent).
+
+Flags: =read-only= =network=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =watchlist= | string | plain | yes | yes |  | The watchlist |
+
+#+begin_src sh
+libreticker watchlist show Income
+#+end_src
+
 * widget
 
 ** =widget.copy=
@@ -649,6 +1070,21 @@ Flags: =mutates=
 
 #+begin_src sh
 libreticker widget copy income.monthly my.income
+#+end_src
+
+** =widget.delete=
+Delete a widget of your own.
+
+Sets your widget's file aside (renamed to .yaml.deleted; rename it back to restore it). Built-in widgets cannot be deleted.
+
+Flags: =mutates= =destructive=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =widget= | string | plain | yes | yes |  | The widget |
+
+#+begin_src sh
+libreticker --yes widget delete my.reits
 #+end_src
 
 ** =widget.list=
@@ -677,6 +1113,32 @@ Flags: =read-only= =network=
 #+begin_src sh
 libreticker widget run instrument.dividends --param symbol=KO
 libreticker widget run income.monthly --param symbols=O,MAIN
+#+end_src
+
+** =widget.save=
+Save a widget of your own.
+
+Saves a widget in ~/.config/libreticker/widgets: a new one (--query, --kind, ...), a copy of another (--from), or your own widget changed (what is not given stays). The query's syntax is checked; a chart's query must end in a chart stage. Saving over a built-in widget needs --replace and shows yours instead of it.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =widget= | string | plain | yes | yes |  | Its id: dotted lower-case words, e.g. my.income |
+| =from= | string | plain |  |  |  | Start from this widget |
+| =title= | string | plain |  |  |  | Its heading |
+| =description= | string | plain |  |  |  | What it shows |
+| =kind= | string | plain |  |  |  | chart, table, stat or text |
+| =size= | string | plain |  |  |  | Columns x rows on a dashboard, e.g. 2x2 |
+| =query= | string | query |  |  |  | The LQL |
+| =param= | list | plain |  |  |  | A parameter and its default, NAME=VALUE (repeatable) |
+| =format= | list | plain |  |  |  | How a field is shown, FIELD=money\vert{}percent\vert{}ratio\vert{}number\vert{}compact\vert{}date (repeatable) |
+| =replace= | boolean | plain |  |  | false | Replace a widget with that id |
+| =fresh= | boolean | plain |  |  | false | Start from nothing: only what is given (an editor sending every field) |
+
+#+begin_src sh
+libreticker widget save my.reits --kind table --query 'dividend_stats tag: "reit" | sort yield DESC' --title "My REITs" --format yield=ratio
+libreticker widget save my.income --from income.monthly --size 4x2
 #+end_src
 
 ** =widget.show=

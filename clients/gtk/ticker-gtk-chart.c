@@ -1176,7 +1176,8 @@ ticker_gtk_chart_measure(
 		guint rows = self->model->kind == LQL_CHART_HBAR ?
 			((LqlChartSeries *)g_ptr_array_index(self->model->series, 0))->x->len : self->model->series->len;
 
-		*natural = (gint)MIN(rows * (self->model->kind == LQL_CHART_HBAR ? 24 : 40) + 10, 900);
+		/* never below the minimum: one or two rows still get a usable chart */
+		*natural = (gint)CLAMP(rows * (self->model->kind == LQL_CHART_HBAR ? 24 : 40) + 10, (guint)*minimum, 900);
 	}
 }
 

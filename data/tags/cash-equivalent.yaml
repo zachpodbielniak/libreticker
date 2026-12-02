@@ -1,0 +1,4 @@
+# Treasury-bill and ultra-short funds: near-cash held for its yield.
+name: cash-equivalent
+tag: cash_equivalent
+symbols: [SGOV, BIL, SHV, USFR, TFLO, BILS, CLIP, GBIL, TBIL, XBIL, VBIL]

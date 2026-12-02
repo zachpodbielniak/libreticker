@@ -358,6 +358,11 @@ ticker_position_get_type(
 #define TICKER_TYPE_POSITION (ticker_position_get_type())
 
 TickerPosition *
+ticker_position_new(
+	const gchar *symbol
+);
+
+TickerPosition *
 ticker_position_ref(
 	TickerPosition *self
 );

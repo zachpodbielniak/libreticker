@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: portfolio.dividends
+title: "Dividend record"
+description: "The dividend record of everything the portfolio holds: yield, growth, streak and the next ex-date."
+kind: table
+size: [4, 2]
+params:
+  portfolio:
+    default: ""
+    description: "The portfolio (empty: the first)"
+formats:
+  yield: ratio
+  growth_5y: ratio
+  forward: money
+query: |
+  dividend_stats portfolio: $portfolio
+  | fields symbol, yield, forward, growth_5y, years_of_increases, next_ex_date
+  | sort yield DESC

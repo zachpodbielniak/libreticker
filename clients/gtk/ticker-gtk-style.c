@@ -27,6 +27,8 @@ static const gchar structure_css[] =
 	"  box-shadow: 0 1px 3px alpha(black, 0.18), 0 6px 18px alpha(black, 0.10); }\n"
 	".ticker-card-title { font-weight: 700; font-size: 10.5pt; }\n"
 	".ticker-card-subtitle { font-size: 8pt; color: alpha(@window_fg_color, 0.55); }\n"
+	".ticker-pill { font-size: 8pt; font-weight: 700; padding: 1px 8px; border-radius: 999px;"
+	" color: @accent_color; background: alpha(@accent_bg_color, 0.16); }\n"
 	".ticker-tile { padding: 4px 18px 4px 0; }\n"
 	".ticker-tile-label { font-size: 8.5pt; color: alpha(@window_fg_color, 0.6); }\n"
 	".ticker-tile-value { font-size: 20pt; font-weight: 800; font-feature-settings: \"tnum\"; }\n"

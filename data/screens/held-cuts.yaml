@@ -1,0 +1,7 @@
+name: held-cuts
+description: What you hold that cut its dividend in the last five years
+query: |
+  dividend_stats held: TRUE
+  | filter last_cut_year >= year(now()) - 5
+  | sort last_cut_year DESC
+  | fields symbol, last_cut_year, yield, years_without_cut

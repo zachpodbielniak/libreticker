@@ -39,6 +39,19 @@ Migration 3, accounts:
 | =imports=           | id                           | each import: format, file, counts                         |
 | =holdings_reported= | account_id, day, symbol      | the holdings a broker's positions export reported         |
 
+Migration 4, collections:
+
+| Table                | Key                          | Holds                                                    |
+|----------------------+------------------------------+----------------------------------------------------------|
+| =watchlists=         | id (name unique)             | watchlists                                               |
+| =watchlist_items=    | watchlist_id, symbol         | their symbols in order, notes, target prices             |
+| =portfolios=         | id (name unique)             | portfolios                                               |
+| =portfolio_accounts= | portfolio_id, account_id     | the accounts a portfolio views                           |
+| =portfolio_holdings= | portfolio_id, symbol         | a model portfolio's holdings                             |
+| =portfolio_targets=  | portfolio_id, sleeve         | target sleeves: weight (a fraction), selector, order     |
+| =tags=               | symbol, tag, source          | tags: =user= or =computed=                               |
+| =screens=            | id (name unique)             | saved LQL screens                                        |
+
 Every amount, price and quantity is an INTEGER of millionths (=TickerDecimal=). Holdings, lots, cash and income are never stored: the ledger works them out from =transactions=.
 
 * Adding a migration

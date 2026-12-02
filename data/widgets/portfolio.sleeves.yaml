@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: portfolio.sleeves
+title: "By sleeve"
+description: "What each sleeve holds is worth."
+kind: chart
+size: [2, 2]
+params:
+  portfolio:
+    default: ""
+    description: "The portfolio (empty: the first)"
+query: |
+  portfolio_holdings $portfolio
+  | filter is_not_null(value)
+  | summarize value = round(sum(value), 2), by: {sleeve = coalesce(sleeve, "(none)")}
+  | sort value DESC
+  | chart hbar, x: sleeve, y: value, title: "Value by sleeve"

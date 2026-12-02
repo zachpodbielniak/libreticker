@@ -56,7 +56,8 @@ static GOptionEntry option_entries[] = {
 	{ "version", 'V', 0, G_OPTION_ARG_NONE, &opt_version, "Print the version and exit", NULL },
 	{ "license", 0, 0, G_OPTION_ARG_NONE, &opt_license, "Print the license (AGPL-3.0-or-later) and exit", NULL },
 	{ "page", 0, 0, G_OPTION_ARG_STRING, &opt_page,
-	  "Open this page: dashboard:ID, lookup, import, widgets, query or appearance", "PAGE" },
+	  "Open this page: dashboard:ID, lookup, import, widgets, screens[:NAME], query, appearance, "
+	  "new-widget, edit-widget:ID, new-dashboard or edit-dashboard:ID", "PAGE" },
 	{ "param", 0, 0, G_OPTION_ARG_STRING_ARRAY, &opt_params,
 	  "Set a parameter of the dashboard opened (repeatable)", "NAME=VALUE" },
 	{ "search", 0, 0, G_OPTION_ARG_STRING, &opt_search, "Open the Lookup page searching for this", "TEXT" },

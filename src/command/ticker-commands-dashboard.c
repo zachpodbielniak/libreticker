@@ -348,6 +348,324 @@ widget_copy_run(
 }
 
 /* ---------------------------------------------------------------------------
+ * widget.save / widget.delete / dashboard.save / dashboard.delete
+ * ------------------------------------------------------------------------- */
+
+/* NAME=VALUE pairs into @record (values typed as the lql program types
+ * them); FALSE with the invocation answered on a malformed pair */
+static gboolean
+take_pairs(
+	TickerCommandInvocation *invocation,
+	const gchar             *param,
+	LqlRecord               *record,
+	gboolean                 as_text
+){
+	const gchar * const *pairs = ticker_command_invocation_get_strv(invocation, param);
+	guint i;
+
+	for (i = 0; pairs[i] != NULL; i++) {
+		const gchar *equals = strchr(pairs[i], '=');
+		g_autofree gchar *name = NULL;
+
+		if (equals == NULL || equals == pairs[i]) {
+			ticker_command_invocation_return_new_error(invocation, TICKER_ERROR_INVALID_ARGUMENT,
+				"--%s takes NAME=VALUE, not '%s'", param, pairs[i]);
+			return FALSE;
+		}
+		name = g_strndup(pairs[i], (gsize)(equals - pairs[i]));
+		lql_record_take(record, name, as_text ? lql_value_new_string(equals + 1) :
+			ticker_lql_value_from_text(equals + 1));
+	}
+	return TRUE;
+}
+
+/* a --size WxH; FALSE with the invocation answered when malformed */
+static gboolean
+size_arg(
+	TickerCommandInvocation *invocation,
+	guint                   *width,
+	guint                   *height
+){
+	const gchar *text = ticker_command_invocation_get_string(invocation, "size");
+	guint w;
+	guint h;
+	gchar extra;
+
+	if (text == NULL)
+		return TRUE;
+	if (sscanf(text, "%ux%u%c", &w, &h, &extra) != 2 || w < 1 || w > 4 || h < 1 || h > 4) {
+		ticker_command_invocation_return_new_error(invocation, TICKER_ERROR_INVALID_ARGUMENT,
+			"--size takes COLUMNSxROWS, each 1 to 4, e.g. 2x2, not '%s'", text);
+		return FALSE;
+	}
+	*width = w;
+	*height = h;
+	return TRUE;
+}
+
+/* answers with the file written, or the error */
+static void
+answer_saved(
+	TickerCommandInvocation *invocation,
+	gchar                   *path,
+	GError                  *error
+){
+	if (path == NULL) {
+		ticker_command_invocation_return_error(invocation, error);
+		return;
+	}
+	ticker_command_invocation_return_result(invocation, ticker_command_result_new_empty(path));
+	g_free(path);
+}
+
+static void
+widget_save_run(
+	TickerCommandInvocation *invocation,
+	gpointer                 user_data
+){
+	TickerContext *context = ticker_command_invocation_get_context(invocation);
+	const gchar *id = ticker_command_invocation_get_string(invocation, "widget");
+	const gchar *from = ticker_command_invocation_get_string(invocation, "from");
+	const gchar *text;
+	g_autoptr(TickerWidget) base = NULL;
+	g_autoptr(TickerWidget) widget = NULL;
+	g_autofree gchar *yaml = NULL;
+	g_autofree gchar *seed = NULL;
+	gchar *path;
+	gboolean replace;
+	gboolean fresh;
+	GError *error = NULL;
+	gint kind;
+	guint i;
+
+	(void)user_data;
+	if (!ticker_command_name_is_valid(id)) {
+		ticker_command_invocation_return_new_error(invocation, TICKER_ERROR_INVALID_ARGUMENT,
+			"'%s' is not a widget id: use dotted lower-case words, e.g. my.income", id);
+		return;
+	}
+	/* the starting point: --from, else the widget being edited, else nothing;
+	 * --fresh starts from nothing, keeping only the parameters' descriptions */
+	replace = ticker_command_invocation_get_boolean(invocation, "replace");
+	fresh = ticker_command_invocation_get_boolean(invocation, "fresh");
+	{
+		g_autoptr(TickerWidget) same = ticker_context_lookup_widget(context, id);
+
+		/* editing one of the person's widgets replaces it; a built-in only when asked */
+		if (same != NULL && !same->builtin)
+			replace = TRUE;
+		if (from == NULL)
+			base = g_steal_pointer(&same);
+	}
+	if (from != NULL) {
+		base = find_widget(invocation, from);
+		if (base == NULL)
+			return;
+	}
+	if (base != NULL && !fresh) {
+		g_autofree gchar *old = ticker_widget_to_yaml(base);
+
+		widget = ticker_widget_new_from_yaml(old, "the widget", &error);
+	} else {
+		text = ticker_command_invocation_get_string(invocation, "query");
+		if (text == NULL) {
+			ticker_command_invocation_return_new_error(invocation, TICKER_ERROR_INVALID_ARGUMENT,
+				"a new widget needs --query (or --from WIDGET to start from one)");
+			return;
+		}
+		seed = g_strdup_printf("id: %s\nquery: x\n", id);
+		widget = ticker_widget_new_from_yaml(seed, "the widget", &error);
+	}
+	if (widget == NULL) {
+		ticker_command_invocation_return_error(invocation, error);
+		return;
+	}
+
+	/* what the arguments change */
+	g_free(widget->id);
+	widget->id = g_strdup(id);
+	if ((text = ticker_command_invocation_get_string(invocation, "title")) != NULL) {
+		g_free(widget->title);
+		widget->title = g_strdup(text);
+	} else if (base == NULL || fresh) {
+		g_free(widget->title);
+		widget->title = g_strdup(id);
+	}
+	if ((text = ticker_command_invocation_get_string(invocation, "description")) != NULL) {
+		g_free(widget->description);
+		widget->description = *text != '\0' ? g_strdup(text) : NULL;
+	}
+	if ((text = ticker_command_invocation_get_string(invocation, "kind")) != NULL) {
+		if (!ticker_enum_from_nick(TICKER_TYPE_WIDGET_KIND, text, &kind)) {
+			ticker_command_invocation_return_new_error(invocation, TICKER_ERROR_INVALID_ARGUMENT,
+				"--kind is chart, table, stat or text, not '%s'", text);
+			return;
+		}
+		widget->kind = kind;
+	}
+	if (!size_arg(invocation, &widget->width, &widget->height))
+		return;
+	if ((text = ticker_command_invocation_get_string(invocation, "query")) != NULL) {
+		g_free(widget->query);
+		widget->query = g_strdup(text);
+	}
+	if (!take_pairs(invocation, "param", widget->params, FALSE))
+		return;
+	/* a fresh widget keeps the descriptions of parameters it shares with its base */
+	if (fresh && base != NULL)
+		for (i = 0; i < lql_record_get_n_fields(widget->params); i++) {
+			const gchar *name = lql_record_get_field_name(widget->params, i);
+			LqlValue *doc = lql_record_get(base->param_docs, name);
+
+			if (doc != NULL)
+				lql_record_set(widget->param_docs, name, doc);
+		}
+	if (widget->formats == NULL)
+		widget->formats = lql_record_new();
+	if (!take_pairs(invocation, "format", widget->formats, TRUE))
+		return;
+	for (i = 0; i < lql_record_get_n_fields(widget->formats); i++) {
+		const gchar *format = lql_value_get_string(lql_record_get_field_value(widget->formats, i));
+
+		if (!ticker_enum_from_nick(TICKER_TYPE_VALUE_FORMAT, format, &kind)) {
+			ticker_command_invocation_return_new_error(invocation, TICKER_ERROR_INVALID_ARGUMENT,
+				"'%s' is not a format: auto, money, percent, ratio, number, compact or date", format);
+			return;
+		}
+	}
+
+	yaml = ticker_widget_to_yaml(widget);
+	path = ticker_context_save_widget(context, yaml, replace, &error);
+	answer_saved(invocation, path, error);
+}
+
+static void
+widget_delete_run(
+	TickerCommandInvocation *invocation,
+	gpointer                 user_data
+){
+	const gchar *id = ticker_command_invocation_get_string(invocation, "widget");
+	g_autofree gchar *message = NULL;
+	GError *error = NULL;
+
+	(void)user_data;
+	if (!ticker_context_delete_widget(ticker_command_invocation_get_context(invocation), id, &error)) {
+		ticker_command_invocation_return_error(invocation, error);
+		return;
+	}
+	message = g_strdup_printf("set the widget '%s' aside (its file now ends in .deleted)", id);
+	ticker_command_invocation_return_result(invocation, ticker_command_result_new_empty(message));
+}
+
+static void
+dashboard_save_run(
+	TickerCommandInvocation *invocation,
+	gpointer                 user_data
+){
+	TickerContext *context = ticker_command_invocation_get_context(invocation);
+	const gchar *id = ticker_command_invocation_get_string(invocation, "dashboard");
+	const gchar *from = ticker_command_invocation_get_string(invocation, "from");
+	const gchar * const *widgets = ticker_command_invocation_get_strv(invocation, "widget");
+	const gchar *text;
+	g_autoptr(TickerDashboard) base = NULL;
+	g_autoptr(TickerDashboard) dashboard = NULL;
+	g_autoptr(GString) yaml = NULL;
+	g_autofree gchar *out = NULL;
+	gchar *path;
+	gboolean replace;
+	gboolean fresh;
+	GError *error = NULL;
+	guint i;
+
+	(void)user_data;
+	if (*id == '\0' || strspn(id, "abcdefghijklmnopqrstuvwxyz0123456789_-.") != strlen(id)) {
+		ticker_command_invocation_return_new_error(invocation, TICKER_ERROR_INVALID_ARGUMENT,
+			"'%s' is not a dashboard id: use lower-case letters, digits, '-', '_' and '.'", id);
+		return;
+	}
+	replace = ticker_command_invocation_get_boolean(invocation, "replace");
+	base = ticker_context_lookup_dashboard(context, from != NULL ? from : id);
+	if (from != NULL && base == NULL) {
+		ticker_command_invocation_return_new_error(invocation, TICKER_ERROR_NOT_FOUND, "there is no dashboard '%s'",
+			from);
+		return;
+	}
+	if (from == NULL && base != NULL && !base->builtin)
+		replace = TRUE;
+	fresh = ticker_command_invocation_get_boolean(invocation, "fresh");
+	if (fresh && from == NULL)
+		g_clear_pointer(&base, ticker_dashboard_unref);
+	if ((base == NULL || fresh) && widgets[0] == NULL) {
+		ticker_command_invocation_return_new_error(invocation, TICKER_ERROR_INVALID_ARGUMENT,
+			"a new dashboard needs its widgets: --widget ID (repeatable)");
+		return;
+	}
+
+	/* the starting point's YAML, or a new dashboard's */
+	if (base != NULL && !fresh) {
+		g_autofree gchar *old = ticker_dashboard_to_yaml(base);
+
+		dashboard = ticker_dashboard_new_from_yaml(old, "the dashboard", &error);
+	} else {
+		g_autofree gchar *seed = g_strdup_printf("id: %s\nitems: [%s]\n", id, widgets[0]);
+
+		dashboard = ticker_dashboard_new_from_yaml(seed, "the dashboard", &error);
+	}
+	if (dashboard == NULL) {
+		ticker_command_invocation_return_error(invocation, error);
+		return;
+	}
+	g_free(dashboard->id);
+	dashboard->id = g_strdup(id);
+	if ((text = ticker_command_invocation_get_string(invocation, "title")) != NULL) {
+		g_free(dashboard->title);
+		dashboard->title = g_strdup(text);
+	}
+	if ((text = ticker_command_invocation_get_string(invocation, "description")) != NULL) {
+		g_free(dashboard->description);
+		dashboard->description = *text != '\0' ? g_strdup(text) : NULL;
+	}
+	if ((text = ticker_command_invocation_get_string(invocation, "icon")) != NULL) {
+		g_free(dashboard->icon);
+		dashboard->icon = *text != '\0' ? g_strdup(text) : NULL;
+	}
+	/* --widget replaces the items, in the order given */
+	if (widgets[0] != NULL) {
+		g_ptr_array_set_size(dashboard->items, 0);
+		for (i = 0; widgets[i] != NULL; i++) {
+			TickerDashboardItem *item = g_new0(TickerDashboardItem, 1);
+
+			item->widget = g_strdup(widgets[i]);
+			g_ptr_array_add(dashboard->items, item);
+		}
+	}
+	if (!take_pairs(invocation, "param", dashboard->params, FALSE))
+		return;
+
+	out = ticker_dashboard_to_yaml(dashboard);
+	path = ticker_context_save_dashboard(context, out, replace, &error);
+	answer_saved(invocation, path, error);
+}
+
+static void
+dashboard_delete_run(
+	TickerCommandInvocation *invocation,
+	gpointer                 user_data
+){
+	const gchar *id = ticker_command_invocation_get_string(invocation, "dashboard");
+	g_autofree gchar *message = NULL;
+	GError *error = NULL;
+
+	(void)user_data;
+	if (!ticker_context_delete_dashboard(ticker_command_invocation_get_context(invocation), id, &error)) {
+		ticker_command_invocation_return_error(invocation, error);
+		return;
+	}
+	message = g_strdup_printf("set the dashboard '%s' aside (its file now ends in .deleted)", id);
+	ticker_command_invocation_return_result(invocation, ticker_command_result_new_empty(message));
+}
+
+/* ---------------------------------------------------------------------------
  * dashboard.list / dashboard.show / dashboard.run
  * ------------------------------------------------------------------------- */
 
@@ -703,6 +1021,84 @@ ticker_commands_register_dashboard(
 		TICKER_PARAM_KIND_PLAIN, TICKER_PARAM_FLAG_REQUIRED | TICKER_PARAM_FLAG_POSITIONAL, NULL);
 	ticker_command_add_boolean(command, "replace", "Overwrite a widget with that id", FALSE);
 	ticker_command_add_example(command, "libreticker widget copy income.monthly my.income");
+	ticker_commands_add(registry, command);
+
+	command = ticker_command_new("widget.save", "Save a widget of your own", TICKER_COMMAND_FLAG_MUTATES,
+		widget_save_run, NULL, NULL);
+	ticker_command_set_description(command,
+		"Saves a widget in ~/.config/libreticker/widgets: a new one (--query, --kind, ...), a copy of another "
+		"(--from), or your own widget changed (what is not given stays). The query's syntax is checked; a "
+		"chart's query must end in a chart stage. Saving over a built-in widget needs --replace and shows "
+		"yours instead of it.");
+	ticker_command_add_string(command, "widget", "Its id: dotted lower-case words, e.g. my.income",
+		TICKER_PARAM_KIND_PLAIN, TICKER_PARAM_FLAG_REQUIRED | TICKER_PARAM_FLAG_POSITIONAL, NULL);
+	ticker_command_add_string(command, "from", "Start from this widget", TICKER_PARAM_KIND_PLAIN,
+		TICKER_PARAM_FLAG_NONE, NULL);
+	ticker_command_add_string(command, "title", "Its heading", TICKER_PARAM_KIND_PLAIN, TICKER_PARAM_FLAG_NONE, NULL);
+	ticker_command_add_string(command, "description", "What it shows", TICKER_PARAM_KIND_PLAIN,
+		TICKER_PARAM_FLAG_NONE, NULL);
+	ticker_command_add_string(command, "kind", "chart, table, stat or text", TICKER_PARAM_KIND_PLAIN,
+		TICKER_PARAM_FLAG_NONE, NULL);
+	ticker_command_add_string(command, "size", "Columns x rows on a dashboard, e.g. 2x2", TICKER_PARAM_KIND_PLAIN,
+		TICKER_PARAM_FLAG_NONE, NULL);
+	ticker_command_add_string(command, "query", "The LQL", TICKER_PARAM_KIND_QUERY, TICKER_PARAM_FLAG_NONE, NULL);
+	ticker_command_add_strv(command, "param", "A parameter and its default, NAME=VALUE (repeatable)",
+		TICKER_PARAM_KIND_PLAIN, TICKER_PARAM_FLAG_VERBATIM);
+	ticker_command_add_strv(command, "format", "How a field is shown, FIELD=money|percent|ratio|number|compact|date "
+		"(repeatable)", TICKER_PARAM_KIND_PLAIN, TICKER_PARAM_FLAG_VERBATIM);
+	ticker_command_add_boolean(command, "replace", "Replace a widget with that id", FALSE);
+	ticker_command_add_boolean(command, "fresh",
+		"Start from nothing: only what is given (an editor sending every field)", FALSE);
+	ticker_command_add_example(command, "libreticker widget save my.reits --kind table "
+		"--query 'dividend_stats tag: \"reit\" | sort yield DESC' --title \"My REITs\" --format yield=ratio");
+	ticker_command_add_example(command, "libreticker widget save my.income --from income.monthly --size 4x2");
+	ticker_commands_add(registry, command);
+
+	command = ticker_command_new("widget.delete", "Delete a widget of your own",
+		TICKER_COMMAND_FLAG_MUTATES | TICKER_COMMAND_FLAG_DESTRUCTIVE, widget_delete_run, NULL, NULL);
+	ticker_command_set_description(command,
+		"Sets your widget's file aside (renamed to .yaml.deleted; rename it back to restore it). Built-in "
+		"widgets cannot be deleted.");
+	ticker_command_add_string(command, "widget", "The widget", TICKER_PARAM_KIND_PLAIN,
+		TICKER_PARAM_FLAG_REQUIRED | TICKER_PARAM_FLAG_POSITIONAL, NULL);
+	ticker_command_add_example(command, "libreticker --yes widget delete my.reits");
+	ticker_commands_add(registry, command);
+
+	command = ticker_command_new("dashboard.save", "Save a dashboard of your own", TICKER_COMMAND_FLAG_MUTATES,
+		dashboard_save_run, NULL, NULL);
+	ticker_command_set_description(command,
+		"Saves a dashboard in ~/.config/libreticker/dashboards: its widgets in order (--widget, repeatable, "
+		"replaces them), title, description, icon and parameters. Start from another with --from; a dashboard "
+		"of your own keeps what is not given.");
+	ticker_command_add_string(command, "dashboard", "Its id: lower-case letters, digits, '-', '_' and '.'",
+		TICKER_PARAM_KIND_PLAIN, TICKER_PARAM_FLAG_REQUIRED | TICKER_PARAM_FLAG_POSITIONAL, NULL);
+	ticker_command_add_string(command, "from", "Start from this dashboard", TICKER_PARAM_KIND_PLAIN,
+		TICKER_PARAM_FLAG_NONE, NULL);
+	ticker_command_add_strv(command, "widget", "A widget on it (repeatable, in order)", TICKER_PARAM_KIND_PLAIN,
+		TICKER_PARAM_FLAG_VERBATIM);
+	ticker_command_add_string(command, "title", "Its name in navigation", TICKER_PARAM_KIND_PLAIN,
+		TICKER_PARAM_FLAG_NONE, NULL);
+	ticker_command_add_string(command, "description", "What it is for", TICKER_PARAM_KIND_PLAIN,
+		TICKER_PARAM_FLAG_NONE, NULL);
+	ticker_command_add_string(command, "icon", "A symbolic icon name", TICKER_PARAM_KIND_PLAIN, TICKER_PARAM_FLAG_NONE,
+		NULL);
+	ticker_command_add_strv(command, "param", "A parameter and its default, NAME=VALUE (repeatable)",
+		TICKER_PARAM_KIND_PLAIN, TICKER_PARAM_FLAG_VERBATIM);
+	ticker_command_add_boolean(command, "replace", "Replace a dashboard with that id", FALSE);
+	ticker_command_add_boolean(command, "fresh",
+		"Start from nothing: only what is given (an editor sending every field)", FALSE);
+	ticker_command_add_example(command, "libreticker dashboard save mine --title \"My income\" "
+		"--widget income.summary --widget portfolio.drift --widget my.reits");
+	ticker_command_add_example(command, "libreticker dashboard save my-income --from income --param symbols=O,MAIN");
+	ticker_commands_add(registry, command);
+
+	command = ticker_command_new("dashboard.delete", "Delete a dashboard of your own",
+		TICKER_COMMAND_FLAG_MUTATES | TICKER_COMMAND_FLAG_DESTRUCTIVE, dashboard_delete_run, NULL, NULL);
+	ticker_command_set_description(command,
+		"Sets your dashboard's file aside (renamed to .yaml.deleted). Built-in dashboards cannot be deleted.");
+	ticker_command_add_string(command, "dashboard", "The dashboard", TICKER_PARAM_KIND_PLAIN,
+		TICKER_PARAM_FLAG_REQUIRED | TICKER_PARAM_FLAG_POSITIONAL, NULL);
+	ticker_command_add_example(command, "libreticker --yes dashboard delete mine");
 	ticker_commands_add(registry, command);
 
 	command = ticker_command_new("dashboard.list", "List every dashboard", reads, dashboard_list_run,

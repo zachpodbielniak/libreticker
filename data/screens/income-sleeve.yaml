@@ -1,0 +1,7 @@
+name: income-sleeve
+description: REITs, MLPs and BDCs yielding over 5% that have not cut in five years
+query: |
+  dividend_stats tag: ["reit", "mlp", "bdc"]
+  | filter is_not_null(yield) and yield > 0.05 and years_without_cut >= 5
+  | sort yield DESC
+  | fields symbol, yield, payout_ratio, years_without_cut, growth_5y

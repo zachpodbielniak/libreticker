@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: watchlist.performance
+title: "A year of prices"
+description: "Each watched symbol's closing price over the last year."
+kind: chart
+size: [4, 2]
+params:
+  watchlist:
+    default: ""
+    description: "The watchlist (empty: every watchlist)"
+query: |
+  history watchlist: $watchlist, from: "-1y"
+  | fields date, symbol, close
+  | chart sparkline, x: date, y: close, by: symbol

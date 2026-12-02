@@ -42,6 +42,9 @@ Beside =config.yaml=, these directories are read when present (see [[file:dashbo
 | =~/.config/libreticker/dashboards/*.yaml= | dashboards; likewise                                  |
 | =~/.config/libreticker/themes/*.yaml=  | colour themes; likewise                                 |
 | =~/.config/libreticker/importers/*.yaml= | broker export formats ([[file:importing.org][importing]]); likewise |
+| =~/.config/libreticker/tags/*.yaml= | tag lists for classifying ([[file:screens.org][screens]]); likewise |
+| =~/.config/libreticker/screens/*.yaml= | screens; likewise                                      |
+| =~/.config/libreticker/strategies/*.yaml= | strategies, also portfolio target presets ([[file:portfolios.org][portfolios]]); likewise |
 | =~/.config/libreticker/style.css=      | extra CSS for the GTK client, loaded last               |
 | =~/.config/libreticker/gtk.yaml=       | the GTK client's own settings (the theme last chosen); written by the client |
 

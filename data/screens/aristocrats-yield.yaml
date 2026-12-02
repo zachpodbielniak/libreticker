@@ -1,0 +1,8 @@
+name: aristocrats-yield
+description: Dividend aristocrats yielding over 2.5% with a payout ratio under 75%, best chowder number first
+query: |
+  dividend_stats tag: "dividend_aristocrat"
+  | filter is_not_null(yield) and yield > 0.025
+  | filter is_null(payout_ratio) or payout_ratio < 0.75
+  | sort chowder DESC
+  | fields symbol, yield, payout_ratio, growth_5y, years_of_increases, chowder

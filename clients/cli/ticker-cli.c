@@ -1,0 +1,494 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * ticker-cli.c - the command line, generated from the command registry.
+ *
+ * After the global options come the words naming a command ("quote get",
+ * or "quote.get"), then its arguments:
+ *
+ *   --name VALUE, --name=VALUE    any parameter; '-' and '_' are the same
+ *   --switch, --no-switch         booleans
+ *   --name A --name B, --name A,B lists (repeat, or separate with commas)
+ *   VALUE ...                     positional parameters, in declared order;
+ *                                 a positional list takes the rest
+ *   --                            everything after is positional
+ *   -h, --help                    this command's help
+ *
+ * Values are passed through as text; the registry converts and checks
+ * them, so the CLI and every other client accept exactly the same input.
+ */
+
+#include <string.h>
+
+#include "ticker-cli.h"
+
+/* the placeholder shown for a parameter's value in help */
+static const gchar *
+value_placeholder(
+	GParamSpec *pspec
+){
+	GType type;
+
+	type = G_PARAM_SPEC_VALUE_TYPE(pspec);
+	switch (ticker_param_get_kind(pspec)) {
+	case TICKER_PARAM_KIND_SYMBOL:
+		return "SYMBOL";
+	case TICKER_PARAM_KIND_SYMBOLS:
+		return "SYMBOLS";
+	case TICKER_PARAM_KIND_DAY:
+		return "DATE";
+	case TICKER_PARAM_KIND_DECIMAL:
+		return "AMOUNT";
+	case TICKER_PARAM_KIND_QUERY:
+		return "LQL";
+	case TICKER_PARAM_KIND_PATH:
+		return "FILE";
+	case TICKER_PARAM_KIND_PLAIN:
+		break;
+	}
+	if (type == G_TYPE_INT || type == G_TYPE_INT64)
+		return "N";
+	if (type == G_TYPE_DOUBLE)
+		return "NUMBER";
+	if (G_TYPE_IS_ENUM(type))
+		return "CHOICE";
+	if (type == G_TYPE_STRV)
+		return "VALUES";
+	return "TEXT";
+}
+
+/* the parameter as an option name: underscores become dashes */
+static gchar *
+option_name(
+	GParamSpec *pspec
+){
+	return g_strdelimit(g_strdup(g_param_spec_get_name(pspec)), "_", '-');
+}
+
+/* the next positional parameter at or after *@index */
+static GParamSpec *
+next_positional(
+	TickerCommand *command,
+	guint         *index
+){
+	GPtrArray *params;
+
+	params = ticker_command_get_params(command);
+	while (*index < params->len) {
+		GParamSpec *pspec;
+
+		pspec = g_ptr_array_index(params, *index);
+		if ((ticker_param_get_flags(pspec) & TICKER_PARAM_FLAG_POSITIONAL) != 0)
+			return pspec;
+		(*index)++;
+	}
+	return NULL;
+}
+
+/* gives @value to the positional parameters, in order */
+static gboolean
+add_positional(
+	TickerCommand         *command,
+	TickerCommandRequest  *request,
+	guint                 *index,
+	const gchar           *value,
+	GError               **error
+){
+	GParamSpec *pspec;
+
+	pspec = next_positional(command, index);
+	if (pspec == NULL) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+			"unexpected argument '%s' (see 'libreticker %s --help')", value,
+			ticker_command_get_name(command));
+		return FALSE;
+	}
+	if (G_PARAM_SPEC_VALUE_TYPE(pspec) == G_TYPE_STRV) {
+		/* a list takes this and every later positional value */
+		ticker_command_request_append_text(request, g_param_spec_get_name(pspec), value);
+		return TRUE;
+	}
+	ticker_command_request_set_text(request, g_param_spec_get_name(pspec), value);
+	(*index)++;
+	return TRUE;
+}
+
+/* the option names of @command, for an "unknown option" message */
+static gchar *
+option_names(
+	TickerCommand *command
+){
+	GPtrArray *params;
+	GString *out;
+	guint i;
+
+	params = ticker_command_get_params(command);
+	out = g_string_new(NULL);
+	for (i = 0; i < params->len; i++) {
+		g_autofree gchar *name = option_name(g_ptr_array_index(params, i));
+
+		g_string_append_printf(out, "%s--%s", i > 0 ? ", " : "", name);
+	}
+	if (params->len == 0)
+		g_string_append(out, "none");
+	return g_string_free(out, FALSE);
+}
+
+/**
+ * ticker_cli_parse:
+ * @registry: the commands
+ * @words: (array zero-terminated=1): the words after the global options
+ * @parse: (out caller-allocates): what they ask for
+ * @error: return location for a %TICKER_ERROR_INVALID_ARGUMENT error
+ *
+ * Returns: %FALSE on an unknown command, option or extra argument
+ */
+gboolean
+ticker_cli_parse(
+	TickerCommandRegistry  *registry,
+	const gchar * const    *words,
+	TickerCliParse         *parse,
+	GError                **error
+){
+	g_autoptr(TickerCommandRequest) request = NULL;
+	TickerCommand *command;
+	gboolean options_done;
+	guint consumed;
+	guint positional;
+	guint i;
+
+	parse->request = NULL;
+	parse->help_command = NULL;
+	if (words == NULL || words[0] == NULL)
+		return TRUE;
+
+	/* "help [COMMAND WORDS]" */
+	if (strcmp(words[0], "help") == 0) {
+		if (words[1] == NULL)
+			return TRUE;
+		command = ticker_command_registry_resolve_words(registry, words + 1, &consumed);
+		if (command == NULL) {
+			g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+				"there is no command '%s' (see 'libreticker --help')", words[1]);
+			return FALSE;
+		}
+		parse->help_command = g_object_ref(command);
+		return TRUE;
+	}
+
+	command = ticker_command_registry_resolve_words(registry, words, &consumed);
+	if (command == NULL) {
+		g_autofree gchar *typed = g_strjoinv(" ", (gchar **)words);
+
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+			"'%s' is not a command (see 'libreticker --help' or 'libreticker command list')",
+			typed);
+		return FALSE;
+	}
+
+	request = ticker_command_request_new(ticker_command_get_name(command));
+	ticker_command_request_set_origin(request, "cli");
+	options_done = FALSE;
+	positional = 0;
+	for (i = consumed; words[i] != NULL; i++) {
+		const gchar *word;
+		g_autofree gchar *name = NULL;
+		const gchar *value;
+		GParamSpec *pspec;
+		gchar *equals;
+
+		word = words[i];
+		if (options_done || word[0] != '-' || strcmp(word, "-") == 0 ||
+		    (word[1] != '-' && strcmp(word, "-h") != 0)) {
+			/* a value: "-6m" or "-1.5" are values, not options */
+			if (!add_positional(command, request, &positional, word, error))
+				return FALSE;
+			continue;
+		}
+		if (strcmp(word, "--") == 0) {
+			options_done = TRUE;
+			continue;
+		}
+		if (strcmp(word, "-h") == 0 || strcmp(word, "--help") == 0) {
+			parse->help_command = g_object_ref(command);
+			return TRUE;
+		}
+
+		name = g_strdup(word + 2);
+		value = NULL;
+		equals = strchr(name, '=');
+		if (equals != NULL) {
+			*equals = '\0';
+			value = equals + 1;
+		}
+		pspec = ticker_command_find_param(command, name);
+
+		/* --no-switch */
+		if (pspec == NULL && g_str_has_prefix(name, "no-") && value == NULL) {
+			GParamSpec *negated = ticker_command_find_param(command, name + 3);
+
+			if (negated != NULL && G_PARAM_SPEC_VALUE_TYPE(negated) == G_TYPE_BOOLEAN) {
+				ticker_command_request_set_text(request, g_param_spec_get_name(negated), "false");
+				continue;
+			}
+		}
+		if (pspec == NULL) {
+			g_autofree gchar *known = option_names(command);
+
+			g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+				"'%s' has no option --%s (it takes: %s)", ticker_command_get_name(command),
+				name, known);
+			return FALSE;
+		}
+		if (G_PARAM_SPEC_VALUE_TYPE(pspec) == G_TYPE_BOOLEAN) {
+			ticker_command_request_set_text(request, g_param_spec_get_name(pspec),
+				value != NULL ? value : "true");
+			continue;
+		}
+		if (value == NULL) {
+			if (words[i + 1] == NULL) {
+				g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+					"--%s needs a value", name);
+				return FALSE;
+			}
+			value = words[++i];
+		}
+		if (G_PARAM_SPEC_VALUE_TYPE(pspec) == G_TYPE_STRV)
+			ticker_command_request_append_text(request, g_param_spec_get_name(pspec), value);
+		else
+			ticker_command_request_set_text(request, g_param_spec_get_name(pspec), value);
+	}
+	parse->request = g_steal_pointer(&request);
+	return TRUE;
+}
+
+/**
+ * ticker_cli_parse_clear:
+ * @parse: a parse
+ *
+ * Frees what ticker_cli_parse() filled in.
+ */
+void
+ticker_cli_parse_clear(
+	TickerCliParse *parse
+){
+	g_clear_pointer(&parse->request, ticker_command_request_unref);
+	g_clear_object(&parse->help_command);
+}
+
+/* a default value as help shows it, or NULL */
+static gchar *
+default_text(
+	GParamSpec *pspec
+){
+	const GValue *def;
+	GType type;
+
+	type = G_PARAM_SPEC_VALUE_TYPE(pspec);
+	def = g_param_spec_get_default_value(pspec);
+	if (type == G_TYPE_STRV || type == G_TYPE_BOOLEAN)
+		return NULL;
+	if (type == G_TYPE_STRING)
+		return g_value_get_string(def) != NULL ? g_strdup(g_value_get_string(def)) : NULL;
+	if (G_TYPE_IS_ENUM(type)) {
+		GEnumClass *klass = g_type_class_ref(type);
+		GEnumValue *value = g_enum_get_value(klass, g_value_get_enum(def));
+		gchar *text = value != NULL ? g_strdup(value->value_nick) : NULL;
+
+		g_type_class_unref(klass);
+		return text;
+	}
+	if (type == G_TYPE_INT64)
+		return g_strdup_printf("%" G_GINT64_FORMAT, g_value_get_int64(def));
+	if (type == G_TYPE_INT)
+		return g_strdup_printf("%d", g_value_get_int(def));
+	if (type == G_TYPE_DOUBLE)
+		return g_strdup_printf("%g", g_value_get_double(def));
+	return NULL;
+}
+
+/* appends one help line: the left column padded to 28 cells */
+static void
+append_help_line(
+	GString     *out,
+	const gchar *left,
+	const gchar *right
+){
+	glong width;
+
+	width = g_utf8_strlen(left, -1);
+	g_string_append_printf(out, "  %s", left);
+	if (width >= 26)
+		g_string_append_printf(out, "\n  %26s", "");
+	else
+		g_string_append_printf(out, "%*s", (gint)(26 - width), "");
+	g_string_append_printf(out, "  %s\n", right);
+}
+
+/**
+ * ticker_cli_command_help:
+ * @command: a command
+ *
+ * Returns: (transfer full): the help of `libreticker <command> --help`
+ */
+gchar *
+ticker_cli_command_help(
+	TickerCommand *command
+){
+	g_autofree gchar *words = NULL;
+	g_autoptr(GString) usage = NULL;
+	GPtrArray *params;
+	GString *out;
+	const gchar * const *examples;
+	gboolean any_option;
+	guint i;
+
+	words = g_strdelimit(g_strdup(ticker_command_get_name(command)), ".", ' ');
+	params = ticker_command_get_params(command);
+
+	/* usage: options first, then the positional parameters */
+	usage = g_string_new(NULL);
+	g_string_append_printf(usage, "libreticker %s", words);
+	any_option = FALSE;
+	for (i = 0; i < params->len; i++)
+		if ((ticker_param_get_flags(g_ptr_array_index(params, i)) & TICKER_PARAM_FLAG_POSITIONAL) == 0)
+			any_option = TRUE;
+	if (any_option)
+		g_string_append(usage, " [OPTIONS]");
+	for (i = 0; i < params->len; i++) {
+		GParamSpec *pspec = g_ptr_array_index(params, i);
+		TickerParamFlags flags = ticker_param_get_flags(pspec);
+		g_autofree gchar *upper = NULL;
+
+		if ((flags & TICKER_PARAM_FLAG_POSITIONAL) == 0)
+			continue;
+		upper = g_ascii_strup(g_param_spec_get_name(pspec), -1);
+		g_string_append_printf(usage, (flags & TICKER_PARAM_FLAG_REQUIRED) ? " %s%s" : " [%s%s]",
+			upper, G_PARAM_SPEC_VALUE_TYPE(pspec) == G_TYPE_STRV ? "..." : "");
+	}
+
+	out = g_string_new(NULL);
+	g_string_append_printf(out, "Usage: %s\n\n%s\n", usage->str, ticker_command_get_summary(command));
+	if (ticker_command_get_description(command) != NULL)
+		g_string_append_printf(out, "\n%s\n", ticker_command_get_description(command));
+
+	if (params->len > 0) {
+		g_string_append(out, "\nArguments:\n");
+		for (i = 0; i < params->len; i++) {
+			GParamSpec *pspec = g_ptr_array_index(params, i);
+			TickerParamFlags flags = ticker_param_get_flags(pspec);
+			g_autofree gchar *name = option_name(pspec);
+			g_autofree gchar *left = NULL;
+			g_autofree gchar *def = default_text(pspec);
+			g_autoptr(GString) right = g_string_new(g_param_spec_get_blurb(pspec));
+
+			if (G_PARAM_SPEC_VALUE_TYPE(pspec) == G_TYPE_BOOLEAN)
+				left = g_strdup_printf("--%s", name);
+			else if ((flags & TICKER_PARAM_FLAG_POSITIONAL) != 0)
+				left = g_strdup_printf("[--%s] %s", name, value_placeholder(pspec));
+			else
+				left = g_strdup_printf("--%s %s", name, value_placeholder(pspec));
+			if (flags & TICKER_PARAM_FLAG_REQUIRED)
+				g_string_append(right, " (required)");
+			if (G_TYPE_IS_ENUM(G_PARAM_SPEC_VALUE_TYPE(pspec))) {
+				GEnumClass *klass = g_type_class_ref(G_PARAM_SPEC_VALUE_TYPE(pspec));
+				guint j;
+
+				g_string_append(right, "; one of:");
+				for (j = 0; j < klass->n_values; j++)
+					g_string_append_printf(right, " %s", klass->values[j].value_nick);
+				g_type_class_unref(klass);
+			}
+			if (def != NULL)
+				g_string_append_printf(right, " [default: %s]", def);
+			append_help_line(out, left, right->str);
+		}
+	}
+
+	examples = ticker_command_get_examples(command);
+	if (examples[0] != NULL) {
+		g_string_append(out, "\nExamples:\n");
+		for (i = 0; examples[i] != NULL; i++)
+			g_string_append_printf(out, "  %s\n", examples[i]);
+	}
+	g_string_append(out,
+		"\nGlobal options (before the command): --format text|yaml|json|csv, --database FILE,\n"
+		"--config FILE, --demo, --no-demo, --yes, --quiet. See 'libreticker --help'.\n");
+	return g_string_free(out, FALSE);
+}
+
+/**
+ * ticker_cli_overview:
+ * @registry: the commands
+ *
+ * Returns: (transfer full): every command by category, for --help
+ */
+gchar *
+ticker_cli_overview(
+	TickerCommandRegistry *registry
+){
+	g_autoptr(GPtrArray) commands = NULL;
+	GString *out;
+	guint i;
+
+	commands = ticker_command_registry_list(registry);
+	out = g_string_new("Commands:\n");
+	for (i = 0; i < commands->len; i++) {
+		TickerCommand *command = g_ptr_array_index(commands, i);
+		g_autofree gchar *words = g_strdelimit(g_strdup(ticker_command_get_name(command)), ".", ' ');
+
+		append_help_line(out, words, ticker_command_get_summary(command));
+	}
+	g_string_append(out,
+		"\nRun 'libreticker COMMAND --help' for a command's arguments and examples.\n"
+		"\nExamples:\n"
+		"  libreticker quote get SCHD O KO\n"
+		"  libreticker dividends list O --from -2y\n"
+		"  libreticker history get VOO --from -5y --format csv > voo.csv\n"
+		"  libreticker --format json fundamentals get JNJ\n"
+		"  libreticker command describe quote.get --schema\n");
+	return g_string_free(out, FALSE);
+}
+
+/**
+ * ticker_cli_exit_code:
+ * @error: (nullable): why a command failed
+ *
+ * Returns: the exit status for @error (see the TICKER_CLI_EXIT_* values)
+ */
+gint
+ticker_cli_exit_code(
+	const GError *error
+){
+	if (error == NULL)
+		return TICKER_CLI_EXIT_OK;
+	if (error->domain == G_OPTION_ERROR)
+		return TICKER_CLI_EXIT_USAGE;
+	if (error->domain != TICKER_ERROR)
+		return TICKER_CLI_EXIT_FAILED;
+	switch ((TickerError)error->code) {
+	case TICKER_ERROR_INVALID_ARGUMENT:
+		return TICKER_CLI_EXIT_USAGE;
+	case TICKER_ERROR_NOT_FOUND:
+		return TICKER_CLI_EXIT_NOT_FOUND;
+	case TICKER_ERROR_NETWORK:
+	case TICKER_ERROR_RATE_LIMITED:
+	case TICKER_ERROR_AUTH:
+	case TICKER_ERROR_UNSUPPORTED:
+		return TICKER_CLI_EXIT_PROVIDER;
+	case TICKER_ERROR_CONFIRMATION_REQUIRED:
+		return TICKER_CLI_EXIT_CONFIRMATION;
+	case TICKER_ERROR_CONFIG:
+	case TICKER_ERROR_STORE:
+	case TICKER_ERROR_IO:
+		return TICKER_CLI_EXIT_SETUP;
+	case TICKER_ERROR_FAILED:
+	case TICKER_ERROR_CONFLICT:
+	case TICKER_ERROR_CURRENCY_MISMATCH:
+	case TICKER_ERROR_OVERFLOW:
+	case TICKER_ERROR_PARSE:
+	case TICKER_ERROR_CANCELLED:
+	case TICKER_ERROR_QUERY:
+		break;
+	}
+	return TICKER_CLI_EXIT_FAILED;
+}

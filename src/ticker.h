@@ -19,6 +19,34 @@
 #include "ticker-types.h"
 #include "ticker-error.h"
 
+#include "value/ticker-day.h"
+#include "value/ticker-decimal.h"
+#include "value/ticker-money.h"
+
+#include "instrument/ticker-instrument.h"
+#include "instrument/ticker-instruments.h"
+
+#include "market/ticker-market.h"
+
+#include "provider/ticker-provider.h"
+#include "provider/ticker-local-provider.h"
+#include "providers/ticker-fixture-provider.h"
+#include "providers/ticker-demo-provider.h"
+
+#include "store/ticker-store.h"
+
+#include "config/ticker-config.h"
+
+#include "market/ticker-market-service.h"
+
+#include "command/ticker-command-result.h"
+#include "command/ticker-command.h"
+#include "command/ticker-command-request.h"
+#include "command/ticker-command-invocation.h"
+#include "command/ticker-command-registry.h"
+
+#include "core/ticker-context.h"
+
 #undef TICKER_INSIDE
 
 #endif /* TICKER_H */

@@ -15,6 +15,14 @@
 
 G_BEGIN_DECLS
 
+/* the command system and the context refer to each other */
+typedef struct _TickerContext TickerContext;
+typedef struct _TickerCommand TickerCommand;
+typedef struct _TickerCommandInvocation TickerCommandInvocation;
+typedef struct _TickerCommandRegistry TickerCommandRegistry;
+typedef struct _TickerCommandRequest TickerCommandRequest;
+typedef struct _TickerCommandResult TickerCommandResult;
+
 G_END_DECLS
 
 #endif /* TICKER_TYPES_H */

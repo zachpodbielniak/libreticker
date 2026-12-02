@@ -4,4 +4,8 @@
 Each guide is added in the same change as the feature it describes; the [[file:../dev/roadmap.org][roadmap]] lists what is coming.
 
 * Guides
-- [[file:cli.org][The command-line client]]
+- [[file:getting-started.org][Getting started]] -- build, first commands, the demo market.
+- [[file:cli.org][The command-line client]] -- syntax, output formats, exit statuses.
+- [[file:configuration.org][Configuration]] -- config.yaml, API keys, cache lifetimes.
+- [[file:providers.org][Data providers]] -- where market data comes from; the fixture file format.
+- [[file:dividends.org][Dividends]] -- what is recorded about every payment.

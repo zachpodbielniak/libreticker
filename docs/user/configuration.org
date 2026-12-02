@@ -1,0 +1,49 @@
+#+title: Configuration
+#+description: config.yaml, API keys, provider order and cache lifetimes
+
+libreticker reads =~/.config/libreticker/config.yaml= (=$XDG_CONFIG_HOME/libreticker/config.yaml=), or the file named by =$LIBRETICKER_CONFIG= or =--config=. The file is optional and every key in it is optional. An unknown key or a malformed value is an error that names the key, so a typo never silently leaves a setting at its default. =libreticker config show= prints the effective configuration, defaults included.
+
+* Example
+#+begin_src yaml
+database: ~/.local/share/libreticker/ticker.db
+base_currency: USD
+theme: catppuccin-mocha
+demo: false
+user_agent: "libreticker you@example.com"   # SEC EDGAR asks for a contact
+providers:
+  order: [yahoo, stooq]          # asked in this order for everything...
+  dividends: [alphavantage, yahoo]   # ...unless a capability has its own list
+  fixture_directory: ~/.config/libreticker/fixtures
+cache:                           # seconds cached data stays fresh
+  quote: 60
+  history: 43200
+#+end_src
+
+* Keys
+| Key                           | Default                                   | Meaning                                                    |
+|-------------------------------+-------------------------------------------+------------------------------------------------------------|
+| =database=                    | =~/.local/share/libreticker/ticker.db=    | The SQLite database; =~= is expanded                        |
+| =base_currency=               | =USD=                                     | The currency totals are shown in                           |
+| =theme=                       | =catppuccin-mocha=                        | The colour theme of the TUI, GTK client and charts         |
+| =demo=                        | =true= (until real providers ship)        | Serve the synthetic demo market before other providers     |
+| =user_agent=                  | =libreticker/VERSION=                     | The HTTP User-Agent providers send                          |
+| =providers.order=             | =[fixture]=                               | Providers to ask, in order, for every capability           |
+| =providers.<capability>=      | (the default order)                       | The order for one capability                               |
+| =providers.fixture_directory= | =~/.config/libreticker/fixtures=          | Where the fixture provider reads its files                 |
+| =cache.<capability>=          | see below                                 | Seconds before cached data is fetched again (0: always)    |
+
+Capabilities are =quote=, =history=, =dividends=, =splits=, =fundamentals=, =metrics=, =profile= and =search=. Default cache lifetimes: quote 60 s, history 12 h, dividends 24 h, splits and metrics and profiles 7 days, fundamentals 24 h; searches are never cached.
+
+* How providers are asked
+For each request, libreticker answers from its cache while the data is fresh. Otherwise it asks each provider in the configured order, moving on when one does not have the capability, does not know the symbol, is rate limited, unreachable, or refuses the credentials. The first answer is cached. When every provider fails, data cached earlier is shown rather than nothing; when there is none, the error lists what each provider said.
+
+* API keys
+Keys never go in =config.yaml=. They are read from, in order:
+
+1. =LIBRETICKER_<PROVIDER>_KEY= in the environment (the provider name in capitals, =-= as =_=), e.g. =LIBRETICKER_ALPHAVANTAGE_KEY=.
+2. =~/.config/libreticker/secrets.yaml=, one =provider: key= per line. The file must not be readable by other users (=chmod 600=); if it is, it is ignored with a warning.
+
+#+begin_src yaml
+alphavantage: YOUR-KEY
+finnhub: YOUR-KEY
+#+end_src

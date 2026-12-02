@@ -2,14 +2,20 @@
 /*
  * main.c - libreticker, the command-line client.
  *
- * The CLI is a thin shell over libticker: process options are parsed here,
- * everything else is a library call.
+ *   libreticker [GLOBAL OPTIONS] COMMAND WORDS [ARGUMENTS]
+ *
+ * Global options come first and are parsed by GOptionContext; the rest is
+ * a command from the registry, parsed by ticker-cli.c. Results go to
+ * stdout in the chosen format (text on a terminal, YAML otherwise);
+ * warnings and errors go to stderr; the exit status says what failed.
  */
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 
-#include <ticker.h>
+#include "ticker-cli.h"
 
 #define LIBRETICKER_LICENSE_TEXT \
 	"libreticker - track stocks, dividends, accounts and portfolios\n" \
@@ -28,50 +34,215 @@
 	"You should have received a copy of the GNU Affero General Public License\n" \
 	"along with this program.  If not, see <https://www.gnu.org/licenses/>.\n"
 
-#define LIBRETICKER_EXAMPLES \
-	"Examples:\n" \
-	"  libreticker --version\n" \
-	"  libreticker --license\n"
-
-/* process-wide option values, filled by GOptionContext */
+/* global option values, filled by GOptionContext */
 static gboolean opt_version = FALSE;
 static gboolean opt_license = FALSE;
+static gboolean opt_yes = FALSE;
+static gboolean opt_quiet = FALSE;
+static gboolean opt_demo = FALSE;
+static gboolean opt_no_demo = FALSE;
+static gchar *opt_format = NULL;
+static gchar *opt_database = NULL;
+static gchar *opt_config = NULL;
 
 static GOptionEntry option_entries[] = {
 	{ "version", 'V', 0, G_OPTION_ARG_NONE, &opt_version,
 	  "Print the version and exit", NULL },
 	{ "license", 0, 0, G_OPTION_ARG_NONE, &opt_license,
 	  "Print the license (AGPL-3.0-or-later) and exit", NULL },
+	{ "format", 'f', 0, G_OPTION_ARG_STRING, &opt_format,
+	  "Output format: text, yaml, json or csv (default: text on a terminal, yaml otherwise)",
+	  "FORMAT" },
+	{ "database", 0, 0, G_OPTION_ARG_FILENAME, &opt_database,
+	  "Use this database instead of the configured one", "FILE" },
+	{ "config", 0, 0, G_OPTION_ARG_FILENAME, &opt_config,
+	  "Read this configuration file", "FILE" },
+	{ "demo", 0, 0, G_OPTION_ARG_NONE, &opt_demo,
+	  "Serve the synthetic demo market first", NULL },
+	{ "no-demo", 0, 0, G_OPTION_ARG_NONE, &opt_no_demo,
+	  "Do not serve the demo market", NULL },
+	{ "yes", 'y', 0, G_OPTION_ARG_NONE, &opt_yes,
+	  "Confirm a command that deletes or overwrites data", NULL },
+	{ "quiet", 'q', 0, G_OPTION_ARG_NONE, &opt_quiet,
+	  "Do not print warnings", NULL },
 	{ NULL, 0, 0, G_OPTION_ARG_NONE, NULL, NULL, NULL }
 };
+
+/* global options that take a value, to find where the command starts */
+static gboolean
+takes_value(
+	const gchar *word
+){
+	static const gchar *with_value[] = {
+		"--format", "-f", "--database", "--config", NULL
+	};
+
+	return g_strv_contains(with_value, word);
+}
+
+/*
+ * split_argv:
+ * The leading global options (with argv[0]) in @globals, the command
+ * words and arguments in @words.
+ */
+static void
+split_argv(
+	gint        argc,
+	gchar     **argv,
+	GPtrArray  *globals,
+	GPtrArray  *words
+){
+	gint i;
+
+	g_ptr_array_add(globals, g_strdup(argv[0]));
+	for (i = 1; i < argc && argv[i][0] == '-' && strcmp(argv[i], "--") != 0; i++) {
+		g_ptr_array_add(globals, g_strdup(argv[i]));
+		if (takes_value(argv[i]) && i + 1 < argc)
+			g_ptr_array_add(globals, g_strdup(argv[++i]));
+	}
+	if (i < argc && strcmp(argv[i], "--") == 0)
+		i++;
+	for (; i < argc; i++)
+		g_ptr_array_add(words, g_strdup(argv[i]));
+	g_ptr_array_add(globals, NULL);
+	g_ptr_array_add(words, NULL);
+}
+
+/* the output format: the option, else text on a terminal, YAML otherwise */
+static gboolean
+choose_format(
+	TickerOutputFormat  *format,
+	GError             **error
+){
+	if (opt_format == NULL) {
+		*format = isatty(STDOUT_FILENO) ? TICKER_OUTPUT_FORMAT_TEXT : TICKER_OUTPUT_FORMAT_YAML;
+		return TRUE;
+	}
+	if (!ticker_output_format_from_string(opt_format, format)) {
+		g_set_error(error, G_OPTION_ERROR, G_OPTION_ERROR_BAD_VALUE,
+			"--format must be text, yaml, json or csv, not '%s'", opt_format);
+		return FALSE;
+	}
+	return TRUE;
+}
+
+/* prints an error the way every failure is printed */
+static gint
+fail(
+	const GError *error
+){
+	g_printerr("libreticker: %s\n", error->message);
+	return ticker_cli_exit_code(error);
+}
 
 int
 main(
 	int    argc,
 	char **argv
 ){
-	g_autoptr(GOptionContext) context = NULL;
+	g_autoptr(GOptionContext) options = NULL;
+	g_autoptr(GPtrArray) globals = NULL;
+	g_autoptr(GPtrArray) words = NULL;
 	g_autoptr(GError) error = NULL;
+	g_autoptr(TickerConfig) config = NULL;
+	g_autoptr(TickerContext) context = NULL;
+	g_autoptr(TickerCommandRegistry) registry = NULL;
+	g_autoptr(TickerCommandResult) result = NULL;
+	g_autofree gchar *overview = NULL;
+	g_autofree gchar *output = NULL;
+	TickerCliParse parse;
+	TickerOutputFormat format;
+	const gchar * const *warnings;
+	gchar **global_argv;
+	gint global_argc;
+	guint i;
 
-	context = g_option_context_new("- track stocks, dividends and portfolios");
-	g_option_context_add_main_entries(context, option_entries, NULL);
-	g_option_context_set_description(context, LIBRETICKER_EXAMPLES);
+	/* the command catalogue does not need a database: build it alone for
+	 * help, so --help works without configuration */
+	registry = ticker_command_registry_new();
+	ticker_command_registry_add_builtin(registry);
 
-	if (!g_option_context_parse(context, &argc, &argv, &error)) {
-		g_printerr("libreticker: %s\n", error->message);
-		return 2;
+	globals = g_ptr_array_new_with_free_func(g_free);
+	words = g_ptr_array_new_with_free_func(g_free);
+	split_argv(argc, argv, globals, words);
+
+	overview = ticker_cli_overview(registry);
+	options = g_option_context_new("COMMAND [ARGUMENTS] - track stocks, dividends and portfolios");
+	g_option_context_add_main_entries(options, option_entries, NULL);
+	g_option_context_set_description(options, overview);
+	/* GOptionContext removes what it parses from the array it is given;
+	 * give it a copy of the pointers so @globals still owns every string */
+	global_argv = g_memdup2(globals->pdata, globals->len * sizeof(gchar *));
+	global_argc = (gint)globals->len - 1;
+	if (!g_option_context_parse(options, &global_argc, &global_argv, &error)) {
+		g_free(global_argv);
+		return fail(error);
 	}
+	if (global_argc > 1) {
+		g_set_error(&error, G_OPTION_ERROR, G_OPTION_ERROR_FAILED,
+			"unexpected '%s' among the global options", global_argv[1]);
+		g_free(global_argv);
+		return fail(error);
+	}
+	g_free(global_argv);
 
 	if (opt_version) {
-		g_print("libreticker %s (%s)\n", ticker_version_string(),
-			ticker_version_git_sha());
-		return 0;
+		g_print("libreticker %s (%s)\n", ticker_version_string(), ticker_version_git_sha());
+		return TICKER_CLI_EXIT_OK;
 	}
 	if (opt_license) {
 		fputs(LIBRETICKER_LICENSE_TEXT, stdout);
-		return 0;
+		return TICKER_CLI_EXIT_OK;
+	}
+	if (!choose_format(&format, &error))
+		return fail(error);
+
+	/* the command, or help */
+	if (!ticker_cli_parse(registry, (const gchar * const *)words->pdata, &parse, &error))
+		return fail(error);
+	if (parse.help_command != NULL) {
+		g_autofree gchar *help = ticker_cli_command_help(parse.help_command);
+
+		fputs(help, stdout);
+		ticker_cli_parse_clear(&parse);
+		return TICKER_CLI_EXIT_OK;
+	}
+	if (parse.request == NULL) {
+		g_autofree gchar *help = g_option_context_get_help(options, TRUE, NULL);
+
+		fputs(help, stdout);
+		return TICKER_CLI_EXIT_OK;
 	}
 
-	g_printerr("libreticker: nothing to do; see --help\n");
-	return 2;
+	/* configuration, then the context, then the command */
+	config = opt_config != NULL ? ticker_config_load(opt_config, &error) :
+		ticker_config_load_default(&error);
+	if (config == NULL) {
+		ticker_cli_parse_clear(&parse);
+		return fail(error);
+	}
+	if (opt_database != NULL)
+		ticker_config_set_database(config, opt_database);
+	if (opt_demo)
+		ticker_config_set_demo(config, TRUE);
+	if (opt_no_demo)
+		ticker_config_set_demo(config, FALSE);
+	context = ticker_context_new(config, &error);
+	if (context == NULL) {
+		ticker_cli_parse_clear(&parse);
+		return fail(error);
+	}
+
+	ticker_command_request_set_confirmed(parse.request, opt_yes);
+	result = ticker_context_invoke_sync(context, parse.request, NULL, &error);
+	ticker_cli_parse_clear(&parse);
+	if (result == NULL)
+		return fail(error);
+
+	warnings = ticker_command_result_get_warnings(result);
+	for (i = 0; !opt_quiet && warnings[i] != NULL; i++)
+		g_printerr("warning: %s\n", warnings[i]);
+	output = ticker_command_result_format(result, format);
+	fputs(output, stdout);
+	return TICKER_CLI_EXIT_OK;
 }

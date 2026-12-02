@@ -4,5 +4,9 @@
 * Guides
 - [[file:building.org][Building]] -- dependencies, Fedora packages, make targets.
 - [[file:architecture.org][Architecture]] -- the library, the command system and the clients.
+- [[file:values.org][Exact values]] -- decimals, money and days.
+- [[file:command-system.org][The command system]] -- declaring, invoking and presenting commands.
+- [[file:adding-a-provider.org][Adding a data provider]] -- the provider contract and the market service.
+- [[file:storage.org][Storage and migrations]] -- the SQLite schema through orm-glib.
 - [[file:testing.org][Testing]] -- the hermetic suite, live tests, sanitizers.
 - [[file:roadmap.org][Roadmap]] -- milestones and the versions they release.

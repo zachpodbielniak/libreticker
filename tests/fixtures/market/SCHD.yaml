@@ -1,0 +1,11 @@
+name: Schwab US Dividend Equity ETF
+kind: fund
+fund_kind: etf
+exchange: NYSE Arca
+bars:
+  - 2026-11-25,27.00,27.20,26.90,27.10
+  - 2026-11-26,27.10,27.30,27.00,27.25
+dividends:
+  - { ex: 2026-09-24, pay: 2026-09-29, amount: "0.2602", frequency: quarterly }
+splits:
+  - { day: 2024-10-11, ratio: "3:1" }

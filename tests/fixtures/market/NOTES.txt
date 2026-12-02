@@ -1,0 +1,1 @@
+Not a fixture: files without a .yaml or .yml suffix are ignored.

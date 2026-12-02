@@ -125,6 +125,36 @@ static const gchar migration_3_up[] =
 static const gchar migration_3_down[] =
 	"DROP TABLE holdings_reported; DROP TABLE transactions; DROP TABLE imports; DROP TABLE accounts;";
 
+/* 4: watchlists, portfolios, tags and saved screens */
+static const gchar migration_4_up[] =
+	"CREATE TABLE watchlists ("
+	"  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, notes TEXT, created_at INTEGER NOT NULL);"
+	"CREATE TABLE watchlist_items ("
+	"  watchlist_id INTEGER NOT NULL, symbol TEXT NOT NULL, position INTEGER NOT NULL,"
+	"  note TEXT, target_price INTEGER, added INTEGER NOT NULL,"
+	"  PRIMARY KEY (watchlist_id, symbol));"
+	"CREATE TABLE portfolios ("
+	"  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, description TEXT, created_at INTEGER NOT NULL);"
+	"CREATE TABLE portfolio_accounts ("
+	"  portfolio_id INTEGER NOT NULL, account_id INTEGER NOT NULL, PRIMARY KEY (portfolio_id, account_id));"
+	"CREATE TABLE portfolio_holdings ("
+	"  portfolio_id INTEGER NOT NULL, symbol TEXT NOT NULL, quantity INTEGER NOT NULL, cost INTEGER,"
+	"  PRIMARY KEY (portfolio_id, symbol));"
+	"CREATE TABLE portfolio_targets ("
+	"  portfolio_id INTEGER NOT NULL, sleeve TEXT NOT NULL, weight REAL NOT NULL, selector TEXT NOT NULL,"
+	"  position INTEGER NOT NULL, PRIMARY KEY (portfolio_id, sleeve));"
+	"CREATE TABLE tags ("
+	"  symbol TEXT NOT NULL, tag TEXT NOT NULL, source TEXT NOT NULL, noted_at INTEGER NOT NULL,"
+	"  PRIMARY KEY (symbol, tag, source));"
+	"CREATE INDEX tags_by_tag ON tags (tag);"
+	"CREATE TABLE screens ("
+	"  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, description TEXT, query TEXT NOT NULL,"
+	"  updated_at INTEGER NOT NULL);";
+
+static const gchar migration_4_down[] =
+	"DROP TABLE screens; DROP TABLE tags; DROP TABLE portfolio_targets; DROP TABLE portfolio_holdings;"
+	"DROP TABLE portfolio_accounts; DROP TABLE portfolios; DROP TABLE watchlist_items; DROP TABLE watchlists;";
+
 /*
  * migrate:
  * Applies every pending migration.
@@ -137,7 +167,7 @@ migrate(
 	g_autoptr(OrmMigrator) migrator = NULL;
 	g_autoptr(GArray) applied = NULL;
 	g_autoptr(GArray) pending = NULL;
-	OrmMigration *migrations[3];
+	OrmMigration *migrations[4];
 	GError *cause;
 	gboolean ok;
 	guint i;
@@ -145,6 +175,7 @@ migrate(
 	migrations[0] = orm_migration_new(1, "market data cache", migration_1_up, migration_1_down);
 	migrations[1] = orm_migration_new(2, "dividend merge notes", migration_2_up, migration_2_down);
 	migrations[2] = orm_migration_new(3, "accounts and transactions", migration_3_up, migration_3_down);
+	migrations[3] = orm_migration_new(4, "watchlists, portfolios, tags, screens", migration_4_up, migration_4_down);
 
 	cause = NULL;
 	migrator = orm_migrator_new(self->connection, (OrmMigration * const *)migrations,

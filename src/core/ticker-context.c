@@ -9,6 +9,7 @@
 
 #include "ticker.h"
 #include "../import/ticker-import-private.h"
+#include "../portfolio/ticker-classifier-private.h"
 #include "../command/ticker-commands-private.h"
 #include "../theme/ticker-theme-private.h"
 #include "../dashboard/ticker-widget-private.h"
@@ -93,7 +94,10 @@ struct _TickerContext
 	gulong                 updated_handler;
 	TickerLedger          *ledger;
 	gulong                 ledger_handler;
+	TickerCollections     *collections;
+	gulong                 collections_handler;
 	GPtrArray             *importers;       /* loaded on first use */
+	GPtrArray             *classifiers;     /* loaded on first use */
 };
 
 G_DEFINE_FINAL_TYPE(TickerContext, ticker_context, G_TYPE_OBJECT)
@@ -120,7 +124,12 @@ ticker_context_dispose(
 		g_signal_handler_disconnect(self->ledger, self->ledger_handler);
 	self->ledger_handler = 0;
 	g_clear_object(&self->ledger);
+	if (self->collections != NULL && self->collections_handler != 0)
+		g_signal_handler_disconnect(self->collections, self->collections_handler);
+	self->collections_handler = 0;
+	g_clear_object(&self->collections);
 	g_clear_pointer(&self->importers, g_ptr_array_unref);
+	g_clear_pointer(&self->classifiers, g_ptr_array_unref);
 	g_clear_object(&self->commands);
 	g_clear_pointer(&self->lql, g_object_unref);
 	g_clear_pointer(&self->themes, g_ptr_array_unref);
@@ -221,6 +230,22 @@ add_http_provider(
 	g_object_unref(provider);
 }
 
+/* watchlists, portfolios, tags or screens changed: a DATA_CHANGED event
+ * whose detail says which */
+static void
+on_collections_changed(
+	TickerCollections *collections,
+	const gchar       *what,
+	gpointer           user_data
+){
+	TickerContext *self = user_data;
+	g_autoptr(TickerEvent) event = NULL;
+
+	(void)collections;
+	event = ticker_event_new(TICKER_EVENT_DATA_CHANGED, NULL, what);
+	ticker_context_emit_event(self, event);
+}
+
 /* accounts or transactions changed: a DATA_CHANGED event, detail "ledger" */
 static void
 on_ledger_changed(
@@ -282,6 +307,9 @@ ticker_context_new(
 
 	self->ledger = ticker_ledger_new(self->store);
 	self->ledger_handler = g_signal_connect(self->ledger, "changed", G_CALLBACK(on_ledger_changed), self);
+	self->collections = ticker_collections_new(self->store);
+	self->collections_handler = g_signal_connect(self->collections, "changed", G_CALLBACK(on_collections_changed),
+		self);
 
 	self->commands = ticker_command_registry_new();
 	ticker_commands_register_builtin(self->commands);
@@ -623,6 +651,21 @@ ticker_context_get_catalog_problems(
 }
 
 /**
+ * ticker_context_get_collections:
+ * @self: a context
+ *
+ * Returns: (transfer none): the watchlists, portfolios, tags and screens
+ */
+TickerCollections *
+ticker_context_get_collections(
+	TickerContext *self
+){
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+
+	return self->collections;
+}
+
+/**
  * ticker_context_get_ledger:
  * @self: a context
  *
@@ -635,6 +678,41 @@ ticker_context_get_ledger(
 	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
 
 	return self->ledger;
+}
+
+/* the classifiers: dividends, profiles, then the tag lists */
+static GPtrArray *
+classifiers(
+	TickerContext *self
+){
+	if (self->classifiers == NULL) {
+		g_autofree gchar *dir = user_catalog_dir(self, "tags");
+
+		self->classifiers = ticker_classifiers_load(dir, self->problems);
+	}
+	return self->classifiers;
+}
+
+/**
+ * ticker_context_list_classifiers:
+ * @self: a context
+ *
+ * Returns: (transfer container) (element-type TickerClassifier): every
+ *   classifier: dividends, profiles, then the tag lists
+ */
+GPtrArray *
+ticker_context_list_classifiers(
+	TickerContext *self
+){
+	GPtrArray *list;
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+
+	list = g_ptr_array_new_with_free_func(g_object_unref);
+	for (i = 0; i < classifiers(self)->len; i++)
+		g_ptr_array_add(list, g_object_ref(g_ptr_array_index(classifiers(self), i)));
+	return list;
 }
 
 /* the importers: the built-in ones, then those described in YAML */

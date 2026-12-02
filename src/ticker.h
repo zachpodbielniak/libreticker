@@ -44,6 +44,9 @@
 #include "ledger/ticker-ledger-types.h"
 #include "import/ticker-importer.h"
 #include "ledger/ticker-ledger.h"
+#include "portfolio/ticker-collections.h"
+#include "portfolio/ticker-classifier.h"
+#include "portfolio/ticker-valuation.h"
 
 #include "store/ticker-store.h"
 

@@ -1,0 +1,75 @@
+#+title: The terminal client
+#+description: libreticker-tui: dashboards as text charts and tables, the Query page, and every command on a ':' line
+
+* Synopsis
+#+begin_src sh
+libreticker-tui                                         # the market overview
+libreticker-tui --page dashboard:income --theme nord
+libreticker-tui --page dashboard:instrument --param symbol=VICI
+libreticker-tui --command "quote get KO O"              # open on a command's answer
+libreticker-tui --demo --page dashboard:strategy-lab --snapshot - --size 160x50
+#+end_src
+
+* The screen
+A header line, the pages on the left (dashboards, then Query and Help; =s= hides them), the page, and a bottom line for the ':' command line, a status, or the keys. Every dashboard is the same as in the GTK client and on the command line ([[file:dashboards.org][dashboards]]): its title, description and parameters, then its widgets as cards in columns -- four on a wide terminal, two on a middling one, one on a narrow one. Cards draw their result in characters:
+- *charts* with LQL's text canvas: Braille dots for lines, blocks for bars, a legend, axes, forecast bands;
+- *tables* fitted to the card, numbers right-aligned and formatted as the widget says (money, percent, ...), changes and gains in the theme's gain and loss colours;
+- *stats* as figures with their change beside them.
+Colours come from the theme (=t= cycles, =:theme NAME= picks): the nearest of the 256 xterm colours on a 256-colour terminal, the eight basic ones otherwise. On a terminal whose locale is not UTF-8 everything is drawn in ASCII.
+
+* Keys
+| Key                        | Does                                                         |
+|----------------------------+--------------------------------------------------------------|
+| =Tab=, =Shift+Tab=         | the next, previous card (on other pages: the next page)      |
+| =Enter=                    | zoom the card to the whole page; =Enter= or =Esc= returns     |
+| =l=                        | the card's LQL, to read and copy (=Esc= closes)              |
+| =j=, =k=, arrows           | scroll the page; in a zoomed table or a result, its rows     |
+| =Space=, =PgDn=, =PgUp=, =g= | scroll a screen, to the top                                 |
+| =[=, =]=, =1=-=9=           | the previous, next, n-th page                                |
+| =/=                        | the Query page                                               |
+| =:=                        | the command line                                             |
+| =r=                        | run the cards again                                          |
+| =t=                        | the next theme                                               |
+| =s=                        | show or hide the page list                                   |
+| =?=                        | help                                                         |
+| =q=, =Ctrl+C=              | quit                                                         |
+
+* The ':' command line
+Any libreticker command, typed as after =libreticker= on the command line -- the same parser reads both:
+#+begin_example
+:quote get KO O
+:dividends list O --from -2y
+:portfolio drift Bridge
+:strategy compare 30-30-30-10 sp500 --target-income 40000
+:help                          every command
+:help quote get                one command's arguments and examples
+:watchlist delete Old --yes    --yes confirms what cannot be undone
+#+end_example
+A table, record or text answer opens the result page (=Esc= returns); a one-line answer ("saved ...") and errors show on the bottom line. =Up= and =Down= walk back through what was typed. The TUI's own:
+| Line                     | Does                                            |
+|--------------------------+-------------------------------------------------|
+| =:page dashboard:income= | opens a page (=query=, =help= too)              |
+| =:param symbol=KO=       | sets a parameter of the dashboard shown (a list comma-separated: =:param symbols=O,MAIN=) |
+| =:theme nord=            | switches theme                                  |
+| =:refresh=               | runs the cards again                            |
+| =:q=, =:quit=            | quits                                           |
+
+* The Query page
+=/= opens a one-line LQL editor; =Enter= runs the query, and its result appears below: a chart when it ends in a =chart= stage, a table otherwise (=Up=/=Down= scroll it). =Ctrl+U= clears to the start, =Ctrl+W= deletes a word, =Home=/=End= and arrows move. =Esc= returns to the dashboard.
+
+* Snapshots
+=--snapshot FILE= draws one frame once every card has finished -- no terminal needed -- into =FILE= (=-= for standard output) as plain text, with =--ansi= in 24-bit colour; =--size COLUMNSxROWS= sets its size (120x40 by default), =--ascii= draws without box or block characters. =make screenshots= writes snapshots of every page into =build/<type>/screenshots/tui_*.txt= and =.ansi=.
+
+* Options
+| Option                    | Effect                                                       |
+|---------------------------+--------------------------------------------------------------|
+| =--page PAGE=             | open =dashboard:ID=, =query= or =help= first                  |
+| =--param NAME=VALUE=      | set a parameter of that dashboard (repeatable)               |
+| =--command LINE=          | run a ':' line first (repeatable)                            |
+| =--theme NAME=            | use this theme                                               |
+| =--database FILE=, =--config FILE= | as for the CLI ([[file:configuration.org][configuration]])  |
+| =--demo=, =--no-demo=     | serve the synthetic demo market, or not                      |
+| =--snapshot FILE=, =--size COLUMNSxROWS=, =--ansi=, =--ascii= | draw one frame (above) |
+| =--version=, =--license=, =-h= | the version, the AGPL-3.0-or-later license, help with examples |
+
+Without a terminal (stdin or stdout not one) and without =--snapshot=, it refuses with status 2 instead of drawing into a pipe. The terminal is restored on every way out: quitting, =Ctrl+C=, =SIGTERM=, =SIGHUP=.

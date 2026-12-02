@@ -49,7 +49,7 @@ Each archive is built by its own Makefile the first time it is needed; =make dep
 | =make cli=, =tui=, =gtk= | one client                                                   |
 | =make tests=        | builds and runs the hermetic suite (see [[file:testing.org][testing]])   |
 | =make test-live=    | opt-in tests against the real data providers                       |
-| =make screenshots=  | every page of the GTK client, drawn headless, into =build/<type>/screenshots/= |
+| =make screenshots=  | every page of the GTK client, drawn headless, and of the TUI, as text and ANSI, into =build/<type>/screenshots/= |
 | =make GIR=1 gir=    | =Ticker-1.0.gir= and =Ticker-1.0.typelib=                          |
 | =make install=      | installs under =PREFIX= (default =/usr/local=)                     |
 | =make show-config=  | what the configuration selected                                    |

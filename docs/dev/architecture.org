@@ -29,7 +29,7 @@ Everything that decides something lives in =libticker-1.0=. A client parses its 
 - *Sources* (=src/lql/ticker-lql.c=): one =LqlSource= class, =TickerMarketSource=, registered once per kind (=quotes=, =history=, =dividends=, =splits=, =fundamentals=, =profiles=, =metrics=, =universe=). A fetch resolves its symbols (arguments, list parameters, or a pushed-down =symbol == "X"= hint), asks =TickerMarketService= for each in turn on the caller's main context, and builds rows with the shared builders of =ticker-market-rows.c= -- the same rows the =quote get=, =history get= and =dividends list= commands return. =ticker_lql_run_async()= prepares and executes a query with a =$params= record; query errors carry LQL's formatted position. The [[file:../reference/lql.org][source reference]] lists every column.
 - *Catalogues* (=src/config/ticker-catalog.c=): themes, widgets and dashboards are YAML files, built in (compiled into a GResource from =data/=) and the user's (=~/.config/libreticker/<kind>/=); a user file replaces a built-in one with the same id. A file that fails is kept out and its problem collected; the list commands and the GTK client report it. =ticker_context_reload_catalogs()= reloads them (after =widget.copy=, for example) and emits a =data-changed= event with detail =catalogs=.
 - *Widgets* (=src/dashboard/ticker-widget.c=): =TickerWidget= and =TickerDashboard= are boxed records. =ticker_widget_bind_params()= resolves a widget's parameters with fixed precedence (widget default < dashboard < item < caller), and =ticker_widget_run_async()= runs the bound query. The =widget.*=, =dashboard.*= and =theme.*= commands expose all of it, so every client runs widgets the same way.
-- *Themes* (=src/theme/ticker-theme.c=): a =TickerTheme= palette projects onto LQL's chart theme (=ticker_theme_to_chart_theme()=), the GTK client's CSS and, later, the TUI's colour pairs.
+- *Themes* (=src/theme/ticker-theme.c=): a =TickerTheme= palette projects onto LQL's chart theme (=ticker_theme_to_chart_theme()=), the GTK client's CSS and the TUI's colour pairs.
 
 * Providers and dividends
 - *Web providers* (=src/providers/=) derive from =TickerHttpProvider= (=src/provider/=), which owns the HTTP session, the key, the rate limit, retries and status mapping; each adapter only builds URLs and parses answers. See [[file:adding-a-provider.org][adding a provider]].
@@ -56,6 +56,12 @@ Everything that decides something lives in =libticker-1.0=. A client parses its 
 - *Projections* (=ticker-projection.c=): =ticker_projection_run()= bootstraps a backtest's monthly returns with a seeded =GRand=.
 - *Forecasts* (=src/forecast/=): =ticker_forecast_query()= builds the LQL (series + =forecast=) for a metric; running it is running a query.
 - *LQL*: =ticker-lql-strategy.c= registers =strategies=, =backtest=, =strategy_compare= and =projection=; the =strategy.*= and =forecast.run= commands show their results through them (=--show-query= prints the query).
+
+* Typed commands
+=src/command/ticker-command-line.c= turns words into a request -- the command's words ("quote get" or "quote.get"), options, positional values, =--help= -- and writes a command's help and the overview, from the registry alone. The CLI's arguments and the TUI's ':' line use it, so every client that takes typed commands accepts exactly the same input; =ticker_command_line_split()= splits a typed line as a shell would.
+
+* The terminal client
+=clients/tui/= draws every frame into a =TickerTuiGrid= -- a rectangle of cells, each a character and a style -- with no terminal involved: =ticker-tui-app.c= holds the pages, cards (each running its widget asynchronously), the ':' line and the Query page; =ticker-tui-render.c= draws results (LQL's text chart canvas for charts, fitted tables, stat tiles). =ticker-tui-term.c= is the only ncurses code: it copies a grid to the screen, turns keys into =TickerTuiKey= values, and runs on the GLib main loop (stdin, =SIGWINCH= and quit signals through =g_unix_fd_add= / =g_unix_signal_add=). =--snapshot= writes a grid to a file, which is how the tests see the client.
 
 * The GTK client
 =clients/gtk/= is private code over the library; nothing in it decides anything:

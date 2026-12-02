@@ -21,6 +21,7 @@ libreticker portfolio drift Bridge              # each sleeve against its target
 libreticker screen run aristocrats-yield        # a saved LQL screen
 libreticker strategy compare 30-30-30-10 sp500 --monthly 2000 --target-income 40000
 libreticker forecast run KO --metric dividends  # five more years of dividends
+libreticker-tui --page dashboard:strategy-lab   # the same dashboards in a terminal
 libreticker-gtk                                 # dashboards, lookup, LQL widgets
 #+end_src
 

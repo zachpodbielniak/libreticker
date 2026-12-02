@@ -223,6 +223,7 @@ tests: $(TEST_BINS) $(CLIENT_BINS)
 		   XDG_CACHE_HOME=$$home/cache TICKER_TEST_LIVE=0 GSETTINGS_BACKEND=memory LIBRETICKER_NO_NETWORK=1 \
 		   LSAN_OPTIONS=suppressions=$(CURDIR)/tests/lsan.supp:print_suppressions=0 \
 		   TICKER_CLI=$(CURDIR)/$(CLI_BIN) $(if $(filter yes,$(GTK)),TICKER_GTK=$(CURDIR)/$(GTK_BIN)) \
+		   $(if $(filter yes,$(TUI)),TICKER_TUI=$(CURDIR)/$(TUI_BIN)) \
 		   $$run $$t $(TEST_ARGS) > $$t.log 2>&1; then \
 			pass=$$((pass + 1)); echo "  PASS    $$(basename $$t)"; \
 		else \
@@ -253,6 +254,21 @@ screenshots: $(CLIENT_BINS)
 			--screenshot $(CURDIR)/$$f > /dev/null || exit 1; \
 		echo "  SHOT    $$f"; \
 	done
+	$(if $(filter yes,$(TUI)),$(Q)home=$(CURDIR)/$(OUTDIR)/screenshots/home; \
+	for p in $(TUI_SNAPSHOT_PAGES); do \
+		f=$(OUTDIR)/screenshots/tui_$$(echo $$p | tr ':' '_'); \
+		for kind in txt ansi; do \
+			HOME=$$home XDG_CONFIG_HOME=$$home/config XDG_DATA_HOME=$$home/data XDG_CACHE_HOME=$$home/cache \
+			LIBRETICKER_NO_NETWORK=1 LIBRETICKER_DEMO_ANCHOR=2026-12-02 \
+			$(CURDIR)/$(TUI_BIN) --database :memory: --demo --page $$p --size 160x50 \
+				$$(test $$kind = ansi && echo --ansi) --snapshot $(CURDIR)/$$f.$$kind || exit 1; \
+		done; \
+		echo "  SHOT    $$f.txt"; \
+	done)
+
+# The TUI's snapshots need no display: plain text and ANSI colour.
+TUI_SNAPSHOT_PAGES := dashboard:overview dashboard:income dashboard:instrument dashboard:accounts \
+	dashboard:portfolio dashboard:watchlist dashboard:strategy-lab query help
 
 # Live tests reach the real providers. They are never part of `tests`:
 # every test that needs the network checks TICKER_TEST_LIVE and skips

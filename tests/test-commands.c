@@ -546,47 +546,47 @@ test_cli_parse(
 	static const gchar *extra[] = { "profile", "get", "O", "KO", NULL };
 	static const gchar *missing_value[] = { "history", "get", "KO", "--from", NULL };
 	static const gchar *unknown[] = { "quotes", "fetch", NULL };
-	TickerCliParse parse;
+	TickerCommandLine parse;
 	g_autoptr(GError) error = NULL;
 	gboolean is_text;
 	const GValue *value;
 
 	(void)data;
-	g_assert_true(ticker_cli_parse(fixture->registry, quote, &parse, &error));
+	g_assert_true(ticker_command_line_parse(fixture->registry, quote, "cli", &parse, &error));
 	g_assert_cmpstr(ticker_command_request_get_command(parse.request), ==, "quote.get");
 	value = ticker_command_request_get_arg(parse.request, "symbols", &is_text);
 	g_assert_true(is_text);
 	g_assert_cmpuint(g_strv_length(g_value_get_boxed(value)), ==, 3);
 	g_assert_cmpstr(((gchar **)g_value_get_boxed(value))[2], ==, "-KO");
 	g_assert_cmpstr(ticker_command_request_get_origin(parse.request), ==, "cli");
-	ticker_cli_parse_clear(&parse);
+	ticker_command_line_clear(&parse);
 
-	g_assert_true(ticker_cli_parse(fixture->registry, dotted, &parse, &error));
+	g_assert_true(ticker_command_line_parse(fixture->registry, dotted, "cli", &parse, &error));
 	value = ticker_command_request_get_arg(parse.request, "from", NULL);
 	g_assert_cmpstr(g_value_get_string(value), ==, "-2y");
 	value = ticker_command_request_get_arg(parse.request, "regular_only", NULL);
 	g_assert_cmpstr(g_value_get_string(value), ==, "false");
-	ticker_cli_parse_clear(&parse);
+	ticker_command_line_clear(&parse);
 
-	g_assert_true(ticker_cli_parse(fixture->registry, help, &parse, &error));
+	g_assert_true(ticker_command_line_parse(fixture->registry, help, "cli", &parse, &error));
 	g_assert_null(parse.request);
 	g_assert_cmpstr(ticker_command_get_name(parse.help_command), ==, "history.get");
-	ticker_cli_parse_clear(&parse);
-	g_assert_true(ticker_cli_parse(fixture->registry, help_word, &parse, &error));
+	ticker_command_line_clear(&parse);
+	g_assert_true(ticker_command_line_parse(fixture->registry, help_word, "cli", &parse, &error));
 	g_assert_cmpstr(ticker_command_get_name(parse.help_command), ==, "quote.get");
-	ticker_cli_parse_clear(&parse);
+	ticker_command_line_clear(&parse);
 
-	g_assert_false(ticker_cli_parse(fixture->registry, bad_option, &parse, &error));
+	g_assert_false(ticker_command_line_parse(fixture->registry, bad_option, "cli", &parse, &error));
 	g_assert_nonnull(strstr(error->message, "--colour"));
 	g_assert_nonnull(strstr(error->message, "--symbols"));
 	g_clear_error(&error);
-	g_assert_false(ticker_cli_parse(fixture->registry, extra, &parse, &error));
+	g_assert_false(ticker_command_line_parse(fixture->registry, extra, "cli", &parse, &error));
 	g_assert_nonnull(strstr(error->message, "unexpected argument 'KO'"));
 	g_clear_error(&error);
-	g_assert_false(ticker_cli_parse(fixture->registry, missing_value, &parse, &error));
+	g_assert_false(ticker_command_line_parse(fixture->registry, missing_value, "cli", &parse, &error));
 	g_assert_nonnull(strstr(error->message, "--from needs a value"));
 	g_clear_error(&error);
-	g_assert_false(ticker_cli_parse(fixture->registry, unknown, &parse, &error));
+	g_assert_false(ticker_command_line_parse(fixture->registry, unknown, "cli", &parse, &error));
 	g_assert_cmpint(ticker_cli_exit_code(error), ==, TICKER_CLI_EXIT_USAGE);
 }
 
@@ -599,12 +599,12 @@ test_cli_help_text(
 	g_autofree gchar *overview = NULL;
 
 	(void)data;
-	help = ticker_cli_command_help(ticker_command_registry_lookup(fixture->registry, "test.echo"));
+	help = ticker_command_line_help(ticker_command_registry_lookup(fixture->registry, "test.echo"));
 	g_assert_nonnull(strstr(help, "Usage: libreticker test echo [OPTIONS] [SYMBOLS...]"));
 	g_assert_nonnull(strstr(help, "--count N"));
 	g_assert_nonnull(strstr(help, "[default: 3]"));
 	g_assert_nonnull(strstr(help, "one of: red dark-green"));
-	overview = ticker_cli_overview(fixture->registry);
+	overview = ticker_command_line_overview(fixture->registry);
 	g_assert_nonnull(strstr(overview, "quote get"));
 	g_assert_nonnull(strstr(overview, "dividends list"));
 }

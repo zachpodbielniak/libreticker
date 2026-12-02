@@ -62,6 +62,7 @@
 #include "command/ticker-command-request.h"
 #include "command/ticker-command-invocation.h"
 #include "command/ticker-command-registry.h"
+#include "command/ticker-command-line.h"
 
 #include "core/ticker-context.h"
 

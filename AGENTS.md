@@ -10,7 +10,7 @@ make DEBUG=1            # debug build (build/debug/)
 make SANITIZE=1 tests   # AddressSanitizer + UBSan
 make tests              # build and run the hermetic test suite
 make GIR=1 gir          # Ticker-1.0.gir / .typelib
-make screenshots        # every GTK page, drawn headless, into build/<type>/screenshots/
+make screenshots        # every GTK page (drawn headless) and TUI page (as text) into build/<type>/screenshots/
 make show-config        # what the configuration selected
 make list-packages      # Fedora build packages
 ```

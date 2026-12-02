@@ -3,9 +3,11 @@
  * test-gtk.c - libreticker-gtk end to end: every page opens, loads and
  * renders through --screenshot to a valid PNG, and the options behave.
  *
- * It runs the binary `make tests` built (TICKER_GTK). GTK needs a
- * display: without WAYLAND_DISPLAY or DISPLAY (or without a GTK build)
- * the rendering cases skip; the option cases never need one.
+ * It runs the binary `make tests` built (TICKER_GTK). The rendering cases
+ * open windows, so they run only inside a private headless compositor
+ * (tools/headless.sh sets LIBRETICKER_HEADLESS=1; `make tests` uses it
+ * when gowl is installed) -- or on the desktop when TICKER_TEST_DESKTOP=1
+ * asks for it -- and skip otherwise; the option cases never need one.
  */
 
 #include <string.h>
@@ -43,10 +45,15 @@ gtk_binary(void)
 	return binary;
 }
 
+/* a display the tests may open windows on: a private headless one, or
+ * the desktop when explicitly allowed; never the desktop by accident */
 static gboolean
 have_display(void)
 {
-	return g_getenv("WAYLAND_DISPLAY") != NULL || g_getenv("DISPLAY") != NULL;
+	if (g_getenv("WAYLAND_DISPLAY") == NULL && g_getenv("DISPLAY") == NULL)
+		return FALSE;
+	return g_strcmp0(g_getenv("LIBRETICKER_HEADLESS"), "1") == 0 ||
+	       g_strcmp0(g_getenv("TICKER_TEST_DESKTOP"), "1") == 0;
 }
 
 /* whether a run failed because the display itself is unusable (a
@@ -134,7 +141,7 @@ test_page(
 	Run run;
 
 	if (gtk_binary() == NULL || !have_display()) {
-		g_test_skip("needs libreticker-gtk and a display");
+		g_test_skip("needs libreticker-gtk and a headless display (tools/headless.sh)");
 		return;
 	}
 	dir = g_dir_make_tmp("ticker-gtk-XXXXXX", NULL);
@@ -178,7 +185,7 @@ test_unknown_page(void)
 	Run run;
 
 	if (gtk_binary() == NULL || !have_display()) {
-		g_test_skip("needs libreticker-gtk and a display");
+		g_test_skip("needs libreticker-gtk and a headless display (tools/headless.sh)");
 		return;
 	}
 	dir = g_dir_make_tmp("ticker-gtk-XXXXXX", NULL);
@@ -214,7 +221,7 @@ test_search(void)
 	Run run;
 
 	if (gtk_binary() == NULL || !have_display()) {
-		g_test_skip("needs libreticker-gtk and a display");
+		g_test_skip("needs libreticker-gtk and a headless display (tools/headless.sh)");
 		return;
 	}
 	dir = g_dir_make_tmp("ticker-gtk-XXXXXX", NULL);
@@ -259,6 +266,7 @@ main(
 	g_test_add_data_func("/gtk/page/accounts", "dashboard:accounts", test_page);
 	g_test_add_data_func("/gtk/page/portfolio", "dashboard:portfolio", test_page);
 	g_test_add_data_func("/gtk/page/watchlist", "dashboard:watchlist", test_page);
+	g_test_add_data_func("/gtk/page/strategy-lab", "dashboard:strategy-lab", test_page);
 	g_test_add_data_func("/gtk/page/screens", "screens:dividend-growers", test_page);
 	g_test_add_data_func("/gtk/page/new-widget", "new-widget", test_page);
 	g_test_add_data_func("/gtk/page/edit-widget", "edit-widget:income.monthly", test_page);

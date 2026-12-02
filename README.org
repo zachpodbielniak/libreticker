@@ -19,6 +19,8 @@ libreticker tag classify                        # aristocrats, kings, REITs, BDC
 libreticker portfolio create Bridge --account Individual --preset 30-30-30-10
 libreticker portfolio drift Bridge              # each sleeve against its target
 libreticker screen run aristocrats-yield        # a saved LQL screen
+libreticker strategy compare 30-30-30-10 sp500 --monthly 2000 --target-income 40000
+libreticker forecast run KO --metric dividends  # five more years of dividends
 libreticker-gtk                                 # dashboards, lookup, LQL widgets
 #+end_src
 

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: strategy.growth
+title: "Growth"
+description: "Each strategy replayed month by month over real prices, dividends and splits: what the money put in became."
+kind: chart
+size: [4, 2]
+params:
+  strategies:
+    default: [30-30-30-10, dividend-core, sp500]
+    description: "The strategies to compare"
+  from:
+    default: "-15y"
+    description: "The backtest starts here"
+query: |
+  backtest $strategies, from: $from
+  | fields date, strategy, value = round(value, 2)
+  | chart line, x: date, y: value, by: strategy, y_label: "value"

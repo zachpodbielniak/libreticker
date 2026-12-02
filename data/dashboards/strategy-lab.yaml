@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: strategy-lab
+title: Strategy Lab
+description: "Strategies replayed over real history and projected forward: growth, risk, income, and the years until the income reaches a target."
+icon: applications-science-symbolic
+params:
+  strategies:
+    default: [30-30-30-10, dividend-core, sp500]
+    description: "The strategies to compare"
+  from:
+    default: "-15y"
+    description: "The backtest starts here"
+  target_income:
+    default: 40000
+    description: "A yearly income to reach"
+  strategy:
+    default: 30-30-30-10
+    description: "The strategy to project"
+  years:
+    default: 30
+    description: "How many years ahead"
+items:
+  - strategy.compare
+  - strategy.growth
+  - strategy.income
+  - strategy.drawdown
+  - strategy.projection
+  - strategy.projected_income

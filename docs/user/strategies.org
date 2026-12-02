@@ -1,0 +1,96 @@
+#+title: Strategies, backtests and projections
+#+description: Investment strategies in YAML, replayed over real history (backtests), projected forward (Monte Carlo), and compared side by side -- the Strategy Lab
+
+* The idea
+A strategy is a set of target sleeves -- like a portfolio's targets -- plus what is needed to replay it: which securities each sleeve buys, how often it rebalances, whether dividends are reinvested, what goes in at the start and every month, and what cash earns. libreticker can:
+- *backtest* it: replay it month by month over real prices, dividends and splits;
+- *project* it: draw a thousand futures from its own monthly returns (Monte Carlo);
+- *compare* several side by side, including how many years until their income reaches a target -- the question a bridge to early retirement asks.
+
+The *Strategy Lab* dashboard shows all of it; the same strategies are also the target presets of [[file:portfolios.org][portfolios]].
+
+* The built-in strategies
+| Strategy        | Sleeves                                                                                 | Rebalance | Notes |
+|-----------------+-----------------------------------------------------------------------------------------+-----------+-------|
+| =30-30-30-10=   | 30% dividend aristocrats and kings, 30% REITs/MLPs/BDCs, 30% funds, 10% cash             | annual    | each sleeve buys a named basket (=holds=) |
+| =dividend-core= | 25% dividend funds, 50% dividend growers, 20% REITs/MLPs/BDCs, 5% cash                   | band, 5 points | |
+| =three-fund=    | 60% US stocks (VTI), 20% international (VXUS), 20% bonds (BND)                           | annual    | |
+| =sp500=         | 100% an S&P 500 fund (VOO), dividends reinvested                                         | never     | a baseline to compare against |
+Each starts with 100,000, adds nothing monthly, reinvests dividends and pays 4% a year on cash, unless it says otherwise.
+
+* Commands
+#+begin_src sh
+libreticker strategy list
+libreticker strategy show 30-30-30-10                    # its YAML, to copy
+libreticker strategy backtest 30-30-30-10 sp500 --from -10y
+libreticker strategy backtest dividend-core --months --monthly 1000
+libreticker strategy compare 30-30-30-10 dividend-core sp500 --from -15y \
+    --monthly 2000 --target-income 40000
+libreticker strategy project 30-30-30-10 --years 20 --monthly 1500 --seed 7
+libreticker strategy save bridge --from 30-30-30-10 --monthly 2000
+libreticker strategy save mine --sleeve "Growers=60%:tag:dividend_grower@KO,PEP,JNJ" \
+    --sleeve "Funds=40%:symbols:SCHD,VIG" --rebalance quarterly
+libreticker --yes strategy delete mine
+#+end_src
+=--initial= and =--monthly= replace the strategy's own for a run; =--show-query= prints the LQL a command runs instead of running it, to put in a widget of your own.
+
+* How a backtest works
+The window starts when every sleeve can buy something (or at =--from=) and ends at the last price (or =--to=). Each month-end:
+1. *Splits and dividends* of the month, in day order (a split before a dividend on the same day): a split changes the shares; a dividend pays shares x amount, into more shares of the payer when the strategy reinvests (=drip=), else into cash.
+2. *Cash* earns a month of its yearly yield, counted as income.
+3. *The month's money* comes in; a withdrawal comes out of cash first, then out of every holding in proportion. When it uses everything up, the value stays at nothing and an issue says so.
+4. *Rebalancing*: =monthly=, =quarterly=, =annual=, =band= (when a sleeve is more than =band= points from its target) or =never=. Between rebalances, new money is spread by the targets.
+
+Prices are month-end closes as traded, not adjusted: dividends and splits are applied as events, so nothing is counted twice. Within a sleeve money is split equally among its securities that have a price that day; a sleeve with none (a =cash= sleeve, securities not yet listed, or a selector naming nothing) is held as cash. Trading is free and there are no taxes.
+
+| Figure             | Meaning                                                                                  |
+|--------------------+------------------------------------------------------------------------------------------|
+| =final_value=      | everything held at the end, cash included                                                |
+| =invested=         | everything put in, less what came out                                                    |
+| =cagr=             | growth a year, *time-weighted*: contributions are not counted as gains                   |
+| =volatility=       | the standard deviation of monthly returns, a year                                        |
+| =max_drawdown=     | the deepest fall from a high of the time-weighted value                                  |
+| =income_total=, =income_last_year= | dividends and interest received                                          |
+| =income_yield=     | the last year's income over the final value                                              |
+| =issues=           | what could not be done as written: securities without prices, a sleeve naming nothing    |
+
+Which securities a sleeve buys: its =holds= when it has them, else the securities its selector names -- listed (=symbols:=) or tagged (=tag:=, so run =libreticker tag classify= first; see [[file:screens.org][tags]]).
+
+The figures are estimates (they are not exact money, unlike the ledger's): history is not the future, and a backtest of the securities you now know about leaves out the ones that failed along the way.
+
+* How a projection works
+=strategy project= backtests the strategy, then draws paths: each month a return picked at random from the backtest's own months (a bootstrap -- history's ups and downs, in a new order), plus the monthly contribution. A path that runs out stays at nothing. A year's income is the value at its start times the backtest's last-year yield, so a year-one income is the same on every path. For each year it reports the 10th, 50th and 90th percentile of value and income across the paths (=projection= in LQL gives the 25th and 75th too), what was put in, and the share of paths depleted. =--seed= makes it repeatable: the same seed draws the same paths.
+
+=strategy compare --target-income= projects each strategy and reports =years_to_target= (the first year half the paths reach the income) and =years_to_target_p10= (the first year nine paths in ten do), over =--years= (30 by default).
+
+* A strategy file
+Strategies are YAML in =data/strategies/= and =~/.config/libreticker/strategies/= (one with a built-in's name replaces it):
+#+begin_src yaml
+name: bridge                      # unique; --preset and the commands name it
+label: "Bridge: income growing to cover spending"
+rebalance: band                   # never, monthly, quarterly, annual, band
+band: 5                           # percent points, for band
+drip: true                        # dividends buy more shares
+initial: 250000                   # at the start
+monthly: 2000                     # every month; negative is a withdrawal
+cash_yield: 4                     # percent a year (or 0.04)
+sleeves:                          # tried in order; weights add up to 100
+  - name: Dividend growers
+    weight: 40
+    selector: "tag:dividend_grower"
+    holds: [KO, PEP, JNJ, PG, ITW]   # what a backtest buys (optional)
+  - { name: Income, weight: 40, selector: "tag:reit,mlp,bdc", holds: [O, MAIN, EPD] }
+  - { name: Cash, weight: 20, selector: cash }
+#+end_src
+Weights above 1 are percent, 1 or less fractions (a 1% sleeve is =0.01=). A file with a mistake is not loaded, and every list command warns about it with its name.
+
+* The Strategy Lab
+The *Strategy Lab* dashboard compares the strategies its =strategies= parameter names from =from= on, and projects the one =strategy= names: the side-by-side table, growth of the money, income by year, the spread of monthly returns, and the projected value and income (10th, 50th and 90th percentile). Every card is a widget whose LQL can be copied ([[file:dashboards.org][dashboards]]).
+
+* In queries
+The =strategies=, =backtest=, =strategy_compare= and =projection= sources ([[file:../reference/lql.org][LQL sources]]):
+#+begin_src lql
+backtest "30-30-30-10", "sp500", from: "-15y", monthly: 1000
+| summarize income = sum(income), by: {year = year(date), strategy}
+| chart bar, x: year, y: income, by: strategy
+#+end_src

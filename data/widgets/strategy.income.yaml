@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: strategy.income
+title: "Income by year"
+description: "Dividends and interest each strategy received, year by year."
+kind: chart
+size: [2, 2]
+params:
+  strategies:
+    default: [30-30-30-10, dividend-core, sp500]
+    description: "The strategies to compare"
+  from:
+    default: "-15y"
+    description: "The backtest starts here"
+query: |
+  backtest $strategies, from: $from
+  | summarize income = round(sum(income), 2), by: {year = year(date), strategy}
+  | sort year
+  | chart bar, x: year, y: income, by: strategy

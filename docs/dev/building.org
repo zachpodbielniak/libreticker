@@ -27,6 +27,8 @@ A checkout without its submodules can fetch them with =git submodule update --in
 | libxml-2.0, libzstd, liblzma, bzip2 | libxml2-devel, libzstd-devel, xz-devel, bzip2-devel | the TUI and GTK clients, through liblql-tools |
 | gobject-introspection | gobject-introspection-devel | =make GIR=1 gir=                          |
 
+For the GTK tests and =make screenshots=: =gowl= (the headless compositor =tools/headless.sh= runs; part of the Immutablue images) and =dbus-run-session= (=dbus-daemon=). Without gowl the GTK rendering tests skip; they never open windows on the desktop.
+
 Plus the toolchain: =gcc make pkgconf-pkg-config=.
 
 ** Vendored libraries (git submodules under =deps/=)
@@ -47,6 +49,7 @@ Each archive is built by its own Makefile the first time it is needed; =make dep
 | =make cli=, =tui=, =gtk= | one client                                                   |
 | =make tests=        | builds and runs the hermetic suite (see [[file:testing.org][testing]])   |
 | =make test-live=    | opt-in tests against the real data providers                       |
+| =make screenshots=  | every page of the GTK client, drawn headless, into =build/<type>/screenshots/= |
 | =make GIR=1 gir=    | =Ticker-1.0.gir= and =Ticker-1.0.typelib=                          |
 | =make install=      | installs under =PREFIX= (default =/usr/local=)                     |
 | =make show-config=  | what the configuration selected                                    |

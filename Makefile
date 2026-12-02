@@ -82,7 +82,7 @@ HOST_LINK := $(LIB_OBJS) $(LIB_RES_OBJ) \
 CLIENTS := cli $(if $(filter yes,$(TUI)),tui) $(if $(filter yes,$(GTK)),gtk)
 CLIENT_BINS := $(CLI_BIN) $(if $(filter yes,$(TUI)),$(TUI_BIN)) $(if $(filter yes,$(GTK)),$(GTK_BIN))
 
-.PHONY: all lib cli tui gtk deps gir tests test test-live install uninstall \
+.PHONY: all lib cli tui gtk deps gir tests test test-live screenshots install uninstall \
         clean distclean help list-packages show-config docs-reference
 
 all: lib $(CLIENTS)

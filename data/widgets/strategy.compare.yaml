@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: strategy.compare
+title: "Side by side"
+description: "Growth a year (time-weighted), volatility, the deepest fall, the last year's income and its yield, and the years until a projection's median income reaches the target."
+kind: table
+size: [4, 1]
+params:
+  strategies:
+    default: [30-30-30-10, dividend-core, sp500]
+    description: "The strategies to compare"
+  from:
+    default: "-15y"
+    description: "The backtest starts here"
+  target_income:
+    default: 40000
+    description: "A yearly income to reach"
+formats:
+  final_value: money
+  cagr: ratio
+  volatility: ratio
+  max_drawdown: ratio
+  income_last_year: money
+  income_yield: ratio
+query: |
+  strategy_compare $strategies, from: $from, target_income: $target_income
+  | fields strategy, final_value, cagr, volatility, max_drawdown, income_last_year, income_yield, years_to_target
+  | sort cagr DESC

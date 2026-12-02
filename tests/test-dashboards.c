@@ -452,7 +452,7 @@ test_builtin_dashboards(
 
 	(void)data;
 	dashboards = ticker_context_list_dashboards(fixture->context);
-	g_assert_cmpuint(dashboards->len, ==, 6);   /* market, accounts, income, instrument, portfolio, watchlist */
+	g_assert_cmpuint(dashboards->len, ==, 7);   /* + strategy-lab */
 	for (i = 0; i < dashboards->len; i++) {
 		TickerDashboard *dashboard = g_ptr_array_index(dashboards, i);
 
@@ -880,6 +880,131 @@ test_save_widgets(
 	g_assert_true(g_file_test(aside, G_FILE_TEST_EXISTS));
 }
 
+
+/* the strategy sources over the demo market */
+static void
+test_strategy_sources(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LqlTable) table = NULL;
+	g_autoptr(GPtrArray) strategies = NULL;
+	g_autoptr(GPtrArray) presets = NULL;
+	LqlRecord *row;
+	guint i;
+
+	(void)data;
+	strategies = ticker_context_list_strategies(fixture->context);
+	g_assert_cmpuint(strategies->len, ==, 4);
+	presets = ticker_context_list_presets(fixture->context);
+	g_assert_cmpuint(presets->len, ==, 4);
+	g_assert_cmpuint(ticker_context_get_catalog_problems(fixture->context)->len, ==, 0);
+
+	table = query(fixture, "strategies | filter strategy == \"sp500\"", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 1);
+	g_clear_pointer(&table, lql_table_unref);
+
+	/* month by month: the first point is the money put in */
+	table = query(fixture, "backtest \"sp500\", from: \"2020-01-01\", to: \"2020-12-31\", initial: 5000", NULL,
+		&error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 13);
+	row = lql_table_get_row(table, 0);
+	g_assert_cmpfloat(lql_value_get_double(lql_record_get(row, "value")), ==, 5000);
+	g_clear_pointer(&table, lql_table_unref);
+
+	/* a comparison keeps a strategy that cannot run, with the reason */
+	table = query(fixture, "strategy_compare [\"30-30-30-10\", \"three-fund\"], from: \"-5y\", target_income: 1000",
+		NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 2);
+	for (i = 0; i < 2; i++) {
+		row = lql_table_get_row(table, i);
+		if (g_strcmp0(lql_value_get_string(lql_record_get(row, "strategy")), "three-fund") == 0) {
+			g_assert_true(lql_value_is_null(lql_record_get(row, "cagr")));
+			g_assert_nonnull(strstr(lql_value_get_string(lql_record_get(row, "issues")), "no prices"));
+		} else {
+			g_assert_false(lql_value_is_null(lql_record_get(row, "cagr")));
+			g_assert_cmpint(lql_value_get_int(lql_record_get(row, "years_to_target")), >=, 1);
+		}
+	}
+	g_clear_pointer(&table, lql_table_unref);
+
+	/* a projection: deterministic by seed */
+	table = query(fixture, "projection \"30-30-30-10\", years: 3, paths: 50, seed: 3", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 3);
+	{
+		g_autoptr(LqlTable) again = query(fixture, "projection \"30-30-30-10\", years: 3, paths: 50, seed: 3", NULL,
+			&error);
+
+		g_assert_cmpfloat(lql_value_get_double(lql_record_get(lql_table_get_row(table, 2), "value_p50")), ==,
+			lql_value_get_double(lql_record_get(lql_table_get_row(again, 2), "value_p50")));
+	}
+	g_clear_pointer(&table, lql_table_unref);
+
+	/* errors name themselves */
+	table = query(fixture, "backtest", NULL, &error);
+	g_assert_nonnull(strstr(error->message, "needs a strategy"));
+	g_clear_error(&error);
+	table = query(fixture, "backtest \"nope\"", NULL, &error);
+	g_assert_nonnull(strstr(error->message, "no strategy named 'nope'"));
+	g_clear_error(&error);
+	table = query(fixture, "projection \"sp500\", \"30-30-30-10\"", NULL, &error);
+	g_assert_nonnull(strstr(error->message, "one strategy"));
+	g_clear_error(&error);
+	table = query(fixture, "projection \"sp500\", paths: 2", NULL, &error);
+	g_assert_nonnull(strstr(error->message, "paths"));
+	g_clear_error(&error);
+	table = query(fixture, "backtest \"sp500\", initial: \"lots\"", NULL, &error);
+	g_assert_nonnull(strstr(error->message, "initial"));
+	g_clear_error(&error);
+	table = query(fixture, "backtest \"three-fund\"", NULL, &error);
+	g_assert_nonnull(strstr(error->message, "no prices"));
+	g_clear_error(&error);
+}
+
+/* saving and deleting strategies of one's own */
+static void
+test_save_strategies(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(TickerStrategy) strategy = ticker_strategy_new("mine");
+	g_autoptr(TickerStrategy) found = NULL;
+	g_autoptr(TickerStrategy) copy = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *path = NULL;
+	g_autofree gchar *aside = NULL;
+
+	(void)data;
+	ticker_strategy_add_sleeve(strategy, "All", 0.5, "symbols:SCHD", NULL);
+	g_assert_null(ticker_context_save_strategy(fixture->context, strategy, FALSE, &error));
+	g_assert_nonnull(strstr(error->message, "50%"));
+	g_clear_error(&error);
+	ticker_strategy_add_sleeve(strategy, "Cash", 0.5, "cash", NULL);
+	path = ticker_context_save_strategy(fixture->context, strategy, FALSE, &error);
+	g_assert_no_error(error);
+	found = ticker_context_find_strategy(fixture->context, "MINE", &error);
+	g_assert_nonnull(found);
+	g_assert_false(found->builtin);
+	/* a built-in is only replaced when asked */
+	copy = ticker_strategy_new("sp500");
+	ticker_strategy_add_sleeve(copy, "All", 1, "cash", NULL);
+	g_assert_null(ticker_context_save_strategy(fixture->context, copy, FALSE, &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_CONFLICT);
+	g_clear_error(&error);
+	g_assert_false(ticker_context_delete_strategy(fixture->context, "sp500", &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT);
+	g_clear_error(&error);
+	g_assert_true(ticker_context_delete_strategy(fixture->context, "mine", &error));
+	g_assert_null(ticker_context_find_strategy(fixture->context, "mine", NULL));
+	aside = g_strconcat(path, ".deleted", NULL);
+	g_assert_true(g_file_test(aside, G_FILE_TEST_EXISTS));
+}
+
 #define ADD(path, func) g_test_add(path, Fixture, NULL, setup, func, teardown)
 
 int
@@ -901,6 +1026,8 @@ main(
 	ADD("/widget/save", test_save_widgets);
 	ADD("/lql/collections", test_collection_sources);
 	ADD("/screen/builtins", test_builtin_screens);
+	ADD("/lql/strategies", test_strategy_sources);
+	ADD("/strategy/save", test_save_strategies);
 	g_test_add_func("/widget/value-formats", test_value_formats);
 
 	return g_test_run();

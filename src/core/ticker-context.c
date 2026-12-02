@@ -10,6 +10,7 @@
 #include "ticker.h"
 #include "../import/ticker-import-private.h"
 #include "../portfolio/ticker-classifier-private.h"
+#include "../strategy/ticker-strategy-private.h"
 #include "../command/ticker-commands-private.h"
 #include "../theme/ticker-theme-private.h"
 #include "../dashboard/ticker-widget-private.h"
@@ -99,7 +100,7 @@ struct _TickerContext
 	GPtrArray             *importers;       /* loaded on first use */
 	GPtrArray             *classifiers;     /* loaded on first use */
 	GPtrArray             *screens;         /* the screen catalogue, loaded on first use */
-	GPtrArray             *presets;         /* the strategies as target presets, loaded on first use */
+	GPtrArray             *strategies;      /* the strategies catalogue, loaded on first use */
 };
 
 G_DEFINE_FINAL_TYPE(TickerContext, ticker_context, G_TYPE_OBJECT)
@@ -133,7 +134,7 @@ ticker_context_dispose(
 	g_clear_pointer(&self->importers, g_ptr_array_unref);
 	g_clear_pointer(&self->classifiers, g_ptr_array_unref);
 	g_clear_pointer(&self->screens, g_ptr_array_unref);
-	g_clear_pointer(&self->presets, g_ptr_array_unref);
+	g_clear_pointer(&self->strategies, g_ptr_array_unref);
 	g_clear_object(&self->commands);
 	g_clear_pointer(&self->lql, g_object_unref);
 	g_clear_pointer(&self->themes, g_ptr_array_unref);
@@ -719,13 +720,77 @@ ticker_context_list_classifiers(
 	return list;
 }
 
+/* the strategies catalogue, loaded once */
+static GPtrArray *
+strategies(
+	TickerContext *self
+){
+	if (self->strategies == NULL) {
+		g_autofree gchar *dir = user_catalog_dir(self, "strategies");
+
+		self->strategies = ticker_strategies_load(dir, self->problems);
+	}
+	return self->strategies;
+}
+
+/**
+ * ticker_context_list_strategies:
+ * @self: a context
+ *
+ * Returns: (transfer container) (element-type TickerStrategy): every
+ *   strategy: data/strategies, then the person's own
+ */
+GPtrArray *
+ticker_context_list_strategies(
+	TickerContext *self
+){
+	GPtrArray *list;
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+
+	list = g_ptr_array_new_with_free_func((GDestroyNotify)ticker_strategy_unref);
+	for (i = 0; i < strategies(self)->len; i++)
+		g_ptr_array_add(list, ticker_strategy_ref(g_ptr_array_index(strategies(self), i)));
+	return list;
+}
+
+/**
+ * ticker_context_find_strategy:
+ * @self: a context
+ * @name: a strategy's name (any case)
+ * @error: return location for a %TICKER_ERROR_NOT_FOUND error
+ *
+ * Returns: (transfer full) (nullable): the strategy
+ */
+TickerStrategy *
+ticker_context_find_strategy(
+	TickerContext  *self,
+	const gchar    *name,
+	GError        **error
+){
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+	g_return_val_if_fail(name != NULL, NULL);
+
+	for (i = 0; i < strategies(self)->len; i++) {
+		TickerStrategy *strategy = g_ptr_array_index(strategies(self), i);
+
+		if (g_ascii_strcasecmp(strategy->name, name) == 0)
+			return ticker_strategy_ref(strategy);
+	}
+	g_set_error(error, TICKER_ERROR, TICKER_ERROR_NOT_FOUND,
+		"there is no strategy named '%s' (see libreticker strategy list)", name);
+	return NULL;
+}
+
 /**
  * ticker_context_list_presets:
  * @self: a context
  *
- * The strategies of the catalogue (data/strategies, the user's YAML ones)
- * as target presets: portfolios with only targets, named by the strategy,
- * labelled by @description.
+ * The strategies as target presets: portfolios with only targets, named by
+ * the strategy, its label as their @description.
  *
  * Returns: (transfer container) (element-type TickerPortfolio): the presets
  */
@@ -735,17 +800,23 @@ ticker_context_list_presets(
 ){
 	GPtrArray *list;
 	guint i;
+	guint j;
 
 	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
 
-	if (self->presets == NULL) {
-		g_autofree gchar *dir = user_catalog_dir(self, "strategies");
-
-		self->presets = ticker_presets_load(dir, self->problems);
-	}
 	list = g_ptr_array_new_with_free_func((GDestroyNotify)ticker_portfolio_unref);
-	for (i = 0; i < self->presets->len; i++)
-		g_ptr_array_add(list, ticker_portfolio_ref(g_ptr_array_index(self->presets, i)));
+	for (i = 0; i < strategies(self)->len; i++) {
+		TickerStrategy *strategy = g_ptr_array_index(strategies(self), i);
+		TickerPortfolio *preset = ticker_portfolio_new(strategy->name);
+
+		preset->description = g_strdup(strategy->label);
+		for (j = 0; j < strategy->targets->len; j++) {
+			TickerTarget *target = g_ptr_array_index(strategy->targets, j);
+
+			ticker_portfolio_add_target(preset, target->sleeve, target->weight, target->selector);
+		}
+		g_ptr_array_add(list, preset);
+	}
 	return list;
 }
 
@@ -1044,7 +1115,7 @@ ticker_context_reload_catalogs(
 	g_clear_pointer(&context->importers, g_ptr_array_unref);
 	g_clear_pointer(&context->classifiers, g_ptr_array_unref);
 	g_clear_pointer(&context->screens, g_ptr_array_unref);
-	g_clear_pointer(&context->presets, g_ptr_array_unref);
+	g_clear_pointer(&context->strategies, g_ptr_array_unref);
 	g_ptr_array_set_size(context->problems, 0);
 	event = ticker_event_new(TICKER_EVENT_DATA_CHANGED, NULL, "catalogs");
 	ticker_context_emit_event(context, event);

@@ -2,8 +2,19 @@
 # little cash. Sleeves are tried in order, so the named funds come first.
 name: dividend-core
 label: "Dividend core: 25% dividend funds, 50% growers, 20% high yield, 5% cash"
+rebalance: band
+band: 5
+drip: true
+initial: 100000
+cash_yield: 4
 sleeves:
   - { name: Dividend funds, weight: 25, selector: "symbols:SCHD,VIG,DGRO,VYM,DGRW,NOBL" }
-  - { name: Growers, weight: 50, selector: "tag:dividend_grower" }
-  - { name: High yield, weight: 20, selector: "tag:reit,mlp,bdc" }
+  - name: Growers
+    weight: 50
+    selector: "tag:dividend_grower"
+    holds: [KO, PG, JNJ, PEP, ITW, LOW, TGT, ABBV]
+  - name: High yield
+    weight: 20
+    selector: "tag:reit,mlp,bdc"
+    holds: [O, MAIN, ARCC, EPD]
   - { name: Cash, weight: 5, selector: cash }

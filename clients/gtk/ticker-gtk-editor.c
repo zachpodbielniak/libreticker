@@ -564,7 +564,15 @@ ticker_gtk_widget_editor_new(
 	g_signal_connect(editor->delete, "clicked", G_CALLBACK(on_delete), editor);
 	gtk_box_append(GTK_BOX(bar), editor->delete);
 	gtk_box_append(GTK_BOX(form), bar);
-	gtk_box_append(GTK_BOX(columns), form);
+	/* the form scrolls: the window may be shorter than it */
+	{
+		GtkWidget *scroller = gtk_scrolled_window_new();
+
+		gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+		gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(scroller), TRUE);
+		gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), form);
+		gtk_box_append(GTK_BOX(columns), scroller);
+	}
 
 	/* the preview */
 	side = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);

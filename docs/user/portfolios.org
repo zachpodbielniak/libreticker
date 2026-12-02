@@ -40,8 +40,9 @@ Sleeves are tried *in order*: a security goes to the first sleeve whose selector
 | =30-30-30-10=   | 30% dividend aristocrats and kings, 30% REITs/MLPs/BDCs, 30% ETFs and funds, 10% cash        |
 | =dividend-core= | 25% dividend funds (SCHD, VIG, DGRO, ...), 50% dividend growers, 20% REITs/MLPs/BDCs, 5% cash |
 | =three-fund=    | 60% US stocks, 20% international, 20% bonds (the common index funds by symbol)              |
+| =sp500=         | 100% an S&P 500 fund (VOO)                                                                  |
 
-A preset of your own is a YAML file:
+A preset of your own is a strategy file ([[file:strategies.org][strategies]]); for targets only its name, label and sleeves matter:
 #+begin_src yaml
 name: my-income                    # what --preset names
 label: "My income: half growers, half yield"

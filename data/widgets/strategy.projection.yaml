@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: strategy.projection
+title: "Projected value"
+description: "A Monte Carlo projection from the strategy's own monthly returns: the 10th, 50th and 90th percentile of a thousand paths."
+kind: chart
+size: [2, 2]
+params:
+  strategy:
+    default: 30-30-30-10
+    description: "The strategy to project"
+  years:
+    default: 30
+    description: "How many years ahead"
+query: |
+  projection $strategy, years: $years
+  | fields year, low = round(value_p10, 0), median = round(value_p50, 0), high = round(value_p90, 0)
+  | chart line, x: year, y: [low, median, high], y_label: "value"

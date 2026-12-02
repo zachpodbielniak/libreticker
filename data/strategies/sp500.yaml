@@ -1,0 +1,8 @@
+# A baseline to compare against: everything in an S&P 500 fund.
+name: sp500
+label: "S&P 500: one index fund, dividends reinvested"
+rebalance: never
+drip: true
+initial: 100000
+sleeves:
+  - { name: S&P 500, weight: 100, selector: "symbols:VOO" }

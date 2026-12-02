@@ -25,6 +25,7 @@
 #include "../ledger/ticker-ledger.h"
 #include "../portfolio/ticker-collections.h"
 #include "../portfolio/ticker-classifier.h"
+#include "../strategy/ticker-strategy.h"
 #include "../command/ticker-command-registry.h"
 
 G_BEGIN_DECLS
@@ -134,6 +135,18 @@ ticker_context_get_commands(
 GPtrArray *
 ticker_context_get_catalog_problems(
 	TickerContext *self
+);
+
+GPtrArray *
+ticker_context_list_strategies(
+	TickerContext *self
+);
+
+TickerStrategy *
+ticker_context_find_strategy(
+	TickerContext  *self,
+	const gchar    *name,
+	GError        **error
 );
 
 GPtrArray *

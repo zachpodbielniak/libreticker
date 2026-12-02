@@ -1,7 +1,10 @@
 # The classic three-fund portfolio.
 name: three-fund
 label: "Three-fund: US stocks, international stocks, bonds"
+rebalance: annual
+drip: true
+initial: 100000
 sleeves:
-  - { name: US stocks, weight: 60, selector: "symbols:VTI,ITOT,SCHB,FSKAX,FZROX" }
-  - { name: International, weight: 20, selector: "symbols:VXUS,IXUS,FTIHX,FZILX" }
-  - { name: Bonds, weight: 20, selector: "symbols:BND,AGG,SCHZ,FXNAX" }
+  - { name: US stocks, weight: 60, selector: "symbols:VTI,ITOT,SCHB,FSKAX,FZROX", holds: [VTI] }
+  - { name: International, weight: 20, selector: "symbols:VXUS,IXUS,FTIHX,FZILX", holds: [VXUS] }
+  - { name: Bonds, weight: 20, selector: "symbols:BND,AGG,SCHZ,FXNAX", holds: [BND] }

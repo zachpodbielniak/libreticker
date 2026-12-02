@@ -19,6 +19,7 @@
 
 #include "support/ticker-test-support.h"
 #include "support/ticker-test-server.h"
+#include "provider/ticker-http-provider-private.h"
 
 typedef struct
 {
@@ -380,6 +381,32 @@ test_base_keys_and_limits(
 	}
 	g_assert_cmpint(g_get_monotonic_time() - start, >=, 190 * 1000);
 	g_assert_cmpuint(ticker_http_provider_get_request_count(TICKER_HTTP_PROVIDER(tiingo)), ==, 4);
+
+	/* 60 a minute with a burst of 3: three go at once, the fourth waits
+	 * for a token (a second); the bucket never holds more than 3 */
+	ticker_http_provider_set_rate_limit(TICKER_HTTP_PROVIDER(tiingo), 60);
+	ticker_http_provider_set_rate_burst(TICKER_HTTP_PROVIDER(tiingo), 3);
+	start = g_get_monotonic_time();
+	for (i = 0; i < 3; i++) {
+		body = get(TICKER_HTTP_PROVIDER(tiingo), url, NULL, &error);
+		g_assert_no_error(error);
+		g_clear_pointer(&body, g_bytes_unref);
+	}
+	g_assert_cmpint(g_get_monotonic_time() - start, <, 500 * 1000);
+	body = get(TICKER_HTTP_PROVIDER(tiingo), url, NULL, &error);
+	g_assert_no_error(error);
+	g_clear_pointer(&body, g_bytes_unref);
+	g_assert_cmpint(g_get_monotonic_time() - start, >=, 900 * 1000);
+	/* a burst of 0 is 1: evenly spaced again */
+	ticker_http_provider_set_rate_burst(TICKER_HTTP_PROVIDER(tiingo), 0);
+	ticker_http_provider_set_rate_limit(TICKER_HTTP_PROVIDER(tiingo), 600);
+	start = g_get_monotonic_time();
+	for (i = 0; i < 3; i++) {
+		body = get(TICKER_HTTP_PROVIDER(tiingo), url, NULL, &error);
+		g_assert_no_error(error);
+		g_clear_pointer(&body, g_bytes_unref);
+	}
+	g_assert_cmpint(g_get_monotonic_time() - start, >=, 190 * 1000);
 }
 
 static void
@@ -1318,6 +1345,27 @@ test_live(
 #define ADD(path, func) \
 	g_test_add(path, Fixture, NULL, fixture_set_up, func, fixture_tear_down)
 
+/* a timestamp to the New York trading day: either side of both DST
+ * changes, and many calls (the zone is read once) give the same answers */
+static void
+test_market_day(
+	void
+){
+	gint64 day;
+	guint i;
+
+	/* 2024-03-10 03:30 UTC is still 2024-03-09 in New York (EST, -5) */
+	g_assert_cmpint(ticker_unix_to_market_day(1710041400), ==, ticker_day_from_ymd(2024, 3, 9));
+	/* 2024-03-11 03:30 UTC is 2024-03-10 23:30 EDT (-4) */
+	g_assert_cmpint(ticker_unix_to_market_day(1710127800), ==, ticker_day_from_ymd(2024, 3, 10));
+	/* 2024-11-03 04:30 UTC: 00:30 EDT, still the 3rd; 2024-11-04 04:30 UTC: 23:30 EST, the 3rd */
+	g_assert_cmpint(ticker_unix_to_market_day(1730608200), ==, ticker_day_from_ymd(2024, 11, 3));
+	g_assert_cmpint(ticker_unix_to_market_day(1730694600), ==, ticker_day_from_ymd(2024, 11, 3));
+	/* Yahoo's 09:30 New York opens, 20000 days in a row: one day each */
+	for (i = 0, day = 1262356200; i < 20000; i++, day += 86400)
+		g_assert_cmpint(ticker_unix_to_market_day(day), ==, ticker_day_from_ymd(2010, 1, 1) + (gint)i);
+}
+
 int
 main(
 	int    argc,
@@ -1325,6 +1373,7 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 
+	g_test_add_func("/http/market-day", test_market_day);
 	ADD("/http/base/retries", test_base_retries);
 	ADD("/http/base/statuses", test_base_statuses);
 	ADD("/http/base/keys-and-limits", test_base_keys_and_limits);

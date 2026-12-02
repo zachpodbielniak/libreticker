@@ -693,6 +693,109 @@ test_dividends_through_service(
 	g_assert_cmpstr(((TickerDividend *)g_ptr_array_index(dividends, 0))->provider, ==, "fixture");
 }
 
+/* the quote of @symbol, asked for without waiting for the answer */
+static void
+quote_soon(
+	ServiceFixture *fixture,
+	const gchar    *symbol,
+	GCancellable   *cancellable,
+	TickerTestWait *wait
+){
+	const gchar *symbols[] = { symbol, NULL };
+
+	ticker_test_wait_init(wait);
+	ticker_market_service_quotes_async(fixture->service, symbols, TICKER_FETCH_CACHED, cancellable,
+		ticker_test_wait_callback, wait);
+	/* the call has returned: an answer arriving while another request is
+	 * waited on (a waiter answered with its leader) is not synchronous */
+	g_assert_null(wait->result);
+	wait->returned = TRUE;
+}
+
+/* the same data asked for many times at once goes to the providers once;
+ * a failure is shared; a cancelled first request hands over to the next */
+static void
+test_coalesced_fetches(
+	ServiceFixture *fixture,
+	gconstpointer   data
+){
+	g_autoptr(GCancellable) cancellable = g_cancellable_new();
+	TickerTestWait waits[4];
+	guint i;
+
+	(void)data;
+
+	/* four at once: one call, four quotes */
+	for (i = 0; i < G_N_ELEMENTS(waits); i++)
+		quote_soon(fixture, "PEP", NULL, &waits[i]);
+	for (i = 0; i < G_N_ELEMENTS(waits); i++) {
+		g_autoptr(GPtrArray) got = NULL;
+		g_autoptr(GError) error = NULL;
+
+		got = ticker_market_service_quotes_finish(fixture->service, ticker_test_wait_run(&waits[i]), NULL, &error);
+		g_assert_no_error(error);
+		g_assert_cmpuint(got->len, ==, 1);
+		ticker_test_wait_clear(&waits[i]);
+	}
+	g_assert_cmpuint(fixture->flaky->calls, ==, 1);
+
+	/* every provider failing: the waiters share the failure, nothing is
+	 * asked again for them */
+	fixture->flaky->fail_code = TICKER_ERROR_NOT_FOUND;
+	fixture->backup->fail_code = TICKER_ERROR_NOT_FOUND;
+	fixture->flaky->calls = 0;
+	for (i = 0; i < 3; i++)
+		quote_soon(fixture, "GHOSTLY", NULL, &waits[i]);
+	for (i = 0; i < 3; i++) {
+		g_autoptr(GPtrArray) got = NULL;
+		g_auto(GStrv) failures = NULL;
+		g_autoptr(GError) error = NULL;
+
+		got = ticker_market_service_quotes_finish(fixture->service, ticker_test_wait_run(&waits[i]), &failures,
+			&error);
+		g_assert_no_error(error);
+		g_assert_cmpuint(got->len, ==, 0);
+		g_assert_nonnull(strstr(failures[0], "flaky does not know the symbol"));
+		ticker_test_wait_clear(&waits[i]);
+	}
+	g_assert_cmpuint(fixture->flaky->calls, ==, 1);
+
+	/* the first request cancelled: the second fetches for itself */
+	fixture->flaky->fail_code = -1;
+	fixture->backup->fail_code = -1;
+	fixture->flaky->calls = 0;
+	quote_soon(fixture, "KDP", cancellable, &waits[0]);
+	quote_soon(fixture, "KDP", NULL, &waits[1]);
+	g_cancellable_cancel(cancellable);
+	{
+		g_autoptr(GPtrArray) got = NULL;
+		g_autoptr(GError) error = NULL;
+
+		got = ticker_market_service_quotes_finish(fixture->service, ticker_test_wait_run(&waits[0]), NULL, &error);
+		g_assert_error(error, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+		ticker_test_wait_clear(&waits[0]);
+		g_clear_error(&error);
+		g_clear_pointer(&got, g_ptr_array_unref);
+		got = ticker_market_service_quotes_finish(fixture->service, ticker_test_wait_run(&waits[1]), NULL, &error);
+		g_assert_no_error(error);
+		g_assert_cmpuint(got->len, ==, 1);
+		ticker_test_wait_clear(&waits[1]);
+	}
+
+	/* different data still goes at once */
+	fixture->flaky->calls = 0;
+	quote_soon(fixture, "AAPL", NULL, &waits[0]);
+	quote_soon(fixture, "MSFT", NULL, &waits[1]);
+	for (i = 0; i < 2; i++) {
+		g_autoptr(GPtrArray) got = NULL;
+
+		got = ticker_market_service_quotes_finish(fixture->service, ticker_test_wait_run(&waits[i]), NULL, NULL);
+		g_assert_cmpuint(got->len, ==, 1);
+		ticker_test_wait_clear(&waits[i]);
+	}
+	g_assert_cmpuint(fixture->flaky->calls, ==, 2);
+}
+
 /* a history cached before outliers were marked comes back marked, even
  * when the window asked for holds the outlier but not its neighbours */
 static void
@@ -884,6 +987,7 @@ main(
 	ADD("/service/search-merge", test_search_merge);
 	ADD("/service/dividends", test_dividends_through_service);
 	ADD("/service/dividends-marked-on-load", test_dividends_marked_on_load);
+	ADD("/service/coalesced-fetches", test_coalesced_fetches);
 
 	return g_test_run();
 }

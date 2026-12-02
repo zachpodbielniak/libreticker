@@ -725,6 +725,7 @@ ticker_yahoo_provider_init(
 	}
 	/* Yahoo throttles bursts: two a second is well inside it */
 	ticker_http_provider_set_rate_limit(TICKER_HTTP_PROVIDER(self), 120);
+	ticker_http_provider_set_rate_burst(TICKER_HTTP_PROVIDER(self), 10);
 }
 
 /**

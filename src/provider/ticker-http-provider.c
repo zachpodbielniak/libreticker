@@ -41,6 +41,9 @@ typedef struct
 	guint        max_retries;
 	guint        base_delay_ms;
 	gint64       next_slot;        /* monotonic usec of the next free slot */
+	guint        burst;            /* requests that may go at once (1: evenly spaced) */
+	gdouble      tokens;           /* the bucket: requests that may go now (negative: owed) */
+	gint64       refilled;         /* monotonic usec the bucket was last topped up; 0: never */
 	guint        requests;         /* sent so far (retries included) */
 } TickerHttpProviderPrivate;
 
@@ -174,6 +177,7 @@ ticker_http_provider_init(
 	priv = ticker_http_provider_get_instance_private(self);
 	priv->user_agent = g_strdup_printf("libreticker/%s", ticker_version_string());
 	priv->max_retries = 2;
+	priv->burst = 1;
 	priv->base_delay_ms = 500;
 }
 
@@ -313,6 +317,33 @@ ticker_http_provider_set_rate_limit(
 	g_return_if_fail(TICKER_IS_HTTP_PROVIDER(self));
 
 	((TickerHttpProviderPrivate *)ticker_http_provider_get_instance_private(self))->per_minute = per_minute;
+}
+
+/**
+ * ticker_http_provider_set_rate_burst:
+ * @self: a provider
+ * @burst: how many requests may go at once (at least 1)
+ *
+ * Lets up to @burst requests go without waiting -- a dashboard asking for
+ * a symbol's quote, history and dividends together -- while the rate set
+ * by ticker_http_provider_set_rate_limit() still holds over time: a token
+ * bucket of @burst tokens refilled at that rate. 1 (the default) spaces
+ * every request evenly. Providers whose quota is counted per minute with
+ * no allowance for bursts should keep 1.
+ */
+void
+ticker_http_provider_set_rate_burst(
+	TickerHttpProvider *self,
+	guint               burst
+){
+	TickerHttpProviderPrivate *priv;
+
+	g_return_if_fail(TICKER_IS_HTTP_PROVIDER(self));
+
+	priv = ticker_http_provider_get_instance_private(self);
+	priv->burst = MAX(burst, 1);
+	priv->tokens = priv->burst;
+	priv->refilled = 0;
 }
 
 /**
@@ -474,6 +505,8 @@ typedef struct
 	guint        attempt;
 	GSource     *timer;        /* waiting for a slot or a retry */
 	GSource     *cancel;       /* ends that wait when cancelled */
+	gint64       queued;       /* when it was asked for (monotonic, for the debug log) */
+	gint64       sent;         /* when it last went out */
 } Request;
 
 /* stops waiting: both sources go */
@@ -567,6 +600,21 @@ take_slot(
 	if (priv->per_minute == 0)
 		return 0;
 	now = g_get_monotonic_time();
+
+	/* a burst allowance: a token bucket refilled at the rate, the debt
+	 * of requests sent beyond it paid back in time */
+	if (priv->burst > 1) {
+		gdouble per_usec = priv->per_minute / (60.0 * G_USEC_PER_SEC);
+
+		if (priv->refilled == 0)
+			priv->tokens = priv->burst;
+		else
+			priv->tokens = MIN((gdouble)priv->burst, priv->tokens + (now - priv->refilled) * per_usec);
+		priv->refilled = now;
+		priv->tokens -= 1.0;
+		return priv->tokens >= 0 ? 0 : (guint)ceil(-priv->tokens / per_usec / 1000.0);
+	}
+
 	start = MAX(now, priv->next_slot);
 	priv->next_slot = start + (G_USEC_PER_SEC * 60) / priv->per_minute;
 	return (guint)((start - now) / 1000);
@@ -641,6 +689,8 @@ send_done(
 	priv = ticker_http_provider_get_instance_private(self);
 	request = g_task_get_task_data(task);
 	body = soup_session_send_and_read_finish(SOUP_SESSION(source), result, &error);
+	g_debug("%s: answered in %" G_GINT64_FORMAT " ms (%u)", ticker_provider_get_name(TICKER_PROVIDER(self)),
+		(g_get_monotonic_time() - request->sent) / 1000, soup_message_get_status(request->message));
 
 	/* transport failures: cancelled stays cancelled; the rest may retry */
 	if (body == NULL) {
@@ -718,6 +768,13 @@ send_now(
 	soup_message_headers_append(soup_message_get_request_headers(request->message), "Accept",
 		"application/json, text/csv, */*");
 	priv->requests++;
+	request->sent = g_get_monotonic_time();
+	if (request->attempt == 0) {
+		g_autofree gchar *shown = redact(self, request->url);
+
+		g_debug("%s: GET %s (waited %" G_GINT64_FORMAT " ms for its slot)",
+			ticker_provider_get_name(TICKER_PROVIDER(self)), shown, (request->sent - request->queued) / 1000);
+	}
 	soup_session_send_and_read_async(session(self), request->message, G_PRIORITY_DEFAULT,
 		g_task_get_cancellable(task), send_done, task);
 }
@@ -781,6 +838,7 @@ ticker_http_provider_get_async(
 	}
 	request = g_new0(Request, 1);
 	request->url = g_strdup(url);
+	request->queued = g_get_monotonic_time();
 	g_task_set_task_data(task, request, request_free);
 	send_after(task, take_slot(self));
 }
@@ -1233,19 +1291,25 @@ TickerDay
 ticker_unix_to_market_day(
 	gint64 seconds
 ){
-	g_autoptr(GTimeZone) zone = NULL;
+	static GTimeZone *zone = NULL;
 	g_autoptr(GDateTime) utc = NULL;
 	g_autoptr(GDateTime) local = NULL;
 	gint year;
 	gint month;
 	gint day;
 
+	/* the exchange's zone, read once: loading it is a tzfile parse, and a
+	 * long price history converts tens of thousands of timestamps */
+	if (g_once_init_enter_pointer(&zone)) {
+		GTimeZone *loaded = g_time_zone_new_identifier("America/New_York");
+
+		if (loaded == NULL)
+			loaded = g_time_zone_new_offset(-5 * 3600);
+		g_once_init_leave_pointer(&zone, loaded);
+	}
 	utc = g_date_time_new_from_unix_utc(seconds);
 	if (utc == NULL)
 		return TICKER_DAY_NONE;
-	zone = g_time_zone_new_identifier("America/New_York");
-	if (zone == NULL)
-		zone = g_time_zone_new_offset(-5 * 3600);
 	local = g_date_time_to_timezone(utc, zone);
 	g_date_time_get_ymd(local, &year, &month, &day);
 	return ticker_day_from_ymd(year, month, day);

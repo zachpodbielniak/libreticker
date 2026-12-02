@@ -93,6 +93,12 @@ ticker_http_provider_set_rate_limit(
 );
 
 void
+ticker_http_provider_set_rate_burst(
+	TickerHttpProvider *self,
+	guint               burst
+);
+
+void
 ticker_http_provider_set_retry(
 	TickerHttpProvider *self,
 	guint               max_retries,

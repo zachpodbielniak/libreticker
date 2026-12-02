@@ -19,7 +19,7 @@ When the data is already at hand (files, generated data), derive from =TickerLoc
 Derive from =TickerHttpProvider= (=provider/ticker-http-provider.h=) and implement =TickerProvider= for what the API offers. The base owns what every web API needs:
 - one =SoupSession= with the User-Agent (=ticker_http_provider_set_user_agent()=);
 - the API key, as a query parameter (=ticker_http_provider_set_key_parameter(self, "apikey")=) or a header (=ticker_http_provider_set_key_header(self, "Authorization", "Token ")=), redacted from every message;
-- a rate limit that spaces requests (=ticker_http_provider_set_rate_limit()=);
+- a rate limit that spaces requests (=ticker_http_provider_set_rate_limit()=), with an optional burst of requests sent at once before the spacing starts (=ticker_http_provider_set_rate_burst()=, a token bucket; leave it at 1 for an API that counts its quota strictly per minute);
 - retries of 429, 500, 502, 503, 504 and dropped connections with a doubling delay, honouring a =Retry-After= of up to 30 seconds (=ticker_http_provider_set_retry()=);
 - the mapping of statuses to =TICKER_ERROR= codes (401/403 =AUTH=, 404 =NOT_FOUND=, 429 =RATE_LIMITED=, 5xx and transport failures =NETWORK=), cancellation that ends a wait at once, and =LIBRETICKER_NO_NETWORK=.
 

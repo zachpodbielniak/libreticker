@@ -925,13 +925,19 @@ ticker_gtk_window_init(
  * ticker_gtk_window_new:
  * @application: the application
  * @context: the context everything comes from
+ * @page: (nullable): the page to open on (see ticker_gtk_window_show_page());
+ *   %NULL, or a page that does not exist, for the first dashboard
  *
- * Returns: (transfer full): the window, showing the first dashboard
+ * Only the page opened on is built, so a window asked to open on one page
+ * does not load the first dashboard's data on the way.
+ *
+ * Returns: (transfer full): the window
  */
 TickerGtkWindow *
 ticker_gtk_window_new(
 	AdwApplication *application,
-	TickerContext  *context
+	TickerContext  *context,
+	const gchar    *page
 ){
 	TickerGtkWindow *self;
 	GtkWidget *sidebar_view;
@@ -1037,7 +1043,11 @@ ticker_gtk_window_new(
 	gtk_widget_insert_action_group(GTK_WIDGET(self), "win", G_ACTION_GROUP(actions));
 	self->event_handler = g_signal_connect(context, "event", G_CALLBACK(on_context_event), self);
 
-	ticker_gtk_window_show_page(self, "dashboard:overview");
+	if (page == NULL || !ticker_gtk_window_show_page(self, page)) {
+		if (page != NULL)
+			g_printerr("libreticker-gtk: there is no page '%s'\n", page);
+		ticker_gtk_window_show_page(self, "dashboard:overview");
+	}
 
 	/* a theme, widget or dashboard file of the user's that did not load
 	 * is said once, not dropped silently */

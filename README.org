@@ -15,6 +15,10 @@ libreticker dividends summary KO JNJ O SCHD     # the record of each payer
 libreticker dividends calendar O MAIN KO        # what is coming, by ex-date
 libreticker import file Accounts_History.csv    # your Fidelity accounts
 libreticker holdings list                       # what you hold, its cost and value
+libreticker tag classify                        # aristocrats, kings, REITs, BDCs, ETFs ...
+libreticker portfolio create Bridge --account Individual --preset 30-30-30-10
+libreticker portfolio drift Bridge              # each sleeve against its target
+libreticker screen run aristocrats-yield        # a saved LQL screen
 libreticker-gtk                                 # dashboards, lookup, LQL widgets
 #+end_src
 

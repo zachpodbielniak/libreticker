@@ -1,0 +1,68 @@
+#+title: Tags, classifiers and screens
+#+description: Tags on symbols (yours and computed), the classifiers that compute them, and screens: saved LQL queries that find securities
+
+* Tags
+A tag labels a symbol: =reit=, =dividend_aristocrat=, =core=. Tags are what selectors (=tag:reit=), screens, =has_tag()= and the =tag:= parameter of queries read. They are lower-case letters, digits, =_= and =-=.
+
+Tags come from two places:
+- *yours*: =libreticker tag add O core monthly=, =libreticker tag remove O monthly=;
+- *computed*: =libreticker tag classify= runs the classifiers. Classifying a symbol again replaces its computed tags and leaves yours; a computed tag cannot be removed (classifying would give it back), but you can add the same tag as your own to keep it.
+
+#+begin_src sh
+libreticker tag classify                       # everything held, watched, in a model or tagged
+libreticker tag classify KO PEP O MAIN SCHD    # these
+libreticker tag list O
+libreticker tag list --tag dividend_aristocrat
+libreticker tag lists                          # the classifiers and what they give
+#+end_src
+
+* Classifiers
+Classifying fetches each symbol's profile and dividend record (through the [[file:providers.org][providers]] and the cache) and asks every classifier:
+
+| Classifier  | Tags                                                                                   |
+|-------------+----------------------------------------------------------------------------------------|
+| dividends   | =dividend_king= (50+ consecutive years of increases), =dividend_aristocrat= (25+), =dividend_achiever= (10+), =dividend_grower= (5+) and =dividend_cut= (a cut in the last five complete years) -- for companies only: a fund's payments follow its holdings and a money market's the rates; =dividend_payer= (paid within the last eighteen months) and =monthly_dividend= for anything |
+| profile     | =reit= (an industry naming REITs), =bdc= (a business development company by its description), =mlp= (a partnership in energy or midstream), =etf=, =mutual_fund=, =closed_end_fund=, =money_market=, =sector_<sector>= for companies (=sector_real_estate=) |
+| tag lists   | the YAML lists of =data/tags/= and =~/.config/libreticker/tags/=: =bdc=, =mlp=, =money_market=, =cash_equivalent= ship, for what data cannot tell |
+
+The streaks are libreticker's own reading of the [[file:dividends.org][dividend record]], not S&P's index membership: an "aristocrat" here is any company with 25 years of increases.
+
+A tag list of your own:
+#+begin_src yaml
+name: my-core          # its name (a file of a built-in's name replaces it)
+tag: core              # the tag it gives
+symbols: [SCHD, VIG, O, KO]
+#+end_src
+
+* Screens
+A screen is a saved LQL query that finds securities. Five ship:
+| Screen              | Finds                                                                             |
+|---------------------+-----------------------------------------------------------------------------------|
+| =aristocrats-yield= | aristocrats yielding over 2.5% with a payout ratio under 75%, best Chowder number first |
+| =dividend-growers=  | 5+ years of increases growing over 6% a year with a Chowder number of 12 or more   |
+| =income-sleeve=     | REITs, MLPs and BDCs yielding over 5% without a cut in five years                  |
+| =monthly-payers=    | monthly payers, highest yield first                                                |
+| =held-cuts=         | what you hold that cut its dividend in the last five years                         |
+
+#+begin_src sh
+libreticker screen list
+libreticker screen show aristocrats-yield      # its query, to copy
+libreticker screen run monthly-payers
+libreticker screen save cheap-reits 'dividend_stats tag: "reit" | filter yield > 0.06 | sort yield DESC'
+libreticker --yes screen delete cheap-reits
+#+end_src
+A screen you save under the name of a built-in one replaces it; deleting yours brings the built-in back. Screens also live as YAML in =~/.config/libreticker/screens/= (=name=, =description=, =query=). In the GTK client the *Screens* page lists them, runs the chosen one, and saves what you change.
+
+** Choosing the symbols
+Every market source ([[file:../reference/lql.org][LQL sources]]) takes its symbols from arguments or from:
+| Parameter          | The symbols                                     |
+|--------------------+-------------------------------------------------|
+| =tag: "reit"=      | with that tag                                   |
+| =tag: ["reit", "bdc"]= | with any of those tags                     |
+| =watchlist: "Income"= | of that watchlist (=""=: every watchlist)    |
+| =portfolio: "Bridge"= | that the portfolio holds (=""=: the first)   |
+| =held: TRUE=       | that your accounts hold                          |
+A selection of nothing is an empty answer, not an error. =has_tag(symbol, "reit")= filters any rows by tag:
+#+begin_src lql
+universe | filter has_tag(symbol, "etf") | fields symbol, name
+#+end_src

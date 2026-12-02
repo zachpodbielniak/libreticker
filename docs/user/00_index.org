@@ -11,6 +11,8 @@ Each guide is added in the same change as the feature it describes; the [[file:.
 - [[file:dividends.org][Dividends]] -- what is recorded about every payment.
 - [[file:accounts.org][Accounts, transactions and holdings]] -- what is held, its cost and value, income received, gains, reconciliation.
 - [[file:importing.org][Importing a broker's exports]] -- Fidelity's history and positions, any CSV described in YAML.
+- [[file:portfolios.org][Portfolios and watchlists]] -- account and model portfolios, target sleeves, presets, drift and rebalancing; watchlists.
+- [[file:screens.org][Tags, classifiers and screens]] -- tags yours and computed, dividend streaks, screens that find securities.
 - [[file:gtk.org][The GTK client]] -- dashboards, the widget gallery, the Query page, screenshots.
 - [[file:dashboards.org][Dashboards and widgets]] -- reading, copying and writing the LQL every card runs.
 - [[file:themes.org][Themes]] -- the built-in colour themes, writing your own, =style.css=.

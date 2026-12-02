@@ -1,0 +1,86 @@
+#+title: Portfolios and watchlists
+#+description: Portfolios over accounts or as models, target sleeves and selectors, presets, drift and rebalancing; watchlists with notes and target prices
+
+* Portfolios
+A portfolio is a named view of holdings with an optional set of targets:
+- *Account portfolios* view one or more accounts: their positions are merged by security (and their cash added) from the transactions, exactly as [[file:accounts.org][holdings]] work them out.
+- *Model portfolios* view no account: their holdings are set by hand with =portfolio hold=, to plan or to follow an idea.
+
+#+begin_src sh
+libreticker portfolio create Bridge --account Individual --account "ROTH IRA" --preset 30-30-30-10
+libreticker portfolio create Plan --target "Stocks=80%:symbols:VTI" --target "Bonds=20%:rest"
+libreticker portfolio hold Plan VTI --quantity 100 --cost 27000
+libreticker portfolio hold Plan VTI --quantity 0                 # out of the model
+libreticker portfolio list
+libreticker portfolio show Bridge                                 # holdings, sleeves, weights
+libreticker portfolio drift Bridge --band 3                       # targets against actual
+libreticker portfolio edit Bridge --preset dividend-core          # new targets
+libreticker portfolio edit Bridge --model                         # stop viewing accounts
+libreticker --yes portfolio delete Plan                           # the accounts stay
+#+end_src
+
+** Targets, sleeves and selectors
+A target is a *sleeve*: a name, a weight and a *selector* saying which securities belong to it. Weights are percentages (=30%=, =30=) or fractions (=0.3=) and must add up to 100%.
+
+| Selector         | Takes                                                                      |
+|------------------+----------------------------------------------------------------------------|
+| =tag:NAME=       | the securities with that tag ([[file:screens.org][tags]])               |
+| =tag:A,B,C=      | the securities with any of those tags                                      |
+| =symbols:A,B,C=  | those securities                                                           |
+| =cash=           | the accounts' cash, cash equivalents, anything tagged =money_market= or =cash_equivalent= |
+| =rest=           | whatever no other sleeve takes (one sleeve at most)                        |
+
+Sleeves are tried *in order*: a security goes to the first sleeve whose selector takes it; =rest= is tried last. A security no sleeve takes (and no =rest= sleeve exists) is shown in the =(unassigned)= sleeve, with a target of 0. Put narrow sleeves (=symbols:=) before broad ones (=tag:=) when a security could match both.
+
+** Presets
+=libreticker portfolio presets= lists the target sets a portfolio can take with =--preset=. They are the strategies of =data/strategies/= and =~/.config/libreticker/strategies/=:
+
+| Preset          | Sleeves                                                                                     |
+|-----------------+---------------------------------------------------------------------------------------------|
+| =30-30-30-10=   | 30% dividend aristocrats and kings, 30% REITs/MLPs/BDCs, 30% ETFs and funds, 10% cash        |
+| =dividend-core= | 25% dividend funds (SCHD, VIG, DGRO, ...), 50% dividend growers, 20% REITs/MLPs/BDCs, 5% cash |
+| =three-fund=    | 60% US stocks, 20% international, 20% bonds (the common index funds by symbol)              |
+
+A preset of your own is a YAML file:
+#+begin_src yaml
+name: my-income                    # what --preset names
+label: "My income: half growers, half yield"
+sleeves:                           # tried in order
+  - { name: Growers, weight: 50, selector: "tag:dividend_grower" }
+  - { name: Yield, weight: 45, selector: "tag:reit,mlp,bdc" }
+  - { name: Cash, weight: 5, selector: cash }
+#+end_src
+
+** Drift and rebalancing
+=portfolio drift= values the portfolio at the latest prices and shows, per sleeve:
+| Column       | Meaning                                                                    |
+|--------------+----------------------------------------------------------------------------|
+| =target=     | the target share, percent                                                  |
+| =actual=     | the sleeve's share of the portfolio's value (holdings at their prices plus cash), percent |
+| =drift=      | actual - target, percent points                                            |
+| =value=      | what the sleeve holds is worth                                             |
+| =difference= | what to buy (positive) or sell (negative) to reach the target              |
+| =action=     | =buy=, =sell=, or =hold= when the drift is within =--band= points (5 by default) |
+| =symbols=    | the securities in the sleeve (=(cash)= for the cash)                       |
+
+A security without a price is left out of the value, with a warning naming it. The *Portfolio* dashboard shows all of this for one portfolio (its =portfolio= parameter; empty is the first portfolio by name): value and gain, target beside actual, value by sleeve, the rebalance table, the holdings and their dividend record.
+
+* Watchlists
+An ordered list of symbols, each with an optional note and target price.
+#+begin_src sh
+libreticker watchlist add Income O MAIN ARCC STAG          # made when missing; order kept
+libreticker watchlist add Income O --target 52 --note "add below 52"
+libreticker watchlist show Income                           # prices, change, distance to target
+libreticker watchlist remove Income ARCC
+libreticker watchlist list
+libreticker --yes watchlist delete Income
+#+end_src
+=to_target_pct= is how far the price must move to reach the target, in percent (negative: it must fall). The *Watchlists* dashboard shows every watchlist (or the one its =watchlist= parameter names): prices against targets, the ones nearest their target, a year of prices, and their dividend record.
+
+* In queries
+=watchlists=, =portfolios=, =portfolio_holdings= and =portfolio_drift= are LQL sources, and every market source takes =watchlist:= and =portfolio:= to choose its symbols ([[file:../reference/lql.org][LQL sources]]):
+#+begin_src lql
+dividend_stats portfolio: "Bridge"
+| fields symbol, yield, growth_5y, years_of_increases
+| sort yield DESC
+#+end_src

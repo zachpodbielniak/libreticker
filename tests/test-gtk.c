@@ -257,6 +257,13 @@ main(
 	g_test_add_data_func("/gtk/page/lookup", "lookup", test_page);
 	g_test_add_data_func("/gtk/page/import", "import", test_page);
 	g_test_add_data_func("/gtk/page/accounts", "dashboard:accounts", test_page);
+	g_test_add_data_func("/gtk/page/portfolio", "dashboard:portfolio", test_page);
+	g_test_add_data_func("/gtk/page/watchlist", "dashboard:watchlist", test_page);
+	g_test_add_data_func("/gtk/page/screens", "screens:dividend-growers", test_page);
+	g_test_add_data_func("/gtk/page/new-widget", "new-widget", test_page);
+	g_test_add_data_func("/gtk/page/edit-widget", "edit-widget:income.monthly", test_page);
+	g_test_add_data_func("/gtk/page/new-dashboard", "new-dashboard", test_page);
+	g_test_add_data_func("/gtk/page/edit-dashboard", "edit-dashboard:income", test_page);
 	g_test_add_data_func("/gtk/page/appearance", "appearance", test_page);
 	g_test_add_func("/gtk/page/unknown", test_unknown_page);
 	g_test_add_func("/gtk/search", test_search);

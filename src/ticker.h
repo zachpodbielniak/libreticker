@@ -39,6 +39,14 @@
 
 #include "market/ticker-market-service.h"
 
+#include "command/ticker-command-result.h"
+#include "command/ticker-command.h"
+#include "command/ticker-command-request.h"
+#include "command/ticker-command-invocation.h"
+#include "command/ticker-command-registry.h"
+
+#include "core/ticker-context.h"
+
 #undef TICKER_INSIDE
 
 #endif /* TICKER_H */

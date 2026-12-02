@@ -65,7 +65,18 @@ static const struct {
 		"us-gaap/CommonStockDividendsPerShareCashPaid", NULL } },
 	{ "operating_cash_flow", { "us-gaap/NetCashProvidedByUsedInOperatingActivities", NULL } },
 	{ "capital_expenditure", { "us-gaap/PaymentsToAcquirePropertyPlantAndEquipment", NULL } },
-	{ "shares_outstanding", { "dei/EntityCommonStockSharesOutstanding", NULL } }
+	{ "shares_outstanding", { "dei/EntityCommonStockSharesOutstanding", NULL } },
+	/* the inputs of a REIT's FFO and AFFO (ticker-ffo.c) */
+	{ "net_income_common", { "us-gaap/NetIncomeLossAvailableToCommonStockholdersBasic", NULL } },
+	{ "depreciation_amortization", { "us-gaap/DepreciationDepletionAndAmortization",
+		"us-gaap/DepreciationAmortizationAndAccretionNet", "us-gaap/DepreciationAndAmortization", NULL } },
+	{ "real_estate_impairment", { "us-gaap/ImpairmentOfRealEstate", NULL } },
+	{ "gain_on_real_estate_sales", { "us-gaap/GainsLossesOnSalesOfInvestmentRealEstate",
+		"us-gaap/GainLossOnSaleOfPropertiesNetOfApplicableIncomeTaxes", "us-gaap/GainLossOnDispositionOfAssets1",
+		NULL } },
+	{ "diluted_shares", { "us-gaap/WeightedAverageNumberOfDilutedSharesOutstanding", NULL } },
+	{ "capital_improvements", { "us-gaap/PaymentsForCapitalImprovements", NULL } },
+	{ "straight_line_rent", { "us-gaap/StraightLineRent", NULL } }
 };
 
 static void

@@ -27,7 +27,8 @@ typedef enum
 	SOURCE_METRICS,
 	SOURCE_UNIVERSE,
 	SOURCE_DIVIDEND_STATS,
-	SOURCE_DIVIDEND_CALENDAR
+	SOURCE_DIVIDEND_CALENDAR,
+	SOURCE_FFO
 } SourceKind;
 
 static const struct {
@@ -44,7 +45,8 @@ static const struct {
 	{ SOURCE_METRICS, "metrics", "reported histories of a metric" },
 	{ SOURCE_UNIVERSE, "universe", "every symbol libreticker knows, with its profile" },
 	{ SOURCE_DIVIDEND_STATS, "dividend_stats", "what each symbol's dividend history says: growth, streaks, next payment" },
-	{ SOURCE_DIVIDEND_CALENDAR, "dividend_calendar", "dividends expected between two dates, announced or projected" }
+	{ SOURCE_DIVIDEND_CALENDAR, "dividend_calendar", "dividends expected between two dates, announced or projected" },
+	{ SOURCE_FFO, "ffo", "REIT funds from operations: FFO, AFFO and the dividend's payout ratio over each" }
 };
 
 #define TICKER_TYPE_MARKET_SOURCE (ticker_market_source_get_type())
@@ -141,6 +143,9 @@ source_get_columns(
 	case SOURCE_DIVIDEND_CALENDAR:
 		ticker_rows_dividend_columns(table, TRUE);
 		lql_table_add_column(table, "status", LQL_VALUE_TYPE_STRING);
+		break;
+	case SOURCE_FFO:
+		ticker_rows_ffo_columns(table);
 		break;
 	}
 	columns = g_ptr_array_new_with_free_func((GDestroyNotify)lql_column_unref);
@@ -514,6 +519,30 @@ dividend_stats_done(
 }
 
 static void
+ffo_done(
+	GObject      *source,
+	GAsyncResult *result,
+	gpointer      user_data
+){
+	g_autoptr(GPtrArray) records = NULL;
+	GTask *task = user_data;
+	FetchJob *job = g_task_get_task_data(task);
+	GError *error = NULL;
+	guint i;
+
+	records = ticker_ffo_fetch_finish(TICKER_MARKET_SERVICE(source), result, NULL, &error);
+	if (records == NULL) {
+		g_task_return_error(task, error);
+		g_object_unref(task);
+		return;
+	}
+	for (i = 0; i < records->len; i++)
+		lql_table_take_row(job->table, ticker_rows_ffo(g_ptr_array_index(records, i)));
+	job->next = job->symbols->len;
+	fetch_next(task);
+}
+
+static void
 dividend_calendar_done(
 	GObject      *source,
 	GAsyncResult *result,
@@ -629,6 +658,13 @@ fetch_next(
 			job->policy, cancellable, dividend_stats_done, task);
 		break;
 	}
+	case SOURCE_FFO: {
+		g_auto(GStrv) symbols = job_symbols(job);
+
+		ticker_ffo_fetch_async(self->market, (const gchar * const *)symbols, TICKER_DAY_NONE,
+			job->policy, cancellable, ffo_done, task);
+		break;
+	}
 	case SOURCE_DIVIDEND_CALENDAR: {
 		g_auto(GStrv) symbols = job_symbols(job);
 
@@ -725,6 +761,9 @@ source_fetch_async(
 	case SOURCE_DIVIDEND_CALENDAR:
 		ticker_rows_dividend_columns(job->table, TRUE);
 		lql_table_add_column(job->table, "status", LQL_VALUE_TYPE_STRING);
+		break;
+	case SOURCE_FFO:
+		ticker_rows_ffo_columns(job->table);
 		break;
 	}
 

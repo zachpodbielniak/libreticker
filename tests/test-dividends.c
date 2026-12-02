@@ -430,6 +430,90 @@ test_project(
 	g_assert_cmpuint(window->len, ==, 0);
 }
 
+/* FFO and AFFO from their inputs, and what is missing */
+static void
+test_ffo_compute(
+	void
+){
+	g_autoptr(TickerFfo) ffo = NULL;
+	g_autoptr(TickerFfo) bare = NULL;
+	g_autoptr(TickerFfo) loss = NULL;
+
+	/* every input: NAREIT's FFO, then AFFO, per share and the ratios */
+	ffo = ticker_ffo_new("O");
+	ffo->net_income = 100.0;
+	ffo->depreciation = 250.0;
+	ffo->impairments = 10.0;
+	ffo->gains = 20.0;
+	ffo->capital_improvements = 15.0;
+	ffo->straight_line_rent = 5.0;
+	ffo->shares = 100.0;
+	ffo->eps = 1.0;
+	ffo->dividends_ttm = 3.0;
+	ticker_ffo_compute(ffo);
+	g_assert_cmpfloat_with_epsilon(ffo->ffo, 340.0, 1e-9);
+	g_assert_cmpfloat_with_epsilon(ffo->ffo_per_share, 3.4, 1e-9);
+	g_assert_cmpfloat_with_epsilon(ffo->affo, 320.0, 1e-9);
+	g_assert_cmpfloat_with_epsilon(ffo->affo_per_share, 3.2, 1e-9);
+	g_assert_cmpfloat_with_epsilon(ffo->eps_payout_ratio, 3.0, 1e-9);
+	g_assert_cmpfloat_with_epsilon(ffo->ffo_payout_ratio, 3.0 / 3.4, 1e-9);
+	g_assert_cmpfloat_with_epsilon(ffo->affo_payout_ratio, 3.0 / 3.2, 1e-9);
+	g_assert_cmpuint(g_strv_length(ffo->notes), ==, 0);
+
+	/* computing again starts the notes afresh */
+	ticker_ffo_compute(ffo);
+	g_assert_cmpuint(g_strv_length(ffo->notes), ==, 0);
+
+	/* impairments, gains and the AFFO adjustments unknown: counted as
+	 * none, each noted; no shares: nothing per share, no ratios */
+	bare = ticker_ffo_new("X");
+	bare->net_income = 50.0;
+	bare->depreciation = 50.0;
+	bare->dividends_ttm = 1.0;
+	ticker_ffo_compute(bare);
+	g_assert_cmpfloat_with_epsilon(bare->ffo, 100.0, 1e-9);
+	g_assert_cmpfloat_with_epsilon(bare->affo, 100.0, 1e-9);
+	g_assert_true(isnan(bare->ffo_per_share));
+	g_assert_true(isnan(bare->ffo_payout_ratio));
+	g_assert_true(isnan(bare->eps_payout_ratio));
+	g_assert_cmpuint(g_strv_length(bare->notes), ==, 5);
+
+	/* no depreciation: FFO unknown; a negative FFO: no ratio, a note */
+	g_clear_pointer(&bare, ticker_ffo_unref);
+	bare = ticker_ffo_new("Y");
+	bare->net_income = 50.0;
+	bare->eps = 0.5;
+	bare->dividends_ttm = 1.0;
+	ticker_ffo_compute(bare);
+	g_assert_true(isnan(bare->ffo));
+	g_assert_cmpfloat_with_epsilon(bare->eps_payout_ratio, 2.0, 1e-9);
+	g_assert_cmpstr(bare->notes[0], ==, "no depreciation reported: FFO unknown");
+
+	loss = ticker_ffo_new("Z");
+	loss->net_income = -500.0;
+	loss->depreciation = 100.0;
+	loss->impairments = 0.0;
+	loss->gains = 0.0;
+	loss->capital_improvements = 0.0;
+	loss->straight_line_rent = 0.0;
+	loss->shares = 100.0;
+	loss->eps = -5.0;
+	loss->dividends_ttm = 1.0;
+	ticker_ffo_compute(loss);
+	g_assert_cmpfloat_with_epsilon(loss->ffo_per_share, -4.0, 1e-9);
+	g_assert_true(isnan(loss->ffo_payout_ratio));
+	g_assert_true(isnan(loss->eps_payout_ratio));
+	g_assert_cmpstr(loss->notes[0], ==, "FFO is negative: the dividend is not covered by it");
+
+	/* the boxed type copies by reference */
+	{
+		TickerFfo *copy = g_boxed_copy(TICKER_TYPE_FFO, ffo);
+
+		g_assert_true(copy == ffo);
+		g_boxed_free(TICKER_TYPE_FFO, copy);
+	}
+}
+
 int
 main(
 	int    argc,
@@ -445,5 +529,6 @@ main(
 	g_test_add_func("/dividends/stats/year-boundary", test_stats_year_boundary);
 	g_test_add_func("/dividends/annual-totals", test_annual_totals);
 	g_test_add_func("/dividends/project", test_project);
+	g_test_add_func("/dividends/ffo", test_ffo_compute);
 	return g_test_run();
 }

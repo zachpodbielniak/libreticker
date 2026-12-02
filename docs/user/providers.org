@@ -7,7 +7,7 @@ A provider supplies some of: quotes, daily price history, dividends, splits, fun
 | Provider       | Key            | Supplies                                                         | Limit used             |
 |----------------+----------------+------------------------------------------------------------------+------------------------|
 | =yahoo=        | none           | quotes, daily history, dividends, splits, profiles, search      | 120 a minute           |
-| =sec=          | none (contact) | reported metrics (EPS, revenue, net income, dividends declared per share, cash flow, shares), profiles, search | 480 a minute |
+| =sec=          | none (contact) | reported metrics (EPS, revenue, net income, dividends declared per share, cash flow, shares, and a REIT's FFO inputs), profiles, search | 480 a minute |
 | =fmp=          | yes            | quotes, daily history, dividends with all four dates, splits, profiles, search | 60 a minute |
 | =alphavantage= | yes            | quotes, daily history, dividends with all four dates, splits, fundamentals, profiles, search | 5 a minute |
 | =tiingo=       | yes            | quotes, daily history (with dividends and splits), profiles     | 50 a minute            |

@@ -644,6 +644,57 @@ add_metric(
 	ticker_metric_series_add(series, &point);
 }
 
+/* how much of a REIT's net income its depreciation adds back: a triple-net
+ * landlord owning its buildings (O) much, one leasing land under financing
+ * leases (VICI) almost nothing */
+static gdouble
+reit_depreciation_factor(
+	const gchar *symbol
+){
+	static const struct {
+		const gchar *symbol;
+		gdouble      factor;
+	} factors[] = {
+		{ "O", 2.6 },
+		{ "VICI", 0.05 },
+		{ "STAG", 0.95 },
+	};
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(factors); i++)
+		if (strcmp(factors[i].symbol, symbol) == 0)
+			return factors[i].factor;
+	return 1.0;
+}
+
+/* a REIT's inputs to FFO and AFFO for @year (see ticker-ffo.c), from that
+ * year's EPS: net income to common, depreciation, impairments, gains on
+ * sales, diluted shares, capital improvements and straight-line rent */
+static void
+add_reit_metrics(
+	DemoData       *demo,
+	const DemoSpec *spec,
+	gint            year,
+	gdouble         eps
+){
+	gdouble shares;
+	gdouble net_income;
+	gdouble depreciation;
+	gdouble ffo;
+
+	shares = spec->shares_billions * 1e9;
+	net_income = eps * shares;
+	depreciation = net_income * reit_depreciation_factor(spec->symbol);
+	ffo = net_income + depreciation + net_income * 0.10 - net_income * 0.05;
+	add_metric(demo, "net_income_common", "USD", year, net_income);
+	add_metric(demo, "depreciation_amortization", "USD", year, depreciation);
+	add_metric(demo, "real_estate_impairment", "USD", year, net_income * 0.10);
+	add_metric(demo, "gain_on_real_estate_sales", "USD", year, net_income * 0.05);
+	add_metric(demo, "diluted_shares", "shares", year, shares);
+	add_metric(demo, "capital_improvements", "USD", year, ffo * 0.03);
+	add_metric(demo, "straight_line_rent", "USD", year, ffo * 0.04);
+}
+
 /*
  * generate:
  * Everything for one symbol of the universe.
@@ -786,6 +837,8 @@ generate(
 			add_metric(demo, "eps_diluted", "USD/shares", year, past);
 			add_metric(demo, "revenue", "USD", year,
 				past * spec->shares_billions * 1e9 * (6.0 + 0.3 * normal(rand)));
+			if (g_strcmp0(spec->sector, "Real Estate") == 0)
+				add_reit_metrics(demo, spec, year, past);
 		}
 		paid = 0.0;
 		for (i = 0; i < demo->dividends->len; i++) {

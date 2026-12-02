@@ -12,6 +12,7 @@ It works with real market data out of the box (Yahoo Finance and SEC EDGAR, no k
 
 #+begin_src sh
 libreticker dividends summary KO JNJ O SCHD     # the record of each payer
+libreticker dividends ffo O VICI                # REITs: payout over FFO and AFFO, not EPS
 libreticker dividends calendar O MAIN KO        # what is coming, by ex-date
 libreticker import file Accounts_History.csv    # your Fidelity accounts
 libreticker holdings list                       # what you hold, its cost and value

@@ -742,6 +742,81 @@ test_dividend_commands(
 		"date"))), >=, ticker_day_add_years(today, -1));
 }
 
+/* a REIT's payout ratio by FFO and AFFO, over the demo market */
+static void
+test_ffo_commands(
+	CommandFixture *fixture,
+	gconstpointer   data
+){
+	g_autoptr(TickerCommandRequest) request = NULL;
+	g_autoptr(TickerCommandResult) result = NULL;
+	g_autoptr(GError) error = NULL;
+	const gchar *symbols[] = { "o", "VICI", "KO", "NOPE", NULL };
+	const gchar *nope[] = { "NOPE", NULL };
+	LqlTable *table;
+	LqlRecord *row;
+	gdouble eps_ratio;
+	gdouble ffo_ratio;
+	gdouble affo_ratio;
+
+	(void)data;
+
+	request = ticker_command_request_new("dividends.ffo");
+	ticker_command_request_set_strv(request, "symbols", symbols);
+	result = run(fixture, request, &error);
+	g_assert_no_error(error);
+	table = ticker_command_result_get_table(result);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 3);
+	g_assert_cmpuint(g_strv_length((gchar **)ticker_command_result_get_warnings(result)), ==, 1);
+
+	/* O: depreciation makes EPS look uncovered (over 100%), FFO and AFFO
+	 * show the dividend covered; AFFO is below FFO, so its ratio is higher */
+	row = lql_table_get_row(table, 0);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(row, "symbol")), ==, "O");
+	eps_ratio = lql_value_get_double(lql_record_get(row, "eps_payout_ratio"));
+	ffo_ratio = lql_value_get_double(lql_record_get(row, "ffo_payout_ratio"));
+	affo_ratio = lql_value_get_double(lql_record_get(row, "affo_payout_ratio"));
+	g_assert_cmpfloat(eps_ratio, >, 1.5);
+	g_assert_cmpfloat(ffo_ratio, >, 0.5);
+	g_assert_cmpfloat(ffo_ratio, <, 1.0);
+	g_assert_cmpfloat(affo_ratio, >, ffo_ratio);
+	g_assert_cmpfloat(affo_ratio, <, 1.0);
+	g_assert_cmpfloat_with_epsilon(lql_value_get_double(lql_record_get(row, "ffo_per_share")),
+		lql_value_get_double(lql_record_get(row, "ffo")) / lql_value_get_double(lql_record_get(row, "shares")), 1e-9);
+	g_assert_true(lql_value_is_null(lql_record_get(row, "notes")));
+	g_assert_false(lql_value_is_null(lql_record_get(row, "as_of")));
+
+	/* KO is no REIT: no FFO inputs, the EPS ratio alone and a note */
+	row = lql_table_get_row(table, 2);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(row, "symbol")), ==, "KO");
+	g_assert_true(lql_value_is_null(lql_record_get(row, "ffo_payout_ratio")));
+	g_assert_true(lql_value_is_null(lql_record_get(row, "affo_payout_ratio")));
+	g_assert_false(lql_value_is_null(lql_record_get(row, "eps_payout_ratio")));
+	g_assert_nonnull(strstr(lql_value_get_string(lql_record_get(row, "notes")), "FFO unknown"));
+	g_clear_pointer(&result, ticker_command_result_unref);
+	g_clear_pointer(&request, ticker_command_request_unref);
+
+	/* nothing known at all: an error */
+	request = ticker_command_request_new("dividends.ffo");
+	ticker_command_request_set_strv(request, "symbols", nope);
+	g_assert_null(run(fixture, request, &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_NOT_FOUND);
+	g_clear_error(&error);
+	g_clear_pointer(&request, ticker_command_request_unref);
+
+	/* the LQL source gives the same rows */
+	request = ticker_command_request_new("query.run");
+	ticker_command_request_set_text(request, "query",
+		"ffo \"VICI\", \"O\" | filter ffo_payout_ratio < 1 | sort symbol | fields symbol, ffo_payout_ratio");
+	result = run(fixture, request, &error);
+	g_assert_no_error(error);
+	table = ticker_command_result_get_table(result);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 2);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(lql_table_get_row(table, 0), "symbol")), ==, "O");
+	g_assert_cmpfloat_with_epsilon(lql_value_get_double(lql_record_get(lql_table_get_row(table, 0),
+		"ffo_payout_ratio")), ffo_ratio, 1e-12);
+}
+
 #define ADD(path, func) \
 	g_test_add(path, CommandFixture, NULL, command_setup, func, command_teardown)
 
@@ -762,6 +837,7 @@ main(
 	ADD("/command/request-from-record", test_request_from_record);
 	ADD("/command/describe-and-schema", test_describe_and_schema);
 	ADD("/command/dividends", test_dividend_commands);
+	ADD("/command/dividends-ffo", test_ffo_commands);
 	g_test_add_func("/command/relative-days", test_relative_days);
 	g_test_add_func("/command/formatting", test_formatting);
 	ADD("/cli/parse", test_cli_parse);

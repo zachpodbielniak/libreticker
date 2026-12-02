@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "ticker.h"
+#include "ticker-lql-private.h"
 #include "../market/ticker-market-rows-private.h"
 
 typedef enum
@@ -835,7 +836,7 @@ ticker_lql_register(
 				LQL_SOURCE(source), error))
 			return FALSE;
 	}
-	return TRUE;
+	return ticker_lql_register_ledger(context, environment, error);
 }
 
 /**

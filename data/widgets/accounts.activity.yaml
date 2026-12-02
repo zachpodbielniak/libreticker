@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: accounts.activity
+title: "Recent activity"
+description: "The last three months of transactions."
+kind: table
+size: [4, 2]
+params:
+  account:
+    default: ""
+    description: "The account (empty: every account)"
+formats:
+  quantity: number
+  price: money
+  amount: money
+query: |
+  transactions $account, from: "-3m"
+  | fields date, account, kind, symbol, quantity, price, amount, description
+  | sort date DESC

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: accounts.allocation
+title: "Allocation"
+description: "Where the money is: each security's share of the value held."
+kind: chart
+size: [2, 2]
+params:
+  account:
+    default: ""
+    description: "The account (empty: every account)"
+query: |
+  holdings $account
+  | summarize weight = round(sum(weight), 2), by: symbol
+  | sort weight DESC
+  | chart hbar, x: symbol, y: weight, title: "Share of value (%)"

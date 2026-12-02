@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: accounts.summary
+title: "Holdings"
+description: "What the account (or every account) holds today: its value, what it cost, the gain, and today's change."
+kind: stat
+size: [2, 1]
+params:
+  account:
+    default: ""
+    description: "The account (empty: every account)"
+formats:
+  value: money
+  cost: money
+  gain: money
+  day_change: money
+query: |
+  holdings $account
+  | summarize value = sum(value), cost = sum(cost), gain = sum(gain), day_change = sum(day_change)

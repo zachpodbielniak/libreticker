@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: market.yields
+title: "Dividend yields"
+description: "Each symbol's yield from its last twelve months of regular dividends."
+kind: chart
+size: [2, 2]
+params:
+  symbols:
+    default: [SCHD, VYM, VIG, VOO, JEPI, O, KO, JNJ, PG, ABBV, MAIN, EPD, VICI, SGOV]
+    description: "The symbols to show"
+query: |
+  fundamentals $symbols
+  | filter dividend_yield > 0
+  | fields symbol, yield = round(dividend_yield * 100, 2)
+  | sort yield DESC
+  | chart hbar, x: symbol, y: yield, title: "Forward yield (%)"

@@ -1,0 +1,73 @@
+#+title: Themes
+#+description: Colour themes for the window, tables and every chart; writing your own
+
+* What a theme colours
+One theme colours everything: the GTK window (through libadwaita's named colours), the cards and tables, and every chart, native or LQL's SVG. Its eight series colours are the colours of a chart's series in order; =gain= and =loss= colour changes, chips and the bars of a ranking. The TUI will use the same themes.
+
+* Built-in themes
+| Name                   | Label                | Dark |
+|------------------------+----------------------+------|
+| =catppuccin-mocha=     | Catppuccin Mocha     | yes  |
+| =catppuccin-macchiato= | Catppuccin Macchiato | yes  |
+| =catppuccin-frappe=    | Catppuccin Frappé    | yes  |
+| =catppuccin-latte=     | Catppuccin Latte     | no   |
+| =nord=                 | Nord                 | yes  |
+| =dracula=              | Dracula              | yes  |
+| =gruvbox-dark=         | Gruvbox Dark         | yes  |
+| =tokyo-night=          | Tokyo Night          | yes  |
+| =one-dark=             | One Dark             | yes  |
+| =solarized-dark=       | Solarized Dark       | yes  |
+| =solarized-light=      | Solarized Light      | no   |
+
+=catppuccin-mocha= is the default. =libreticker theme list= lists them with yours; =libreticker theme show nord= prints a theme's colours.
+
+* Choosing one
+- *GTK:* Appearance → Theme applies at once, everywhere, and is remembered in =~/.config/libreticker/gtk.yaml=. Ctrl+K and a theme's name does the same. =libreticker-gtk --theme nord= starts with a theme for one run.
+- *Everywhere else:* =theme: nord= in =config.yaml= (see [[file:configuration.org][configuration]]).
+
+The GTK client takes, first to last: =--theme=, then =gtk.yaml=, then =config.yaml=.
+
+* Writing a theme
+A file =~/.config/libreticker/themes/NAME.yaml= adds a theme; one with the name of a built-in theme replaces it. A colour is =#rrggbb= (or =#rgb=, or without the =#=). Every colour below is required except =panel= and =surface=, which default to =background=; =label= defaults to =name=, =dark= to false. There are exactly eight series colours.
+#+begin_src yaml
+name: harbour
+label: Harbour
+dark: true                     # libadwaita's dark or light style
+colors:
+  background: "#1b2129"        # the window and the page
+  panel: "#151a21"             # the sidebar
+  surface: "#232b36"           # cards, popovers, entries
+  foreground: "#e6edf3"        # text
+  muted: "#9aa7b4"             # secondary text, axis labels
+  grid: "#33404f"              # chart grid lines, borders
+  accent: "#5ccfe6"            # selection, links, the focused entry
+  gain: "#7fd88f"              # up
+  loss: "#f07178"              # down
+  warning: "#ffcc66"
+series: ["#5ccfe6", "#7fd88f", "#ffa759", "#d4bfff", "#95e6cb", "#ffcc66", "#73d0ff", "#f07178"]
+#+end_src
+
+A theme with an error (a missing colour, seven series colours, a colour that is not a colour) is not loaded; =libreticker theme list= (and =widget list=, =dashboard list=) warns on stderr with its file and the problem, and the other themes load as usual.
+
+* Restyling the GTK client further
+=~/.config/libreticker/style.css= loads after the theme, so it can change anything. The theme sets libadwaita's named colours (=window_bg_color=, =view_bg_color=, =sidebar_bg_color=, =card_bg_color=, =accent_color=, =success_color=, =error_color=, =warning_color= and their =_fg_= partners), and libreticker's own widgets carry these classes:
+
+| Class                                | Is                                     |
+|--------------------------------------+----------------------------------------|
+| =.ticker-card=                       | a widget's card                        |
+| =.ticker-card-title=, =.ticker-card-subtitle= | its title and "updated" line |
+| =.ticker-tile=, =.ticker-tile-label=, =.ticker-tile-value= | a figure of a =stat= widget |
+| =.ticker-chip=                       | a change chip beside a figure          |
+| =.ticker-table=                      | a table                                |
+| =.ticker-num=                        | numbers (tabular figures)              |
+| =.ticker-gain=, =.ticker-loss=       | coloured changes                       |
+| =.ticker-page-title=, =.ticker-page-subtitle= | a page's heading              |
+| =.ticker-section=                    | a sidebar section heading              |
+| =.ticker-sidebar=, =.ticker-inspector= | the sidebar and the LQL inspector    |
+| =.ticker-code=                       | LQL text                               |
+
+For example, squarer cards and larger figures:
+#+begin_src css
+.ticker-card { border-radius: 6px; }
+.ticker-tile-value { font-size: 32px; }
+#+end_src

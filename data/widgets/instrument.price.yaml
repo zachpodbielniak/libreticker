@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: instrument.price
+title: "Price, two years"
+description: "Daily closing prices as traded."
+kind: chart
+size: [2, 2]
+params:
+  symbol:
+    default: O
+    description: "The symbol to show"
+formats:
+  close: money
+query: |
+  history $symbol, from: "-2y"
+  | fields date, close
+  | chart area, x: date, y: close

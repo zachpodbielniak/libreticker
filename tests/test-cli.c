@@ -134,6 +134,33 @@ test_quote_yaml_on_a_pipe(
 	run_clear(&run);
 }
 
+/* a text result (a widget's query) is piped as it is, so it can be fed
+ * to `query run`; an explicit --format still wraps it */
+static void
+test_text_on_a_pipe(
+	void
+){
+	Run run;
+
+	run = cli("widget", "show", "income.monthly", "--query", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_true(g_str_has_prefix(run.out, "dividends $symbols"));
+	run_clear(&run);
+
+	run = cli("--format", "yaml", "widget", "show", "income.monthly", "--query", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_true(g_str_has_prefix(run.out, "text: |"));
+	run_clear(&run);
+
+	/* a pasted list parameter, brackets and quotes included */
+	run = cli("--format", "csv", "widget", "run", "income.growth_rate", "--param", "symbols=[\"O\", \"KO\"]", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "\nKO,"));
+	g_assert_nonnull(strstr(run.out, "\nO,"));
+	g_assert_null(strstr(run.out, "MAIN"));
+	run_clear(&run);
+}
+
 static void
 test_formats(
 	void
@@ -209,6 +236,7 @@ main(
 	g_test_add_func("/cli/version-and-license", test_version_and_license);
 	g_test_add_func("/cli/help", test_help);
 	g_test_add_func("/cli/quote-yaml", test_quote_yaml_on_a_pipe);
+	g_test_add_func("/cli/text-on-a-pipe", test_text_on_a_pipe);
 	g_test_add_func("/cli/formats", test_formats);
 	g_test_add_func("/cli/failures", test_failures);
 

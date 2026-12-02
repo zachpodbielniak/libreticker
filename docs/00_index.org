@@ -6,4 +6,4 @@ libreticker tracks stocks (and later other instruments), their dividends and fun
 * Sections
 - [[file:user/00_index.org][User guide]] -- installing, configuring and using the clients.
 - [[file:dev/00_index.org][Developer guide]] -- architecture, building, extending (providers, instruments, widgets, importers).
-- [[file:reference/00_index.org][Reference]] -- generated catalogues: commands, LQL sources and functions, built-in widgets.
+- [[file:reference/00_index.org][Reference]] -- the commands (generated) and libreticker's LQL sources.

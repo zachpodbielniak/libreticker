@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: instrument.drawdown
+title: "Drawdown"
+description: "How far below its previous high the total-return price was, day by day."
+kind: chart
+size: [2, 2]
+params:
+  symbol:
+    default: O
+    description: "The symbol to show"
+query: |
+  history $symbol, from: "-5y"
+  | window peak = max(adj_close), sort: date
+  | fields date, drawdown = round((adj_close / peak - 1) * 100, 2)
+  | chart area, x: date, y: drawdown, y_label: "% below peak"

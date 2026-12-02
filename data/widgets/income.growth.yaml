@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: income.growth
+title: "Dividends per share, by year"
+description: "Regular dividends paid per share each year: the raises, the freezes and the cuts."
+kind: chart
+size: [2, 2]
+params:
+  symbols:
+    default: [KO, JNJ, ABBV, O, SCHD]
+    description: "The payers to compare"
+query: |
+  metrics $symbols, metric: "dividends_per_share"
+  | filter fiscal_year >= year(now()) - 11
+  | fields year = period_end, symbol, paid = value
+  | chart line, x: year, y: paid, by: symbol, y_label: "per share"

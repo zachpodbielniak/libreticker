@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: tokyo-night
+label: Tokyo Night
+dark: true
+colors:
+  background: "#1a1b26"
+  panel: "#16161e"
+  surface: "#222436"
+  foreground: "#c0caf5"
+  muted: "#9aa5ce"
+  grid: "#3b4261"
+  accent: "#7aa2f7"
+  gain: "#9ece6a"
+  loss: "#f7768e"
+  warning: "#e0af68"
+series: ["#7aa2f7", "#9ece6a", "#ff9e64", "#bb9af7", "#7dcfff", "#e0af68", "#2ac3de", "#f7768e"]

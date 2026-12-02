@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: solarized-dark
+label: Solarized Dark
+dark: true
+colors:
+  background: "#002b36"
+  panel: "#00232d"
+  surface: "#073642"
+  foreground: "#93a1a1"
+  muted: "#657b83"
+  grid: "#0e4b5a"
+  accent: "#268bd2"
+  gain: "#859900"
+  loss: "#dc322f"
+  warning: "#b58900"
+series: ["#268bd2", "#859900", "#cb4b16", "#6c71c4", "#2aa198", "#b58900", "#d33682", "#dc322f"]

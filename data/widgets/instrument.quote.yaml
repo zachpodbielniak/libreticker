@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: instrument.quote
+title: "Quote"
+description: "The latest price and the day's range."
+kind: stat
+size: [2, 1]
+params:
+  symbol:
+    default: O
+    description: "The symbol to show"
+formats:
+  price: money
+  price_change: percent
+  high: money
+  low: money
+  volume: compact
+query: |
+  quotes $symbol
+  | fields price, price_change = change_pct, high, low, volume

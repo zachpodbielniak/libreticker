@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: market.movers
+title: "Today's movers"
+description: "The day's change of each watched symbol, best first."
+kind: chart
+size: [2, 2]
+params:
+  symbols:
+    default: [SCHD, VYM, VIG, VOO, JEPI, O, KO, JNJ, PG, ABBV, MAIN, EPD, VICI, SGOV]
+    description: "The symbols to show"
+query: |
+  quotes $symbols
+  | fields symbol, change_pct
+  | sort change_pct DESC
+  | chart hbar, x: symbol, y: change_pct, title: "Change today (%)"

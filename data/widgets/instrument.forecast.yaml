@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: instrument.forecast
+title: "Price forecast"
+description: "Weekly closes and a 26-week forecast with its 95% interval (the model is chosen on held-out data; weekly prices have no season)."
+kind: chart
+size: [2, 2]
+params:
+  symbol:
+    default: O
+    description: "The symbol to show"
+query: |
+  history $symbol, from: "-3y"
+  | summarize close = last(adj_close), by: {week = start_of_week(date)}
+  | forecast close, time: week, horizon: 26, transform: "log", season: "none"
+  | chart x: week, y: close, y_label: "price"

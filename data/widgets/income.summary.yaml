@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: income.summary
+title: "Dividends, last twelve months"
+description: "Regular dividends paid per share over the last year."
+kind: stat
+size: [2, 1]
+params:
+  symbols:
+    default: [O, MAIN, KO, JNJ, ABBV, EPD, VICI, SCHD]
+    description: "The payers to follow"
+formats:
+  per_share: money
+query: |
+  dividends $symbols, from: "-1y", to: "today"
+  | filter kind == "regular"
+  | summarize per_share = round(sum(amount), 4), payments = count(), payers = count_distinct(symbol)

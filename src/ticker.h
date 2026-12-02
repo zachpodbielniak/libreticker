@@ -47,6 +47,10 @@
 
 #include "core/ticker-context.h"
 
+#include "lql/ticker-lql.h"
+#include "theme/ticker-theme.h"
+#include "dashboard/ticker-widget.h"
+
 #undef TICKER_INSIDE
 
 #endif /* TICKER_H */

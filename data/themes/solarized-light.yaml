@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: solarized-light
+label: Solarized Light
+dark: false
+colors:
+  background: "#fdf6e3"
+  panel: "#eee8d5"
+  surface: "#fffbf0"
+  foreground: "#586e75"
+  muted: "#93a1a1"
+  grid: "#e0d9c4"
+  accent: "#268bd2"
+  gain: "#859900"
+  loss: "#dc322f"
+  warning: "#b58900"
+series: ["#268bd2", "#859900", "#cb4b16", "#6c71c4", "#2aa198", "#b58900", "#d33682", "#dc322f"]

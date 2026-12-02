@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: instrument.eps
+title: "Earnings per share"
+description: "Diluted earnings per share each fiscal year."
+kind: chart
+size: [2, 2]
+params:
+  symbol:
+    default: O
+    description: "The symbol to show"
+query: |
+  metrics $symbol, metric: "eps_diluted"
+  | fields year = period_end, eps = value
+  | chart bar, x: year, y: eps

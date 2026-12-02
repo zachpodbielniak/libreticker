@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: catppuccin-mocha
+label: Catppuccin Mocha
+dark: true
+colors:
+  background: "#1e1e2e"
+  panel: "#181825"
+  surface: "#272739"
+  foreground: "#cdd6f4"
+  muted: "#a6adc8"
+  grid: "#45475a"
+  accent: "#cba6f7"
+  gain: "#a6e3a1"
+  loss: "#f38ba8"
+  warning: "#f9e2af"
+series: ["#89b4fa", "#a6e3a1", "#fab387", "#cba6f7", "#94e2d5", "#f9e2af", "#f5c2e7", "#89dceb"]

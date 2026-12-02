@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: income.calendar
+title: "Recent and upcoming payments"
+description: "Payments with an ex-date in the last six weeks or announced ahead."
+kind: table
+size: [2, 2]
+params:
+  symbols:
+    default: [O, MAIN, KO, JNJ, ABBV, EPD, VICI, SCHD]
+    description: "The payers to follow"
+formats:
+  amount: money
+query: |
+  dividends $symbols, from: "-45d"
+  | fields symbol, ex_date, pay_date, amount, kind
+  | sort ex_date DESC

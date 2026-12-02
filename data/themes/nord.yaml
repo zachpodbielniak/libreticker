@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: nord
+label: Nord
+dark: true
+colors:
+  background: "#2e3440"
+  panel: "#272c36"
+  surface: "#353c4a"
+  foreground: "#eceff4"
+  muted: "#a3adbf"
+  grid: "#4c566a"
+  accent: "#88c0d0"
+  gain: "#a3be8c"
+  loss: "#bf616a"
+  warning: "#ebcb8b"
+series: ["#88c0d0", "#a3be8c", "#d08770", "#b48ead", "#8fbcbb", "#ebcb8b", "#81a1c1", "#bf616a"]

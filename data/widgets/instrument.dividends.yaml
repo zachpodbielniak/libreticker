@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: instrument.dividends
+title: "Dividends by year"
+description: "Dividends per share each year, split-adjusted, regular and special apart."
+kind: chart
+size: [2, 2]
+params:
+  symbol:
+    default: O
+    description: "The symbol to show"
+query: |
+  dividends $symbol, from: "-11y", to: "today"
+  | filter year(ex_date) > year(now()) - 11
+  | summarize paid = round(sum(adjusted), 4), by: {year = format_timestamp(ex_date, "%Y"), kind}
+  | sort year
+  | chart stacked_bar, x: year, y: paid, by: kind, y_label: "per share"

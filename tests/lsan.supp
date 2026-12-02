@@ -1,0 +1,23 @@
+# LeakSanitizer suppressions for `make SANITIZE=1 tests`.
+#
+# Only process-lifetime caches of system libraries belong here: memory a
+# library keeps until exit by design and never frees. Each entry names
+# the library function that allocates, never a libreticker function, so
+# a leak in our code still fails the suite even when a GTK, pango or
+# fontconfig call sits on its stack.
+
+# fontconfig's configuration and pattern cache (filled the first time
+# pango lays out text)
+leak:FcConfigEvaluate
+leak:FcConfigValues
+leak:FcPatternObjectAddWithBinding
+leak:FcPatternObjectInsertElt
+leak:FcValueSave
+leak:FcValueListPrepend
+leak:FcValueListDuplicate
+leak:FcLangSetCopy
+
+# Mesa's EGL display state (the GL renderer that draws the screenshot)
+leak:dri2_add_config
+leak:_eglGrowArray
+leak:_eglCreateArray

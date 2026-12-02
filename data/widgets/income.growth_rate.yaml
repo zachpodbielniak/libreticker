@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: income.growth_rate
+title: "Five-year dividend growth"
+description: "How fast each dividend grew a year, on average, over five years."
+kind: chart
+size: [2, 2]
+params:
+  symbols:
+    default: [O, MAIN, KO, JNJ, ABBV, EPD, VICI, SCHD]
+    description: "The payers to compare"
+query: |
+  metrics $symbols, metric: "dividends_per_share"
+  | filter fiscal_year >= year(now()) - 6 and fiscal_year < year(now())
+  | summarize first = first(value), last = last(value), years = count() - 1, by: symbol
+  | filter years > 0 and first > 0
+  | fields symbol, cagr = round((pow(last / first, 1.0 / years) - 1) * 100, 2)
+  | sort cagr DESC
+  | chart hbar, x: symbol, y: cagr, title: "Compound annual growth (%)"

@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: market.watchlist
+title: "Watchlist"
+description: "Latest quotes of the watched symbols."
+kind: table
+size: [2, 2]
+params:
+  symbols:
+    default: [SCHD, VYM, VIG, VOO, JEPI, O, KO, JNJ, PG, ABBV, MAIN, EPD, VICI, SGOV]
+    description: "The symbols to show"
+formats:
+  price: money
+  change: money
+  change_pct: percent
+  volume: compact
+query: |
+  quotes $symbols
+  | fields symbol, price, change, change_pct, volume
+  | sort symbol

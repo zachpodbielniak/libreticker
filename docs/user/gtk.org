@@ -1,0 +1,90 @@
+#+title: The GTK client
+#+description: libreticker-gtk: dashboards, the widget gallery, the query page, the LQL inspector, options and screenshots
+
+* Synopsis
+#+begin_src sh
+libreticker-gtk [--page PAGE] [--param NAME=VALUE]... [--theme NAME]
+                [--database FILE] [--config FILE] [--demo | --no-demo]
+libreticker-gtk --screenshot FILE [--size WIDTHxHEIGHT] [--page PAGE] ...
+#+end_src
+
+=libreticker-gtk= is a GTK 4 + libadwaita client. Like the CLI it is a thin shell over libreticker's command system: every card runs the =widget.run= command, the Query page runs =query.run=, and duplicating a widget runs =widget.copy=, so what you see in the window is exactly what =libreticker= prints.
+
+* The window
+#+begin_example
+ ┌──────────────┬──────────────────────────────────────────┬────────────┐
+ │ libreticker  │ ☰        Market            ⟳  🔍  ≡      │            │
+ │              ├──────────────────────────────────────────┤ inspector: │
+ │ DASHBOARDS   │ Demo market: every number is synthetic   │ the chosen │
+ │  Market      │                                          │ widget's   │
+ │  Income      │ Market                                   │ LQL, with  │
+ │  Instrument  │ The symbols to watch [VYM, VIG, ...]     │ Copy query │
+ │ EXPLORE      │ ┌ card ──────┐ ┌ card ──────┐            │            │
+ │  Widgets     │ │            │ │            │            │            │
+ │  Query       │ └────────────┘ └────────────┘            │            │
+ │ SETTINGS     │                                          │            │
+ │  Appearance  │                                          │            │
+ └──────────────┴──────────────────────────────────────────┴────────────┘
+#+end_example
+
+- *Sidebar:* your dashboards (built-in and your own), then the Widgets and Query pages, then Appearance. =F9= or the ☰ button hides it; in a narrow window it folds away on its own.
+- *Header:* the page's title; ⟳ refreshes every card (=Ctrl+R=, =F5=); 🔍 opens the palette (=Ctrl+K=); ≡ shows the LQL inspector.
+- *Banner:* shown while the demo market is on, so synthetic numbers are never mistaken for real ones.
+
+* Dashboards
+A dashboard page shows its title, its description, one entry per parameter, then its widgets as cards on a four-column grid. Edit an entry (a list is comma-separated) and press Enter: every card runs again with the new value. See [[file:dashboards.org][dashboards and widgets]] for how parameters reach each widget.
+
+Each card shows its title, when it last ran, and its result: a chart (hover a line or bar for its values), a table (click a heading to sort), or large figures with their change. Its menu (⋮):
+| Item                         | Does                                                                     |
+|------------------------------+--------------------------------------------------------------------------|
+| Show LQL                     | opens the inspector on the widget's query                                |
+| Copy LQL                     | copies the query to the clipboard                                        |
+| Duplicate as custom widget   | copies the widget to =~/.config/libreticker/widgets/my.NAME.yaml= to edit |
+| Refresh                      | runs the card again                                                      |
+| Export CSV…                  | saves the result as CSV                                                  |
+
+A card that fails shows the error, LQL's position marker included, in place of its result; the other cards are not affected.
+
+* The Widgets page
+Every widget, built in or yours, running with its own defaults: the place to find one to put on a dashboard of your own, or to copy and change. A duplicated widget appears here at once.
+
+* The Query page
+An editor for LQL over libreticker's data ([[file:../reference/lql.org][the sources]]). =Ctrl+Enter= or Run runs it; a query ending in a =chart= stage is drawn, any other result is a table. A running query is cancelled when a new one starts. A widget's copied query runs here once its parameters (=$symbols=) are replaced by values.
+
+* The palette
+=Ctrl+K= opens a search over every dashboard, page, widget and theme. Enter (or a click) opens a dashboard or page, shows a widget's LQL in the inspector, or switches theme.
+
+* Appearance
+The theme applies to the whole window and every chart at once and is remembered in =~/.config/libreticker/gtk.yaml=. The page also shows which database is in use and whether the demo market is on. See [[file:themes.org][themes]] for writing your own theme and for =style.css=.
+
+* Options
+| Option                    | Effect                                                                      |
+|---------------------------+-----------------------------------------------------------------------------|
+| =--page PAGE=             | open =dashboard:ID=, =widgets=, =query= or =appearance= first              |
+| =--param NAME=VALUE=      | set a parameter of the dashboard opened (repeatable)                        |
+| =--theme NAME=            | use this theme (not remembered)                                             |
+| =--database FILE=         | use this database                                                           |
+| =--config FILE=           | read this configuration file                                                |
+| =--demo=, =--no-demo=     | serve the synthetic demo market first, or not                               |
+| =--screenshot FILE=       | write a PNG of the window once the page has loaded, then quit              |
+| =--size WIDTHxHEIGHT=     | the window size (default 1440x920)                                          |
+| =-V=, =--version=         | print the version                                                           |
+| =--license=               | print the licence (AGPL-3.0-or-later)                                       |
+
+An unknown =--page= is reported on stderr and the Market dashboard opens instead.
+
+* Screenshots
+=--screenshot= renders the window offscreen once every card of the page has finished, writes a PNG and exits: no window manager or screen capture involved. With the demo market anchored to a date the picture is identical on every run:
+#+begin_src sh
+LIBRETICKER_DEMO_ANCHOR=2026-12-02 libreticker-gtk --demo --database :memory: \
+    --page dashboard:income --theme nord --size 1600x1200 --screenshot income.png
+#+end_src
+It still needs a display (Wayland or X11) to start GTK. If a page has not finished after a minute the picture is taken anyway, with a warning on stderr.
+
+* Keys
+| Key                        | Does                    |
+|----------------------------+-------------------------|
+| =Ctrl+K=                   | the palette             |
+| =Ctrl+R=, =F5=             | refresh the page        |
+| =F9=                       | show or hide the sidebar |
+| =Ctrl+Enter= (Query page)  | run the query           |

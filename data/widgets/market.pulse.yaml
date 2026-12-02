@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: market.pulse
+title: "Market pulse"
+description: "How many of the watched symbols rose and fell today, and the average move."
+kind: stat
+size: [2, 1]
+params:
+  symbols:
+    default: [SCHD, VYM, VIG, VOO, JEPI, O, KO, JNJ, PG, ABBV, MAIN, EPD, VICI, SGOV]
+    description: "The symbols to show"
+formats:
+  average_move: percent
+  best: percent
+query: |
+  quotes $symbols
+  | summarize advancing = count_if(change_pct > 0), declining = count_if(change_pct < 0),
+              average_move = round(avg(change_pct), 2), best = round(max(change_pct), 2)

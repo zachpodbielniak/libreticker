@@ -1,0 +1,137 @@
+#+title: Dashboards and widgets
+#+description: Reading, copying and writing the LQL widgets every dashboard is built from
+
+* The idea
+A *widget* is one LQL query plus how to show its result: a chart, a table, a row of figures or text. A *dashboard* is a named grid of widgets sharing a few parameters. Every built-in dashboard is made only of built-in widgets, and every built-in widget is a YAML file whose query you can read, copy and change. There is no hidden code behind a card: what the query returns is what the card shows.
+
+The same widgets run everywhere: the GTK client draws them as cards, the CLI prints them (=libreticker widget run=, =libreticker dashboard run=), and later the TUI, MCP and cmacs run them through the same commands.
+
+* Built-in dashboards
+| Dashboard    | Id           | Parameters | Shows                                                                               |
+|--------------+--------------+------------+-------------------------------------------------------------------------------------|
+| Market       | =overview=   | =symbols=  | market pulse, a quote, today's movers, the watchlist, yields, one-year performance, sparklines |
+| Income       | =income=     | =symbols=  | trailing-twelve-month dividends, yields, dividends per share by month, the payment calendar, growth rates, dividends by year |
+| Instrument   | =instrument= | =symbol=   | one symbol: quote, valuation, two-year price, price forecast, dividends by year, payment history, EPS, drawdown |
+
+=libreticker dashboard list= lists them with your own; =libreticker dashboard show income= shows a dashboard's items and parameters.
+
+* Built-in widgets
+=libreticker widget list= lists every widget, built in or yours. Their ids are grouped by subject:
+
+| Group          | Widgets                                                                       |
+|----------------+-------------------------------------------------------------------------------|
+| =market.*=     | =pulse=, =movers=, =watchlist=, =performance=, =yields=, =sparklines=         |
+| =income.*=     | =summary=, =monthly=, =calendar=, =growth=, =growth_rate=                     |
+| =instrument.*= | =quote=, =valuation=, =price=, =forecast=, =dividends=, =payments=, =eps=, =drawdown= |
+
+The GTK client's *Widgets* page runs every one of them with its own defaults.
+
+* Seeing a widget's query
+- *GTK:* open a card's menu (⋮) and choose *Show LQL*: the inspector on the right shows the query, with a *Copy query* button. *Copy LQL* in the same menu copies it at once. Ctrl+K, then a widget's name, also opens its query.
+- *CLI:*
+  #+begin_src sh
+  libreticker widget show income.monthly            # the widget, its parameters and its query
+  libreticker widget show income.monthly --query    # only the query, ready to paste
+  libreticker widget show income.monthly --yaml     # the whole file
+  #+end_src
+
+A copied query runs as it is in the GTK *Query* page or with =libreticker query run=, once its parameters (=$symbols=, =$symbol=) are replaced by values or given with =--param=:
+#+begin_src sh
+libreticker query run "$(libreticker widget show income.monthly --query)" \
+    --param 'symbols=["O", "MAIN", "STAG"]'
+#+end_src
+
+* Making a widget your own
+The quickest way is to duplicate a built-in widget:
+- *GTK:* the card's menu → *Duplicate as custom widget* writes =~/.config/libreticker/widgets/my.<name>.yaml= and shows it in the Widgets page.
+- *CLI:* =libreticker widget copy income.monthly my.income= (add =--replace= to overwrite an earlier copy).
+
+Then edit the file. A widget in =~/.config/libreticker/widgets/= with the *same id* as a built-in one replaces it everywhere, built-in dashboards included; any other id adds a new widget. A file with an error does not stop the others from loading: =libreticker widget list= reports it with its file name.
+
+* The widget file
+#+begin_src yaml
+id: my.income                       # unique; dots group widgets
+title: "Dividends per share, by month"
+description: "What one share of each symbol paid, month by month."
+kind: chart                         # chart, table, stat or text
+size: [4, 2]                        # columns (1-4) x rows (1-4) on the dashboard grid
+params:
+  symbols:
+    default: [O, MAIN, KO]          # a list, a string, a number or a boolean
+    description: "The payers to follow"
+formats:                            # how fields are shown (optional)
+  income: money
+query: |
+  dividends $symbols, from: "-2y", to: "today"
+  | summarize income = sum(amount), by: {month = start_of_month(pay_date), symbol}
+  | sort month
+  | chart stacked_bar, x: month, y: income, by: symbol, y_label: "per share"
+#+end_src
+
+** Kinds
+| Kind    | Shows                                                                                         |
+|---------+-----------------------------------------------------------------------------------------------|
+| =chart= | the query's =chart= stage, drawn natively (line, area, bar, stacked bar, horizontal bar, scatter, sparklines, forecast bands); other chart kinds (heatmap, box, facets) are drawn by LQL's SVG renderer |
+| =table= | the rows, with sortable columns; numbers right-aligned, changes coloured                       |
+| =stat=  | the first row as large figures; a field =NAME_change= beside =NAME= becomes its up/down chip     |
+| =text=  | the result as text                                                                           |
+
+A =chart= widget whose query has no =chart= stage is shown as a table.
+
+** Formats
+=formats= maps a field to how it is shown in tables, figures and the CLI:
+
+| Format    | Example     |
+|-----------+-------------|
+| =money=   | $1,234.50   |
+| =percent= | 5.62%  (the value is already a percentage) |
+| =ratio=   | 0.42 → 42.00% |
+| =number=  | 1,234.5     |
+| =compact= | 1.34M       |
+| =date=    | 2026-12-02  |
+
+Fields without a format are shown as their type suggests.
+
+* The dashboard file
+Dashboards live in =~/.config/libreticker/dashboards/=; the same id as a built-in one replaces it.
+#+begin_src yaml
+id: dividends
+title: My dividends
+description: "The payers I hold."
+icon: wallet-symbolic               # a symbolic icon name for the sidebar
+params:
+  symbols:
+    default: [O, MAIN, STAG, ADC]
+    description: "The payers to follow"
+items:
+  - income.summary                                       # a widget by id, at its own size
+  - { widget: income.monthly, size: [4, 2] }             # another size
+  - { widget: instrument.price, params: { symbol: O } }  # a fixed parameter
+  - { widget: my.income, params: { symbols: $symbols } } # a dashboard parameter, by name
+#+end_src
+
+Items fill a four-column grid left to right; an item too wide for what is left of a row starts the next one.
+
+* Parameters
+A widget's parameter gets its value from, in increasing precedence:
+1. the widget's own =default=;
+2. the dashboard's parameter of the same name;
+3. the item's =params= (where ="$name"= names a dashboard parameter);
+4. what you set when running it: the GTK parameter entries, =--param= on the command line.
+
+On the command line and in the GTK entries a value is typed the way the =lql= program types one: an integer, a number, =true= / =false=, an ISO date, otherwise a string. A list is comma-separated (=O,MAIN,KO=) or bracketed as LQL and YAML write it (=["O", "MAIN"]=; =[O]= is a one-element list, =[]= an empty one). Quotes make a value a string as it stands (="42"=).
+
+So the Income dashboard's =symbols= reaches every widget that has a =symbols= parameter, while an item can still pin its own list.
+
+In the GTK client every dashboard parameter has an entry under the title; a list is written comma-separated (=O, MAIN, KO=). Press Enter to run every card again with it. From the command line:
+#+begin_src sh
+libreticker dashboard run instrument --param symbol=VICI
+libreticker widget run income.monthly --param 'symbols=["O", "STAG"]'
+libreticker widget run instrument.price --dashboard instrument --item 2
+libreticker-gtk --page dashboard:instrument --param symbol=VICI
+#+end_src
+
+* See also
+- [[file:../reference/lql.org][libreticker's LQL sources]] -- what a widget's query can read.
+- [[file:gtk.org][The GTK client]] and [[file:themes.org][themes]].
+- LQL itself: =deps/libre-query-language/docs/=.

@@ -1,0 +1,83 @@
+#+title: Accounts, transactions and holdings
+#+description: Your accounts as libreticker keeps them: transactions, holdings and lots, cost basis, income received, realized gains, reconciliation
+
+* The idea
+An account is a list of transactions. Everything else -- what is held, what it cost, what it is worth, what it has paid, what was realized, the cash balance -- is worked out from them each time it is asked for; nothing is stored twice, so a correction anywhere shows everywhere. Transactions come from your broker's exports ([[file:importing.org][importing]]) or are entered by hand.
+
+* Accounts
+#+begin_src sh
+libreticker account list
+libreticker account add "Roth IRA" --broker fidelity --type roth-ira
+libreticker account edit Individual --name "Fidelity taxable" --type taxable
+libreticker account edit 5678 --cost-method average
+libreticker --yes account delete "Old brokerage"          # with every transaction in it
+#+end_src
+An account is named by its name (any case), its number, the number's last four digits, or its id. Numbers are only ever shown by their last four characters (=****5678=).
+
+| Field         | Values                                                                           |
+|---------------+----------------------------------------------------------------------------------|
+| =type=        | =taxable=, =traditional-ira=, =roth-ira=, =401k=, =hsa=, =other=                  |
+| =cost_method= | =fifo= (oldest shares sold first; the US default) or =average= (mutual funds)    |
+| =currency=    | an ISO code, =USD= by default                                                    |
+| =opened=, =closed=, =broker=, =number=, =notes= | as you like                                    |
+
+Importing creates the accounts a file names (matched by number, else by name); =account edit= sets the type afterwards.
+
+* Transactions
+Each has a kind, a date, perhaps a security, the shares it moves (=quantity=: + in, - out) and the cash it moves (=amount=: + in, - out, fees included).
+
+| Kind                | Shares | Cash | Notes                                                        |
+|---------------------+--------+------+--------------------------------------------------------------|
+| =buy=               | +      | -    |                                                              |
+| =sell=              | -      | +    | realizes proceeds less the cost of the shares sold           |
+| =dividend=          |        | +    | income; a reinvested dividend is a dividend /and/ a =reinvest= |
+| =reinvest=          | +      | -    | the purchase a reinvested dividend makes                     |
+| =interest=          |        | +    | income                                                       |
+| =capital-gain=      |        | +    | a fund's distribution: income                                |
+| =return-of-capital= |        | +    | lowers the cost of the shares held; beyond it, a gain        |
+| =fee=, =tax=        |        | -    | tax: foreign tax withheld on a dividend                      |
+| =deposit=, =withdrawal= |    | +/-  |                                                              |
+| =split=             | +/-    |      | the shares a split adds (or a reverse split removes)         |
+| =transfer-in=, =transfer-out= | +/- | | shares moving between brokers; the cost moves with them  |
+| =sweep=             |        |      | cash moving into the core money market: changes nothing     |
+| =adjustment=        | +/-    | +/-  | a correction                                                 |
+| =other=             |        | +/-  | an activity an importer did not recognise: its cash counts, its shares do not |
+
+#+begin_src sh
+libreticker transaction list --account Individual --from -3m
+libreticker transaction list --symbol O --kind dividend
+libreticker transaction add --account Roth --kind buy --symbol SCHD --quantity 10 --price 27.40
+libreticker transaction add --account Roth --kind dividend --symbol SCHD --amount 6.12 --date 2026-09-29
+libreticker --yes transaction delete 42
+#+end_src
+A =buy= or =sell= entered without =--amount= costs (or brings) quantity times price, fees added (or taken off).
+
+* Holdings and lots
+=libreticker holdings list= replays the transactions -- by date; on one day, what brings shares in before what takes them out -- into one row per account and security: shares, cost basis, average cost, and at the latest price the value, gain (and percent), today's change and weight; with the income it has paid and gains realized. =--as-of 2025-12-31= gives the holdings at the end of a day, =--no-value= skips the prices, =--closed= adds positions sold out.
+
+=libreticker lots list= shows the lots behind them: when each was acquired, its shares, cost and cost per share, and whether it is held long term (over a year).
+
+- *FIFO*: a sale takes the oldest lots first; part of a lot leaves with its cost in proportion.
+- *Average*: every share costs the average; a sale takes the average cost.
+- *Splits* spread the shares added over the lots in proportion; costs stay.
+- *Return of capital* lowers the cost of the shares held in proportion; once the cost is zero, the rest is a realized gain.
+- *Transfers in* without cash are priced at their price when the broker gives one; otherwise their cost is unknown, the holding says so (=basis_known: false=) and a warning names it.
+- *Selling more than is held* sells what was held and warns; nothing is made up.
+
+* Income received
+#+begin_src sh
+libreticker income received                         # the last year, by month
+libreticker income received --by symbol --from 2026-01-01
+libreticker income received --by account
+libreticker income received --by none               # the payments themselves
+#+end_src
+Income is every dividend (reinvested ones too), interest payment and capital gain distribution paid into the accounts. The core money market's dividends are the cash's income (=symbol= empty). Received income is what you actually got; the market's dividend record ([[file:dividends.org][dividends]]) is what a share paid.
+
+* Realized gains
+=libreticker gains realized --from 2026-01-01 --to 2026-12-31= gives, by account and security, the proceeds less the cost of shares sold in the window (each account with its own cost method), and returns of capital beyond the cost.
+
+* Reconciliation
+Import a positions export ([[file:importing.org][importing]]) and =libreticker account reconcile Individual= compares what the broker reported with what the ledger holds on that day, security by security: shares (agreeing to a thousandth) and both cost bases. A difference means a transaction is missing (import the activity that explains it) or needs an =adjustment=.
+
+* In queries and dashboards
+The =accounts=, =transactions=, =holdings= and =income= LQL sources ([[file:../reference/lql.org][LQL sources]]) give the same rows, and the *Accounts* dashboard is built from them: holdings and their value, income over the last twelve months, every holding, allocation, income by month and recent activity, for one account or all.

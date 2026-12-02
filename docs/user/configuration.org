@@ -41,6 +41,7 @@ Beside =config.yaml=, these directories are read when present (see [[file:dashbo
 | =~/.config/libreticker/widgets/*.yaml= | widgets; the id of a built-in one replaces it            |
 | =~/.config/libreticker/dashboards/*.yaml= | dashboards; likewise                                  |
 | =~/.config/libreticker/themes/*.yaml=  | colour themes; likewise                                 |
+| =~/.config/libreticker/importers/*.yaml= | broker export formats ([[file:importing.org][importing]]); likewise |
 | =~/.config/libreticker/style.css=      | extra CSS for the GTK client, loaded last               |
 | =~/.config/libreticker/gtk.yaml=       | the GTK client's own settings (the theme last chosen); written by the client |
 

@@ -1042,6 +1042,9 @@ ticker_context_reload_catalogs(
 	g_clear_pointer(&context->widgets, g_ptr_array_unref);
 	g_clear_pointer(&context->dashboards, g_ptr_array_unref);
 	g_clear_pointer(&context->importers, g_ptr_array_unref);
+	g_clear_pointer(&context->classifiers, g_ptr_array_unref);
+	g_clear_pointer(&context->screens, g_ptr_array_unref);
+	g_clear_pointer(&context->presets, g_ptr_array_unref);
 	g_ptr_array_set_size(context->problems, 0);
 	event = ticker_event_new(TICKER_EVENT_DATA_CHANGED, NULL, "catalogs");
 	ticker_context_emit_event(context, event);

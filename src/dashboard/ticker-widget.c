@@ -37,8 +37,11 @@
  * "$name" names a dashboard parameter), and the caller's override.
  */
 
+#include <errno.h>
 #include <math.h>
 #include <string.h>
+
+#include <glib/gstdio.h>
 
 #include "ticker.h"
 #include "ticker-widget-private.h"
@@ -613,6 +616,18 @@ append_yaml_value(
 	g_string_append(out, json);
 }
 
+/* @text as a YAML double-quoted scalar (JSON's escaping is YAML's) */
+static void
+append_yaml_string(
+	GString     *out,
+	const gchar *text
+){
+	g_autoptr(LqlValue) value = lql_value_new_string(text);
+	g_autofree gchar *json = lql_value_to_json(value);
+
+	g_string_append(out, json);
+}
+
 /**
  * ticker_widget_to_yaml:
  * @self: a widget
@@ -633,11 +648,13 @@ ticker_widget_to_yaml(
 	g_return_val_if_fail(self != NULL, NULL);
 
 	out = g_string_new("# SPDX-License-Identifier: AGPL-3.0-or-later\n");
-	g_string_append_printf(out, "id: %s\n", self->id);
-	g_string_append_printf(out, "title: \"%s\"\n", self->title);
-	if (self->description != NULL)
-		g_string_append_printf(out, "description: \"%s\"\n", self->description);
-	g_string_append_printf(out, "kind: %s\n", ticker_enum_to_nick(TICKER_TYPE_WIDGET_KIND, self->kind));
+	g_string_append_printf(out, "id: %s\ntitle: ", self->id);
+	append_yaml_string(out, self->title);
+	if (self->description != NULL) {
+		g_string_append(out, "\ndescription: ");
+		append_yaml_string(out, self->description);
+	}
+	g_string_append_printf(out, "\nkind: %s\n", ticker_enum_to_nick(TICKER_TYPE_WIDGET_KIND, self->kind));
 	g_string_append_printf(out, "size: [%u, %u]\n", self->width, self->height);
 	if (lql_record_get_n_fields(self->params) > 0) {
 		g_string_append(out, "params:\n");
@@ -648,8 +665,11 @@ ticker_widget_to_yaml(
 			g_string_append_printf(out, "  %s:\n    default: ", name);
 			append_yaml_value(out, lql_record_get_field_value(self->params, i));
 			g_string_append_c(out, '\n');
-			if (doc != NULL)
-				g_string_append_printf(out, "    description: \"%s\"\n", lql_value_get_string(doc));
+			if (doc != NULL) {
+				g_string_append(out, "    description: ");
+				append_yaml_string(out, lql_value_get_string(doc));
+				g_string_append_c(out, '\n');
+			}
 		}
 	}
 	if (self->formats != NULL && lql_record_get_n_fields(self->formats) > 0) {
@@ -759,4 +779,409 @@ ticker_widget_run_finish(
 	GError        **error
 ){
 	return ticker_lql_run_finish(context, result, error);
+}
+
+/* ---------------------------------------------------------------------------
+ * Your own widgets and dashboards
+ * ------------------------------------------------------------------------- */
+
+/* the root mapping of a YAML document */
+static YamlNode *
+parse_document(
+	const gchar   *yaml,
+	const gchar   *origin,
+	const gchar   *what,
+	YamlMapping  **map,
+	GError       **error
+){
+	YamlNode *root = ticker_yaml_load_data(yaml, -1, origin, error);
+
+	if (root == NULL)
+		return NULL;
+	*map = ticker_yaml_as_mapping(root, origin, what, error);
+	if (*map == NULL) {
+		yaml_node_unref(root);
+		return NULL;
+	}
+	return root;
+}
+
+/**
+ * ticker_widget_new:
+ * @id: its id (dotted lower-case words)
+ * @kind: how it shows its result
+ * @query: its LQL
+ *
+ * A widget of the person's, titled by its id, one cell in size, with no
+ * parameters or formats yet (set @params and @formats before sharing it).
+ *
+ * Returns: (transfer full): the widget
+ */
+TickerWidget *
+ticker_widget_new(
+	const gchar      *id,
+	TickerWidgetKind  kind,
+	const gchar      *query
+){
+	TickerWidget *widget;
+
+	g_return_val_if_fail(id != NULL && query != NULL, NULL);
+
+	widget = g_new0(TickerWidget, 1);
+	g_atomic_ref_count_init(&widget->ref_count);
+	widget->id = g_strdup(id);
+	widget->title = g_strdup(id);
+	widget->kind = kind;
+	widget->query = g_strdup(query);
+	widget->width = 1;
+	widget->height = 1;
+	widget->params = lql_record_new();
+	widget->param_docs = lql_record_new();
+	widget->formats = lql_record_new();
+	widget->origin = g_strdup("(unsaved)");
+	return widget;
+}
+
+/**
+ * ticker_widget_new_from_yaml:
+ * @yaml: a widget in YAML (see docs/user/dashboards.org)
+ * @origin: where it came from, for messages
+ * @error: return location for a %TICKER_ERROR_PARSE error
+ *
+ * Returns: (transfer full) (nullable): the widget (not built in)
+ */
+TickerWidget *
+ticker_widget_new_from_yaml(
+	const gchar  *yaml,
+	const gchar  *origin,
+	GError      **error
+){
+	g_autoptr(YamlNode) root = NULL;
+	YamlMapping *map = NULL;
+
+	g_return_val_if_fail(yaml != NULL && origin != NULL, NULL);
+
+	root = parse_document(yaml, origin, "a widget", &map, error);
+	return root != NULL ? load_widget(map, origin, FALSE, error) : NULL;
+}
+
+/**
+ * ticker_dashboard_new_from_yaml:
+ * @yaml: a dashboard in YAML (see docs/user/dashboards.org)
+ * @origin: where it came from, for messages
+ * @error: return location for a %TICKER_ERROR_PARSE error
+ *
+ * Returns: (transfer full) (nullable): the dashboard (not built in)
+ */
+TickerDashboard *
+ticker_dashboard_new_from_yaml(
+	const gchar  *yaml,
+	const gchar  *origin,
+	GError      **error
+){
+	g_autoptr(YamlNode) root = NULL;
+	YamlMapping *map = NULL;
+
+	g_return_val_if_fail(yaml != NULL && origin != NULL, NULL);
+
+	root = parse_document(yaml, origin, "a dashboard", &map, error);
+	return root != NULL ? load_dashboard(map, origin, FALSE, error) : NULL;
+}
+
+/**
+ * ticker_dashboard_to_yaml:
+ * @self: a dashboard
+ *
+ * The dashboard as a YAML file, as ticker_widget_to_yaml() writes a widget.
+ *
+ * Returns: (transfer full): the YAML text
+ */
+gchar *
+ticker_dashboard_to_yaml(
+	TickerDashboard *self
+){
+	GString *out;
+	guint i;
+
+	g_return_val_if_fail(self != NULL, NULL);
+
+	out = g_string_new("# SPDX-License-Identifier: AGPL-3.0-or-later\n");
+	g_string_append_printf(out, "id: %s\ntitle: ", self->id);
+	append_yaml_string(out, self->title);
+	g_string_append_c(out, '\n');
+	if (self->description != NULL) {
+		g_string_append(out, "description: ");
+		append_yaml_string(out, self->description);
+		g_string_append_c(out, '\n');
+	}
+	if (self->icon != NULL)
+		g_string_append_printf(out, "icon: %s\n", self->icon);
+	if (lql_record_get_n_fields(self->params) > 0) {
+		g_string_append(out, "params:\n");
+		for (i = 0; i < lql_record_get_n_fields(self->params); i++) {
+			const gchar *name = lql_record_get_field_name(self->params, i);
+			LqlValue *doc = lql_record_get(self->param_docs, name);
+
+			g_string_append_printf(out, "  %s:\n    default: ", name);
+			append_yaml_value(out, lql_record_get_field_value(self->params, i));
+			g_string_append_c(out, '\n');
+			if (doc != NULL) {
+				g_string_append(out, "    description: ");
+				append_yaml_string(out, lql_value_get_string(doc));
+				g_string_append_c(out, '\n');
+			}
+		}
+	}
+	g_string_append(out, "items:\n");
+	for (i = 0; i < self->items->len; i++) {
+		TickerDashboardItem *item = g_ptr_array_index(self->items, i);
+		guint j;
+
+		if (item->params == NULL && item->width == 0 && item->height == 0) {
+			g_string_append_printf(out, "  - %s\n", item->widget);
+			continue;
+		}
+		g_string_append_printf(out, "  - widget: %s\n", item->widget);
+		if (item->width > 0 && item->height > 0)
+			g_string_append_printf(out, "    size: [%u, %u]\n", item->width, item->height);
+		if (item->params != NULL && lql_record_get_n_fields(item->params) > 0) {
+			g_string_append(out, "    params:\n");
+			for (j = 0; j < lql_record_get_n_fields(item->params); j++) {
+				g_string_append_printf(out, "      %s: ", lql_record_get_field_name(item->params, j));
+				append_yaml_value(out, lql_record_get_field_value(item->params, j));
+				g_string_append_c(out, '\n');
+			}
+		}
+	}
+	return g_string_free(out, FALSE);
+}
+
+/* the directory of the person's own @kind ("widgets"), made when missing */
+static gchar *
+own_dir(
+	TickerContext  *context,
+	const gchar    *kind,
+	GError        **error
+){
+	g_autofree gchar *config_dir = g_path_get_dirname(ticker_config_get_path(ticker_context_get_config(context)));
+	gchar *dir = g_build_filename(config_dir, kind, NULL);
+
+	if (g_mkdir_with_parents(dir, 0700) != 0) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_IO, "cannot create %s: %s", dir, g_strerror(errno));
+		g_free(dir);
+		return NULL;
+	}
+	return dir;
+}
+
+/* writes @yaml as <kind>/<id>.yaml and reloads the catalogues */
+static gchar *
+write_own(
+	TickerContext  *context,
+	const gchar    *kind,
+	const gchar    *id,
+	const gchar    *yaml,
+	GError        **error
+){
+	g_autofree gchar *dir = own_dir(context, kind, error);
+	g_autofree gchar *file = NULL;
+	gchar *path;
+
+	if (dir == NULL)
+		return NULL;
+	file = g_strdup_printf("%s.yaml", id);
+	path = g_build_filename(dir, file, NULL);
+	if (!g_file_set_contents(path, yaml, -1, error)) {
+		g_free(path);
+		return NULL;
+	}
+	ticker_context_reload_catalogs(context);
+	return path;
+}
+
+/* sets the person's file @origin aside as <origin>.deleted (reversible)
+ * and reloads the catalogues */
+static gboolean
+set_aside(
+	TickerContext  *context,
+	const gchar    *origin,
+	GError        **error
+){
+	g_autofree gchar *aside = g_strconcat(origin, ".deleted", NULL);
+
+	if (g_rename(origin, aside) != 0) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_IO, "cannot set %s aside: %s", origin, g_strerror(errno));
+		return FALSE;
+	}
+	ticker_context_reload_catalogs(context);
+	return TRUE;
+}
+
+/**
+ * ticker_context_save_widget:
+ * @context: a context
+ * @yaml: the widget in YAML
+ * @replace: whether a widget with its id may be replaced (a built-in one is
+ *   then hidden by the person's)
+ * @error: return location for an error
+ *
+ * Checks a widget -- its fields and its query's syntax -- and saves it as
+ * the person's own, ~/.config/libreticker/widgets/ID.yaml.
+ *
+ * Returns: (transfer full) (nullable): the file written
+ */
+gchar *
+ticker_context_save_widget(
+	TickerContext  *context,
+	const gchar    *yaml,
+	gboolean        replace,
+	GError        **error
+){
+	g_autoptr(TickerWidget) widget = NULL;
+	g_autoptr(TickerWidget) existing = NULL;
+	g_autoptr(LqlPipeline) pipeline = NULL;
+	GError *cause = NULL;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), NULL);
+	g_return_val_if_fail(yaml != NULL, NULL);
+
+	widget = ticker_widget_new_from_yaml(yaml, "the widget", error);
+	if (widget == NULL)
+		return NULL;
+	pipeline = lql_parse(widget->query, &cause);
+	if (pipeline == NULL) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_QUERY, "widget %s: %s", widget->id, cause->message);
+		g_error_free(cause);
+		return NULL;
+	}
+	if (widget->kind == TICKER_WIDGET_KIND_CHART && strstr(widget->query, "chart") == NULL) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+			"widget %s is a chart: its query must end in a chart stage (| chart line, x: ..., y: ...)", widget->id);
+		return NULL;
+	}
+	existing = ticker_context_lookup_widget(context, widget->id);
+	if (existing != NULL && !replace) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_CONFLICT, "a widget '%s' exists already%s", widget->id,
+			existing->builtin ? " (built in: replacing it shows yours instead)" : "");
+		return NULL;
+	}
+	return write_own(context, "widgets", widget->id, yaml, error);
+}
+
+/**
+ * ticker_context_delete_widget:
+ * @context: a context
+ * @id: one of the person's widgets
+ * @error: return location for an error
+ *
+ * Sets the person's widget file aside (renamed to .yaml.deleted, so it can
+ * be brought back). A built-in widget cannot be deleted; deleting the
+ * person's copy of one brings the built-in back.
+ *
+ * Returns: whether it was set aside
+ */
+gboolean
+ticker_context_delete_widget(
+	TickerContext  *context,
+	const gchar    *id,
+	GError        **error
+){
+	g_autoptr(TickerWidget) widget = NULL;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), FALSE);
+	g_return_val_if_fail(id != NULL, FALSE);
+
+	widget = ticker_context_lookup_widget(context, id);
+	if (widget == NULL) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_NOT_FOUND, "there is no widget '%s'", id);
+		return FALSE;
+	}
+	if (widget->builtin) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+			"'%s' ships with libreticker and cannot be deleted", id);
+		return FALSE;
+	}
+	return set_aside(context, widget->origin, error);
+}
+
+/**
+ * ticker_context_save_dashboard:
+ * @context: a context
+ * @yaml: the dashboard in YAML
+ * @replace: whether a dashboard with its id may be replaced
+ * @error: return location for an error
+ *
+ * Checks a dashboard -- its fields, and that every widget it names exists
+ * -- and saves it as ~/.config/libreticker/dashboards/ID.yaml.
+ *
+ * Returns: (transfer full) (nullable): the file written
+ */
+gchar *
+ticker_context_save_dashboard(
+	TickerContext  *context,
+	const gchar    *yaml,
+	gboolean        replace,
+	GError        **error
+){
+	g_autoptr(TickerDashboard) dashboard = NULL;
+	g_autoptr(TickerDashboard) existing = NULL;
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), NULL);
+	g_return_val_if_fail(yaml != NULL, NULL);
+
+	dashboard = ticker_dashboard_new_from_yaml(yaml, "the dashboard", error);
+	if (dashboard == NULL)
+		return NULL;
+	for (i = 0; i < dashboard->items->len; i++) {
+		TickerDashboardItem *item = g_ptr_array_index(dashboard->items, i);
+		g_autoptr(TickerWidget) widget = ticker_context_lookup_widget(context, item->widget);
+
+		if (widget == NULL) {
+			g_set_error(error, TICKER_ERROR, TICKER_ERROR_NOT_FOUND, "dashboard %s names no widget '%s'",
+				dashboard->id, item->widget);
+			return NULL;
+		}
+	}
+	existing = ticker_context_lookup_dashboard(context, dashboard->id);
+	if (existing != NULL && !replace) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_CONFLICT, "a dashboard '%s' exists already%s", dashboard->id,
+			existing->builtin ? " (built in: replacing it shows yours instead)" : "");
+		return NULL;
+	}
+	return write_own(context, "dashboards", dashboard->id, yaml, error);
+}
+
+/**
+ * ticker_context_delete_dashboard:
+ * @context: a context
+ * @id: one of the person's dashboards
+ * @error: return location for an error
+ *
+ * Sets the person's dashboard file aside (renamed to .yaml.deleted).
+ *
+ * Returns: whether it was set aside
+ */
+gboolean
+ticker_context_delete_dashboard(
+	TickerContext  *context,
+	const gchar    *id,
+	GError        **error
+){
+	g_autoptr(TickerDashboard) dashboard = NULL;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(context), FALSE);
+	g_return_val_if_fail(id != NULL, FALSE);
+
+	dashboard = ticker_context_lookup_dashboard(context, id);
+	if (dashboard == NULL) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_NOT_FOUND, "there is no dashboard '%s'", id);
+		return FALSE;
+	}
+	if (dashboard->builtin) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+			"'%s' ships with libreticker and cannot be deleted", id);
+		return FALSE;
+	}
+	return set_aside(context, dashboard->origin, error);
 }

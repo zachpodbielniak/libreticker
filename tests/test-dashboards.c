@@ -84,6 +84,63 @@ query(
 	return table;
 }
 
+
+/* gives the context what the account, portfolio, watchlist and tag
+ * widgets read: the Fidelity fixture's accounts, a portfolio over them with
+ * the 30/30/30/10 targets, a watchlist with a target price, and tags */
+static void
+seed(
+	Fixture *fixture
+){
+	TickerCollections *collections = ticker_context_get_collections(fixture->context);
+	TickerLedger *ledger = ticker_context_get_ledger(fixture->context);
+	g_autofree gchar *path = ticker_test_fixture_path("import", "fidelity-history.csv", NULL);
+	g_autoptr(TickerFidelityHistoryImporter) importer = ticker_fidelity_history_importer_new();
+	g_autoptr(GBytes) bytes = NULL;
+	g_autoptr(TickerImportBatch) batch = NULL;
+	g_autoptr(TickerImportReport) report = NULL;
+	g_autoptr(TickerAccount) account = NULL;
+	g_autoptr(TickerPortfolio) portfolio = ticker_portfolio_new("Bridge");
+	g_autoptr(GError) error = NULL;
+	TickerDecimal target;
+	gchar *contents;
+	gsize length;
+	gint64 id;
+	const gchar *reit[] = { "reit", "monthly_dividend", "dividend_payer", NULL };
+	const gchar *aristocrat[] = { "dividend_aristocrat", "dividend_grower", "dividend_payer", NULL };
+	const gchar *etf[] = { "etf", "dividend_payer", NULL };
+	const gchar *bdc[] = { "bdc", "monthly_dividend", NULL };
+
+	g_assert_true(g_file_get_contents(path, &contents, &length, NULL));
+	bytes = g_bytes_new_take(contents, length);
+	batch = ticker_importer_parse(TICKER_IMPORTER(importer), bytes, &error);
+	report = ticker_ledger_import(ledger, batch, NULL, path, FALSE, &error);
+	g_assert_no_error(error);
+
+	account = ticker_ledger_find_account(ledger, "Individual", &error);
+	g_assert_no_error(error);
+	id = account->id;
+	g_array_append_val(portfolio->accounts, id);
+	ticker_portfolio_add_target(portfolio, "Dividend growers", 0.3, "tag:dividend_aristocrat,dividend_king");
+	ticker_portfolio_add_target(portfolio, "Real assets", 0.3, "tag:reit,mlp,bdc");
+	ticker_portfolio_add_target(portfolio, "Funds", 0.3, "tag:etf");
+	ticker_portfolio_add_target(portfolio, "Cash", 0.1, "cash");
+	g_assert_true(ticker_collections_save_portfolio(collections, portfolio, &error));
+	g_assert_no_error(error);
+
+	g_assert_true(ticker_decimal_parse("50", &target, NULL));
+	g_assert_true(ticker_collections_watch(collections, "Income", "O", "add below 50", &target, &error));
+	g_assert_true(ticker_collections_watch(collections, "Income", "MAIN", NULL, NULL, &error));
+	g_assert_true(ticker_collections_watch(collections, "Income", "KO", NULL, NULL, &error));
+	g_assert_no_error(error);
+
+	g_assert_true(ticker_collections_set_computed_tags(collections, "O", reit, &error));
+	g_assert_true(ticker_collections_set_computed_tags(collections, "KO", aristocrat, &error));
+	g_assert_true(ticker_collections_set_computed_tags(collections, "SCHD", etf, &error));
+	g_assert_true(ticker_collections_set_computed_tags(collections, "MAIN", bdc, &error));
+	g_assert_no_error(error);
+}
+
 /* ---------------------------------------------------------------------------
  * LQL sources
  * ------------------------------------------------------------------------- */
@@ -359,23 +416,8 @@ test_builtin_widgets_run(
 	guint i;
 
 	(void)data;
-	/* the account widgets need accounts: import the Fidelity fixture */
-	{
-		g_autofree gchar *path = ticker_test_fixture_path("import", "fidelity-history.csv", NULL);
-		g_autoptr(TickerFidelityHistoryImporter) importer = ticker_fidelity_history_importer_new();
-		g_autoptr(GBytes) data_bytes = NULL;
-		g_autoptr(TickerImportBatch) batch = NULL;
-		g_autoptr(TickerImportReport) report = NULL;
-		g_autoptr(GError) error = NULL;
-		gchar *contents;
-		gsize length;
-
-		g_assert_true(g_file_get_contents(path, &contents, &length, NULL));
-		data_bytes = g_bytes_new_take(contents, length);
-		batch = ticker_importer_parse(TICKER_IMPORTER(importer), data_bytes, &error);
-		report = ticker_ledger_import(ticker_context_get_ledger(fixture->context), batch, NULL, path, FALSE, &error);
-		g_assert_no_error(error);
-	}
+	/* the account, portfolio and watchlist widgets need data of their own */
+	seed(fixture);
 	widgets = ticker_context_list_widgets(fixture->context);
 	g_assert_cmpuint(widgets->len, >=, 19);
 	for (i = 0; i < widgets->len; i++) {
@@ -410,7 +452,7 @@ test_builtin_dashboards(
 
 	(void)data;
 	dashboards = ticker_context_list_dashboards(fixture->context);
-	g_assert_cmpuint(dashboards->len, ==, 4);   /* market, accounts, income, instrument */
+	g_assert_cmpuint(dashboards->len, ==, 6);   /* market, accounts, income, instrument, portfolio, watchlist */
 	for (i = 0; i < dashboards->len; i++) {
 		TickerDashboard *dashboard = g_ptr_array_index(dashboards, i);
 
@@ -590,6 +632,254 @@ test_value_formats(
 	}
 }
 
+
+/* the collection sources, has_tag() and the symbol selection parameters */
+static void
+test_collection_sources(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LqlTable) table = NULL;
+	LqlRecord *row;
+
+	(void)data;
+	/* before anything is made: empty answers, not errors */
+	table = query(fixture, "portfolio_drift \"\"", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 0);
+	g_clear_pointer(&table, lql_table_unref);
+	table = query(fixture, "quotes tag: \"reit\"", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 0);
+	g_clear_pointer(&table, lql_table_unref);
+	table = query(fixture, "watchlists", NULL, &error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 0);
+	g_clear_pointer(&table, lql_table_unref);
+
+	seed(fixture);
+
+	/* a portfolio by name, any case; "" is the first */
+	table = query(fixture, "portfolio_drift \"bridge\" | sort sleeve", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 4);
+	g_clear_pointer(&table, lql_table_unref);
+	table = query(fixture, "portfolio_holdings \"\" | filter symbol == \"O\"", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 1);
+	row = lql_table_get_row(table, 0);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(row, "sleeve")), ==, "Real assets");
+	g_clear_pointer(&table, lql_table_unref);
+	table = query(fixture, "portfolio_drift", NULL, &error);
+	g_assert_null(table);
+	g_assert_nonnull(strstr(error->message, "needs a portfolio"));
+	g_clear_error(&error);
+	table = query(fixture, "portfolio_holdings \"Nope\"", NULL, &error);
+	g_assert_nonnull(strstr(error->message, "no portfolio named 'Nope'"));
+	g_clear_error(&error);
+
+	/* the watchlist with its target */
+	table = query(fixture, "watchlists \"income\" | filter symbol == \"O\"", NULL, &error);
+	g_assert_no_error(error);
+	row = lql_table_get_row(table, 0);
+	g_assert_cmpfloat(lql_value_get_double(lql_record_get(row, "target_price")), ==, 50);
+	g_assert_false(lql_value_is_null(lql_record_get(row, "to_target_pct")));
+	g_clear_pointer(&table, lql_table_unref);
+
+	/* market sources choose symbols by tag, watchlist, portfolio, held */
+	table = query(fixture, "quotes tag: [\"reit\", \"bdc\"] | sort symbol", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 2);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(lql_table_get_row(table, 0), "symbol")), ==, "MAIN");
+	g_clear_pointer(&table, lql_table_unref);
+	table = query(fixture, "quotes watchlist: \"Income\"", NULL, &error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 3);
+	g_clear_pointer(&table, lql_table_unref);
+	table = query(fixture, "quotes watchlist: \"\"", NULL, &error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 3);
+	g_clear_pointer(&table, lql_table_unref);
+	table = query(fixture, "quotes held: TRUE | filter symbol == \"KO\"", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 1);
+	g_clear_pointer(&table, lql_table_unref);
+	table = query(fixture, "dividend_stats portfolio: \"Bridge\" | filter symbol == \"O\"", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 1);
+	g_clear_pointer(&table, lql_table_unref);
+	table = query(fixture, "quotes watchlist: \"Nope\"", NULL, &error);
+	g_assert_nonnull(strstr(error->message, "no watchlist named 'Nope'"));
+	g_clear_error(&error);
+	table = query(fixture, "quotes tag: 3", NULL, &error);
+	g_assert_nonnull(strstr(error->message, "tag: takes a tag"));
+	g_clear_error(&error);
+
+	/* has_tag() over any rows */
+	table = query(fixture, "universe | filter has_tag(symbol, \"reit\") | fields symbol", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 1);
+	g_clear_pointer(&table, lql_table_unref);
+	table = query(fixture, "universe | filter has_tag(symbol)", NULL, &error);
+	g_assert_null(table);
+	g_assert_nonnull(error);
+	g_clear_error(&error);
+
+	/* tags and screens */
+	table = query(fixture, "tags tag: \"etf\"", NULL, &error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 1);
+	g_clear_pointer(&table, lql_table_unref);
+	table = query(fixture, "screens | filter builtin", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), >=, 5);
+}
+
+/* every built-in screen runs */
+static void
+test_builtin_screens(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(GPtrArray) screens = NULL;
+	g_autoptr(GError) error = NULL;
+	guint i;
+
+	(void)data;
+	seed(fixture);
+	screens = ticker_context_list_screens(fixture->context, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(screens->len, >=, 5);
+	for (i = 0; i < screens->len; i++) {
+		TickerScreen *screen = g_ptr_array_index(screens, i);
+		g_autoptr(LqlTable) table = query(fixture, screen->query, NULL, &error);
+
+		if (table == NULL)
+			g_error("screen %s failed: %s", screen->name, error->message);
+		g_assert_true(screen->builtin);
+	}
+	/* a saved screen of the same name replaces the built-in */
+	g_assert_true(ticker_collections_save_screen(ticker_context_get_collections(fixture->context), "Monthly-Payers",
+		"mine", "universe", &error));
+	g_clear_pointer(&screens, g_ptr_array_unref);
+	screens = ticker_context_list_screens(fixture->context, &error);
+	for (i = 0; i < screens->len; i++) {
+		TickerScreen *screen = g_ptr_array_index(screens, i);
+
+		if (g_ascii_strcasecmp(screen->name, "monthly-payers") == 0) {
+			g_assert_false(screen->builtin);
+			g_assert_cmpstr(screen->query, ==, "universe");
+		}
+	}
+	/* the presets load and are valid */
+	{
+		g_autoptr(GPtrArray) presets = ticker_context_list_presets(fixture->context);
+
+		g_assert_cmpuint(presets->len, >=, 3);
+		g_assert_cmpuint(ticker_context_get_catalog_problems(fixture->context)->len, ==, 0);
+	}
+}
+
+/* saving and deleting widgets and dashboards of one's own */
+static void
+test_save_widgets(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(TickerWidget) widget = NULL;
+	g_autoptr(TickerWidget) parsed = NULL;
+	g_autoptr(TickerDashboard) dashboard = NULL;
+	g_autofree gchar *path = NULL;
+	g_autofree gchar *aside = NULL;
+	g_autofree gchar *yaml = NULL;
+	g_autofree gchar *again = NULL;
+
+	(void)data;
+	/* a widget round-trips through YAML, odd characters and all */
+	widget = ticker_widget_new("my.odd", TICKER_WIDGET_KIND_TABLE, "universe\n| fields symbol\n");
+	g_free(widget->title);
+	widget->title = g_strdup("Quotes: \"the\" \\ title");
+	lql_record_take(widget->params, "symbols", ticker_lql_value_from_text("[O]"));
+	lql_record_take(widget->formats, "price", lql_value_new_string("money"));
+	yaml = ticker_widget_to_yaml(widget);
+	parsed = ticker_widget_new_from_yaml(yaml, "test", &error);
+	g_assert_no_error(error);
+	g_assert_cmpstr(parsed->title, ==, widget->title);
+	g_assert_cmpstr(parsed->query, ==, "universe\n| fields symbol\n");
+	g_assert_cmpint(lql_value_get_value_type(lql_record_get(parsed->params, "symbols")), ==, LQL_VALUE_TYPE_ARRAY);
+	g_assert_cmpstr(ticker_widget_get_format(parsed, "price") == TICKER_VALUE_FORMAT_MONEY ? "money" : "?", ==,
+		"money");
+
+	path = ticker_context_save_widget(fixture->context, yaml, FALSE, &error);
+	g_assert_no_error(error);
+	g_assert_true(g_file_test(path, G_FILE_TEST_EXISTS));
+	g_clear_pointer(&widget, ticker_widget_unref);
+	widget = ticker_context_lookup_widget(fixture->context, "my.odd");
+	g_assert_nonnull(widget);
+	g_assert_false(widget->builtin);
+
+	/* saving again needs replace; a bad query, a chart without a chart, bad YAML fail */
+	g_assert_null(ticker_context_save_widget(fixture->context, yaml, FALSE, &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_CONFLICT);
+	g_clear_error(&error);
+	g_assert_null(ticker_context_save_widget(fixture->context, "id: my.bad\nquery: \"universe |\"\n", FALSE, &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_QUERY);
+	g_clear_error(&error);
+	g_assert_null(ticker_context_save_widget(fixture->context, "id: my.bad\nkind: chart\nquery: universe\n", FALSE,
+		&error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT);
+	g_clear_error(&error);
+	g_assert_null(ticker_context_save_widget(fixture->context, "id: Not Valid\nquery: universe\n", FALSE, &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_PARSE);
+	g_clear_error(&error);
+	g_assert_null(ticker_context_save_widget(fixture->context, "[1, 2", FALSE, &error));
+	g_assert_nonnull(error);
+	g_clear_error(&error);
+	/* over a built-in: only when replacing */
+	again = g_strdup("id: income.monthly\nquery: universe\n");
+	g_assert_null(ticker_context_save_widget(fixture->context, again, FALSE, &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_CONFLICT);
+	g_clear_error(&error);
+
+	/* a dashboard of one's own: every widget must exist */
+	g_assert_null(ticker_context_save_dashboard(fixture->context, "id: mine\nitems: [my.odd, nope.x]\n", FALSE,
+		&error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_NOT_FOUND);
+	g_clear_error(&error);
+	g_free(path);
+	path = ticker_context_save_dashboard(fixture->context,
+		"id: mine\ntitle: \"Mine\"\nparams:\n  symbols:\n    default: [O]\nitems:\n  - my.odd\n  - widget: income.monthly\n"
+		"    size: [2, 1]\n", FALSE, &error);
+	g_assert_no_error(error);
+	dashboard = ticker_context_lookup_dashboard(fixture->context, "mine");
+	g_assert_nonnull(dashboard);
+	g_assert_cmpuint(dashboard->items->len, ==, 2);
+	/* and its YAML reads back the same */
+	{
+		g_autofree gchar *text = ticker_dashboard_to_yaml(dashboard);
+		g_autoptr(TickerDashboard) back = ticker_dashboard_new_from_yaml(text, "test", &error);
+
+		g_assert_no_error(error);
+		g_assert_cmpuint(back->items->len, ==, 2);
+		g_assert_cmpuint(((TickerDashboardItem *)g_ptr_array_index(back->items, 1))->width, ==, 2);
+		g_assert_cmpstr(back->title, ==, "Mine");
+	}
+
+	/* built-ins cannot be deleted; one's own are set aside, recoverably */
+	g_assert_false(ticker_context_delete_widget(fixture->context, "income.monthly", &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT);
+	g_clear_error(&error);
+	g_assert_false(ticker_context_delete_dashboard(fixture->context, "income", &error));
+	g_clear_error(&error);
+	g_assert_false(ticker_context_delete_widget(fixture->context, "nope.x", &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_NOT_FOUND);
+	g_clear_error(&error);
+	g_assert_true(ticker_context_delete_dashboard(fixture->context, "mine", &error));
+	g_assert_true(ticker_context_delete_widget(fixture->context, "my.odd", &error));
+	g_assert_no_error(error);
+	g_assert_null(ticker_context_lookup_widget(fixture->context, "my.odd"));
+	aside = g_build_filename(fixture->dir, "widgets", "my.odd.yaml.deleted", NULL);
+	g_assert_true(g_file_test(aside, G_FILE_TEST_EXISTS));
+}
+
 #define ADD(path, func) g_test_add(path, Fixture, NULL, setup, func, teardown)
 
 int
@@ -608,6 +898,9 @@ main(
 	ADD("/dashboard/binding", test_binding_order);
 	ADD("/widget/user-files", test_user_widgets);
 	ADD("/widget/copy", test_copy_command);
+	ADD("/widget/save", test_save_widgets);
+	ADD("/lql/collections", test_collection_sources);
+	ADD("/screen/builtins", test_builtin_screens);
 	g_test_add_func("/widget/value-formats", test_value_formats);
 
 	return g_test_run();

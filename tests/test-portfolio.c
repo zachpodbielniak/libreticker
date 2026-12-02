@@ -250,9 +250,9 @@ test_selectors(
 	g_autoptr(GError) error = NULL;
 	const gchar *mm[] = { "money_market", NULL };
 	const gchar *te[] = { "cash_equivalent", NULL };
-	const gchar *valid[] = { "tag:reit", "tag:dividend_king", "symbols:SCHD", "symbols: VTI , VXUS", "cash", "rest",
+	const gchar *valid[] = { "tag:reit", "tag:reit,mlp, bdc", "tag:dividend_king", "symbols:SCHD", "symbols: VTI , VXUS", "cash", "rest",
 		NULL };
-	const gchar *invalid[] = { "", "tag:", "tag:two words", "symbols:", "symbols: , ", "everything", "CASH", NULL };
+	const gchar *invalid[] = { "", "tag:", "tag:two words", "tag:reit,", "tag:reit,,mlp", "symbols:", "symbols: , ", "everything", "CASH", NULL };
 	guint i;
 
 	(void)data;
@@ -272,6 +272,8 @@ test_selectors(
 	g_assert_true(ticker_collections_set_computed_tags(fixture->collections, "SGOV", te, NULL));
 	g_assert_true(ticker_collections_selector_matches(fixture->collections, "tag:reit", "O", 0));
 	g_assert_true(ticker_collections_selector_matches(fixture->collections, "tag: REIT ", "o", 0));
+	g_assert_true(ticker_collections_selector_matches(fixture->collections, "tag:mlp, reit", "O", 0));
+	g_assert_false(ticker_collections_selector_matches(fixture->collections, "tag:mlp,bdc", "O", 0));
 	g_assert_false(ticker_collections_selector_matches(fixture->collections, "tag:reit", "KO", 0));
 	g_assert_true(ticker_collections_selector_matches(fixture->collections, "symbols: VTI , vxus", "VXUS", 0));
 	g_assert_false(ticker_collections_selector_matches(fixture->collections, "symbols:VTI", "VT", 0));
@@ -519,10 +521,13 @@ test_classifiers(
 	g_assert_cmpuint(g_strv_length(tags), ==, 0);
 	g_clear_pointer(&tags, g_strfreev);
 
-	/* structures */
+	/* structures; a fund's streak is not a company's */
 	etf->fund_kind = TICKER_FUND_KIND_ETF;
 	tags = ticker_classifiers_apply(all, "SCHD", etf, NULL);
 	g_assert_cmpstrv(tags, ((const gchar *[]) { "etf", NULL }));
+	g_clear_pointer(&tags, g_strfreev);
+	tags = ticker_classifiers_apply(all, "SCHD", etf, king);
+	g_assert_cmpstrv(tags, ((const gchar *[]) { "dividend_payer", "etf", NULL }));
 	g_clear_pointer(&tags, g_strfreev);
 	mlp->name = g_strdup("Enterprise Products Partners L.P.");
 	mlp->industry = g_strdup("Oil & Gas Midstream");
@@ -538,6 +543,18 @@ test_classifiers(
 	tags = ticker_classifiers_apply(all, "SPAXX", mm, NULL);
 	g_assert_cmpstrv(tags, ((const gchar *[]) { "money_market", NULL }));
 	g_clear_pointer(&tags, g_strfreev);
+	/* a money market's falling rate is no cut */
+	tags = ticker_classifiers_apply(all, "SPAXX", mm, cutter);
+	g_assert_cmpstrv(tags, ((const gchar *[]) { "dividend_payer", "money_market", NULL }));
+	g_clear_pointer(&tags, g_strfreev);
+	/* an index: nothing */
+	{
+		g_autoptr(TickerProfile) index = ticker_profile_new("^GSPC", TICKER_INSTRUMENT_KIND_INDEX);
+
+		tags = ticker_classifiers_apply(all, "^GSPC", index, king);
+		g_assert_cmpuint(g_strv_length(tags), ==, 0);
+		g_clear_pointer(&tags, g_strfreev);
+	}
 	/* nothing known: no tags */
 	tags = ticker_classifiers_apply(all, "ZZZZ", NULL, NULL);
 	g_assert_cmpuint(g_strv_length(tags), ==, 0);

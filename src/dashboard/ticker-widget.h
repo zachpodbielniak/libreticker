@@ -259,6 +259,62 @@ ticker_context_lookup_dashboard(
 	const gchar   *id
 );
 
+TickerWidget *
+ticker_widget_new(
+	const gchar      *id,
+	TickerWidgetKind  kind,
+	const gchar      *query
+);
+
+TickerWidget *
+ticker_widget_new_from_yaml(
+	const gchar  *yaml,
+	const gchar  *origin,
+	GError      **error
+);
+
+TickerDashboard *
+ticker_dashboard_new_from_yaml(
+	const gchar  *yaml,
+	const gchar  *origin,
+	GError      **error
+);
+
+gchar *
+ticker_dashboard_to_yaml(
+	TickerDashboard *self
+);
+
+gchar *
+ticker_context_save_widget(
+	TickerContext  *context,
+	const gchar    *yaml,
+	gboolean        replace,
+	GError        **error
+);
+
+gboolean
+ticker_context_delete_widget(
+	TickerContext  *context,
+	const gchar    *id,
+	GError        **error
+);
+
+gchar *
+ticker_context_save_dashboard(
+	TickerContext  *context,
+	const gchar    *yaml,
+	gboolean        replace,
+	GError        **error
+);
+
+gboolean
+ticker_context_delete_dashboard(
+	TickerContext  *context,
+	const gchar    *id,
+	GError        **error
+);
+
 void
 ticker_context_reload_catalogs(
 	TickerContext *context

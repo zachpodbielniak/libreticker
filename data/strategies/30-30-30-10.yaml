@@ -1,0 +1,9 @@
+# Income with growth: a third each in dividend growers, real assets and
+# managed funds, a tenth in cash.
+name: 30-30-30-10
+label: "30/30/30/10: aristocrats and kings, REITs/MLPs/BDCs, funds, cash"
+sleeves:
+  - { name: Dividend growers, weight: 30, selector: "tag:dividend_aristocrat,dividend_king" }
+  - { name: Real assets, weight: 30, selector: "tag:reit,mlp,bdc" }
+  - { name: Funds, weight: 30, selector: "tag:etf,mutual_fund,closed_end_fund" }
+  - { name: Cash, weight: 10, selector: cash }

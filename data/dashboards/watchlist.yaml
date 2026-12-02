@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: watchlist
+title: Watchlists
+description: "What you watch: prices against your targets, a year of prices, and the dividend record."
+icon: starred-symbolic
+params:
+  watchlist:
+    default: ""
+    description: "The watchlist (empty: every watchlist)"
+items:
+  - watchlist.quotes
+  - watchlist.near_target
+  - watchlist.performance
+  - watchlist.dividends
+  - tags.overview

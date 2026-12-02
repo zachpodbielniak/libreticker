@@ -137,6 +137,24 @@ ticker_context_get_catalog_problems(
 );
 
 GPtrArray *
+ticker_context_list_presets(
+	TickerContext *self
+);
+
+GPtrArray *
+ticker_context_list_screens(
+	TickerContext  *self,
+	GError        **error
+);
+
+TickerScreen *
+ticker_context_find_screen(
+	TickerContext  *self,
+	const gchar    *name,
+	GError        **error
+);
+
+GPtrArray *
 ticker_context_list_classifiers(
 	TickerContext *self
 );

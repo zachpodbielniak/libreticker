@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: tags.overview
+title: "Tags"
+description: "How many symbols carry each tag: the groups selectors, screens and has_tag() can use."
+kind: chart
+size: [2, 2]
+query: |
+  tags
+  | summarize symbols = count(), by: tag
+  | sort symbols DESC
+  | chart hbar, x: tag, y: symbols, title: "Symbols per tag"

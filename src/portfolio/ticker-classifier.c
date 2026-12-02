@@ -118,8 +118,8 @@ dividend_get_name(
 	return "dividends";
 }
 
-/* the streak tags (the longest earned implies the shorter ones), payer,
- * monthly and a recent cut */
+/* the streak tags (the longest earned implies the shorter ones) and a
+ * recent cut, for companies only; payer and monthly for anything */
 static void
 dividend_classify(
 	TickerClassifier          *classifier,
@@ -130,6 +130,7 @@ dividend_classify(
 ){
 	TickerDividendClassifier *self = TICKER_DIVIDEND_CLASSIFIER(classifier);
 	TickerDay today;
+	gboolean company;
 	gint year;
 
 	(void)symbol;
@@ -140,21 +141,27 @@ dividend_classify(
 	today = self->today != TICKER_DAY_NONE ? self->today : ticker_day_today();
 	ticker_day_get_ymd(today, &year, NULL, NULL);
 
-	if (stats->years_of_increases >= 50)
-		add_tag(tags, "dividend_king");
-	if (stats->years_of_increases >= 25)
-		add_tag(tags, "dividend_aristocrat");
-	if (stats->years_of_increases >= 10)
-		add_tag(tags, "dividend_achiever");
-	if (stats->years_of_increases >= 5)
-		add_tag(tags, "dividend_grower");
+	/* streaks and cuts are a company's record: a fund's payments follow its
+	 * holdings, a money market's the rates */
+	company = profile == NULL || (profile->kind != TICKER_INSTRUMENT_KIND_FUND &&
+	                              profile->kind != TICKER_INSTRUMENT_KIND_CASH_EQUIVALENT);
+	if (company) {
+		if (stats->years_of_increases >= 50)
+			add_tag(tags, "dividend_king");
+		if (stats->years_of_increases >= 25)
+			add_tag(tags, "dividend_aristocrat");
+		if (stats->years_of_increases >= 10)
+			add_tag(tags, "dividend_achiever");
+		if (stats->years_of_increases >= 5)
+			add_tag(tags, "dividend_grower");
+	}
 	/* a payer pays still: something in the last year and a half */
 	if (stats->last_ex_day != TICKER_DAY_NONE && today - stats->last_ex_day <= 548) {
 		add_tag(tags, "dividend_payer");
 		if (stats->frequency == TICKER_DIVIDEND_FREQUENCY_MONTHLY)
 			add_tag(tags, "monthly_dividend");
 	}
-	if (stats->last_cut_year > 0 && stats->last_cut_year >= year - 5)
+	if (company && stats->last_cut_year > 0 && stats->last_cut_year >= year - 5)
 		add_tag(tags, "dividend_cut");
 }
 
@@ -316,8 +323,8 @@ profile_classify(
 			add_tag(tags, "mlp");
 	}
 
-	/* the sector, as a tag */
-	if (profile->sector != NULL && *profile->sector != '\0') {
+	/* the sector, as a tag: a company's (a fund's "sector" names its kind) */
+	if (profile->kind == TICKER_INSTRUMENT_KIND_EQUITY && profile->sector != NULL && *profile->sector != '\0') {
 		g_autofree gchar *tag = sector_tag(profile->sector);
 
 		if (tag != NULL)
@@ -591,6 +598,11 @@ ticker_classifiers_apply(
 
 	g_return_val_if_fail(classifiers != NULL && symbol != NULL, NULL);
 
+	/* an index is quoted, never held: nothing to classify */
+	if (profile != NULL && profile->kind == TICKER_INSTRUMENT_KIND_INDEX) {
+		g_ptr_array_add(tags, NULL);
+		return (GStrv)g_ptr_array_steal(tags, NULL);
+	}
 	for (i = 0; i < classifiers->len; i++)
 		ticker_classifier_classify(g_ptr_array_index(classifiers, i), symbol, profile, stats, tags);
 	g_ptr_array_sort_values(tags, (GCompareFunc)g_strcmp0);

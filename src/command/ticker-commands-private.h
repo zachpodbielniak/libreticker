@@ -43,6 +43,11 @@ ticker_commands_register_dividends(
 );
 
 void
+ticker_commands_register_collections(
+	TickerCommandRegistry *registry
+);
+
+void
 ticker_commands_register_ledger(
 	TickerCommandRegistry *registry
 );

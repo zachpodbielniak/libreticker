@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: portfolio.drift
+title: "Target and actual"
+description: "Each sleeve's target share of the portfolio beside its actual share, in percent."
+kind: chart
+size: [2, 2]
+params:
+  portfolio:
+    default: ""
+    description: "The portfolio (empty: the first)"
+query: |
+  portfolio_drift $portfolio
+  | fields sleeve, target = round(target, 1), actual = round(actual, 1)
+  | chart bar, x: sleeve, y: [target, actual], title: "Share of value (%)"

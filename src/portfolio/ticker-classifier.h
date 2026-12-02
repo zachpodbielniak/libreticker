@@ -8,8 +8,9 @@
  *
  *   dividends  dividend_king (50+ consecutive years of increases),
  *              dividend_aristocrat (25+), dividend_achiever (10+),
- *              dividend_grower (5+), dividend_payer, monthly_dividend,
- *              dividend_cut (a cut in the last five complete years)
+ *              dividend_grower (5+), dividend_cut (a cut in the last five
+ *              complete years) -- companies only, not funds or money
+ *              markets -- and dividend_payer, monthly_dividend
  *   profile    reit, mlp, bdc, etf, mutual_fund, closed_end_fund,
  *              money_market, sector_<name>
  *   lists      the tag lists of the "tags" catalogue (data/tags/ (YAML) and

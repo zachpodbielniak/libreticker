@@ -15,6 +15,8 @@
 
 #include "ticker.h"
 #include "../store/ticker-store-private.h"
+#include "../config/ticker-catalog-private.h"
+#include "ticker-classifier-private.h"
 
 struct _TickerCollections
 {
@@ -1399,6 +1401,23 @@ ticker_collections_list_tags(
  * Screens
  * ------------------------------------------------------------------------- */
 
+/**
+ * ticker_screen_compare_names:
+ * @a: a screen
+ * @b: another
+ *
+ * Orders screens by name, ignoring case.
+ *
+ * Returns: below, at or above zero as @a sorts before, with or after @b
+ */
+gint
+ticker_screen_compare_names(
+	const TickerScreen *a,
+	const TickerScreen *b
+){
+	return g_ascii_strcasecmp(a->name, b->name);
+}
+
 static TickerScreen *
 screen_from_row(
 	OrmRow *row
@@ -1548,6 +1567,110 @@ ticker_collections_delete_screen(
 	return TRUE;
 }
 
+/* a screen from its YAML: name, description, query */
+static gpointer
+load_screen(
+	YamlMapping  *root,
+	const gchar  *origin,
+	gboolean      builtin,
+	GError      **error
+){
+	TickerScreen *screen;
+	const gchar *name = ticker_yaml_string(root, "name");
+	const gchar *query = ticker_yaml_string(root, "query");
+
+	if (name == NULL || *name == '\0' || query == NULL || *query == '\0') {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_CONFIG, "%s: a screen needs a name and a query", origin);
+		return NULL;
+	}
+	screen = g_new0(TickerScreen, 1);
+	g_atomic_ref_count_init(&screen->ref_count);
+	screen->name = g_strdup(name);
+	screen->description = g_strdup(ticker_yaml_string(root, "description"));
+	screen->query = g_strstrip(g_strdup(query));
+	screen->builtin = builtin;
+	return screen;
+}
+
+static const gchar *
+screen_name(
+	gpointer item
+){
+	return ((TickerScreen *)item)->name;
+}
+
+GPtrArray *
+ticker_screens_load(
+	const gchar *user_dir,
+	GPtrArray   *problems
+){
+	return ticker_catalog_load("screens", user_dir, load_screen, screen_name, (GDestroyNotify)ticker_screen_unref,
+		problems);
+}
+
+static gboolean check_targets(const TickerPortfolio *portfolio, GError **error);
+
+/* a preset from its YAML: name, label, sleeves [{name, weight, selector}];
+ * weights in percent (30) or as fractions (0.3) */
+static gpointer
+load_preset(
+	YamlMapping  *root,
+	const gchar  *origin,
+	gboolean      builtin,
+	GError      **error
+){
+	g_autoptr(TickerPortfolio) preset = NULL;
+	const gchar *name = ticker_yaml_string(root, "name");
+	YamlSequence *sleeves = ticker_yaml_sequence(root, "sleeves");
+	guint i;
+
+	(void)builtin;
+	if (name == NULL || sleeves == NULL || yaml_sequence_get_length(sleeves) == 0) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_CONFIG, "%s: a strategy needs a name and sleeves", origin);
+		return NULL;
+	}
+	preset = ticker_portfolio_new(name);
+	preset->description = g_strdup(ticker_yaml_string(root, "label"));
+	for (i = 0; i < yaml_sequence_get_length(sleeves); i++) {
+		YamlMapping *sleeve = yaml_sequence_get_mapping_element(sleeves, i);
+		const gchar *sleeve_name = sleeve != NULL ? ticker_yaml_string(sleeve, "name") : NULL;
+		const gchar *selector = sleeve != NULL ? ticker_yaml_string(sleeve, "selector") : NULL;
+		gdouble weight = -1;
+
+		if (sleeve != NULL && !ticker_yaml_double(sleeve, "weight", &weight, origin, NULL))
+			weight = -1;
+		if (weight > 1)
+			weight /= 100;
+		if (sleeve_name == NULL || selector == NULL || weight < 0) {
+			g_set_error(error, TICKER_ERROR, TICKER_ERROR_CONFIG,
+				"%s: sleeve %u needs a name, a weight and a selector", origin, i + 1);
+			return NULL;
+		}
+		ticker_portfolio_add_target(preset, sleeve_name, weight, selector);
+	}
+	if (!check_targets(preset, error)) {
+		g_prefix_error(error, "%s: ", origin);
+		return NULL;
+	}
+	return g_steal_pointer(&preset);
+}
+
+static const gchar *
+preset_name(
+	gpointer item
+){
+	return ((TickerPortfolio *)item)->name;
+}
+
+GPtrArray *
+ticker_presets_load(
+	const gchar *user_dir,
+	GPtrArray   *problems
+){
+	return ticker_catalog_load("strategies", user_dir, load_preset, preset_name,
+		(GDestroyNotify)ticker_portfolio_unref, problems);
+}
+
 /* ---------------------------------------------------------------------------
  * Selectors
  * ------------------------------------------------------------------------- */
@@ -1557,7 +1680,8 @@ ticker_collections_delete_screen(
  * @selector: a selector
  * @error: return location for a %TICKER_ERROR_INVALID_ARGUMENT error
  *
- * Whether @selector is one of tag:NAME, symbols:A,B,..., cash or rest.
+ * Whether @selector is one of tag:NAME (or tag:A,B for any of several),
+ * symbols:A,B,..., cash or rest.
  *
  * Returns: whether it is valid
  */
@@ -1570,9 +1694,16 @@ ticker_selector_is_valid(
 		if (g_strcmp0(selector, "cash") == 0 || g_strcmp0(selector, "rest") == 0)
 			return TRUE;
 		if (g_str_has_prefix(selector, "tag:") && selector[4] != '\0') {
-			g_autofree gchar *tag = normalize_tag(selector + 4, NULL);
+			g_auto(GStrv) tags = g_strsplit(selector + 4, ",", -1);
+			gboolean valid = TRUE;
+			guint i;
 
-			if (tag != NULL)
+			for (i = 0; tags[i] != NULL && valid; i++) {
+				g_autofree gchar *tag = normalize_tag(tags[i], NULL);
+
+				valid = tag != NULL;
+			}
+			if (valid)
 				return TRUE;
 		}
 		if (g_str_has_prefix(selector, "symbols:")) {
@@ -1588,7 +1719,7 @@ ticker_selector_is_valid(
 		}
 	}
 	g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
-		"'%s' is not a selector: use tag:NAME, symbols:A,B,C, cash or rest", selector != NULL ? selector : "");
+		"'%s' is not a selector: use tag:NAME (or tag:A,B), symbols:A,B,C, cash or rest", selector != NULL ? selector : "");
 	return FALSE;
 }
 
@@ -1626,9 +1757,13 @@ ticker_collections_selector_matches(
 	if (symbol == NULL || *symbol == '\0')
 		return FALSE;
 	if (g_str_has_prefix(selector, "tag:")) {
-		g_autofree gchar *tag = g_strstrip(g_strdup(selector + 4));
+		g_auto(GStrv) tags = g_strsplit(selector + 4, ",", -1);
+		guint i;
 
-		return ticker_collections_has_tag(self, symbol, tag);
+		for (i = 0; tags[i] != NULL; i++)
+			if (ticker_collections_has_tag(self, symbol, g_strstrip(tags[i])))
+				return TRUE;
+		return FALSE;
 	}
 	if (g_str_has_prefix(selector, "symbols:")) {
 		g_auto(GStrv) symbols = g_strsplit(selector + 8, ",", -1);

@@ -13,6 +13,7 @@
  *
  * Selectors (a sleeve's securities):
  *   tag:NAME           the symbols with that tag
+ *   tag:A,B            the symbols with any of those tags
  *   symbols:A,B,C      those symbols
  *   cash               cash and cash equivalents
  *   rest               whatever no other sleeve takes
@@ -163,6 +164,8 @@ ticker_portfolio_is_model(
  * @name: a unique name
  * @description: what it finds, or %NULL
  * @query: the LQL
+ * @builtin: whether it ships with libreticker (data/screens) rather than
+ *   being saved by the user
  *
  * A saved LQL query.
  */
@@ -174,8 +177,9 @@ typedef struct
 	/*< public >*/
 	gint64  id;
 	gchar  *name;
-	gchar  *description;
-	gchar  *query;
+	gchar    *description;
+	gchar    *query;
+	gboolean  builtin;
 } TickerScreen;
 
 GType
@@ -193,6 +197,12 @@ ticker_screen_ref(
 void
 ticker_screen_unref(
 	TickerScreen *self
+);
+
+gint
+ticker_screen_compare_names(
+	const TickerScreen *a,
+	const TickerScreen *b
 );
 
 #define TICKER_TYPE_COLLECTIONS (ticker_collections_get_type())

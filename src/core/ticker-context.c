@@ -98,6 +98,8 @@ struct _TickerContext
 	gulong                 collections_handler;
 	GPtrArray             *importers;       /* loaded on first use */
 	GPtrArray             *classifiers;     /* loaded on first use */
+	GPtrArray             *screens;         /* the screen catalogue, loaded on first use */
+	GPtrArray             *presets;         /* the strategies as target presets, loaded on first use */
 };
 
 G_DEFINE_FINAL_TYPE(TickerContext, ticker_context, G_TYPE_OBJECT)
@@ -130,6 +132,8 @@ ticker_context_dispose(
 	g_clear_object(&self->collections);
 	g_clear_pointer(&self->importers, g_ptr_array_unref);
 	g_clear_pointer(&self->classifiers, g_ptr_array_unref);
+	g_clear_pointer(&self->screens, g_ptr_array_unref);
+	g_clear_pointer(&self->presets, g_ptr_array_unref);
 	g_clear_object(&self->commands);
 	g_clear_pointer(&self->lql, g_object_unref);
 	g_clear_pointer(&self->themes, g_ptr_array_unref);
@@ -713,6 +717,125 @@ ticker_context_list_classifiers(
 	for (i = 0; i < classifiers(self)->len; i++)
 		g_ptr_array_add(list, g_object_ref(g_ptr_array_index(classifiers(self), i)));
 	return list;
+}
+
+/**
+ * ticker_context_list_presets:
+ * @self: a context
+ *
+ * The strategies of the catalogue (data/strategies, the user's YAML ones)
+ * as target presets: portfolios with only targets, named by the strategy,
+ * labelled by @description.
+ *
+ * Returns: (transfer container) (element-type TickerPortfolio): the presets
+ */
+GPtrArray *
+ticker_context_list_presets(
+	TickerContext *self
+){
+	GPtrArray *list;
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+
+	if (self->presets == NULL) {
+		g_autofree gchar *dir = user_catalog_dir(self, "strategies");
+
+		self->presets = ticker_presets_load(dir, self->problems);
+	}
+	list = g_ptr_array_new_with_free_func((GDestroyNotify)ticker_portfolio_unref);
+	for (i = 0; i < self->presets->len; i++)
+		g_ptr_array_add(list, ticker_portfolio_ref(g_ptr_array_index(self->presets, i)));
+	return list;
+}
+
+/* the screen catalogue: data/screens, then the user's YAML screens */
+static GPtrArray *
+catalog_screens(
+	TickerContext *self
+){
+	if (self->screens == NULL) {
+		g_autofree gchar *dir = user_catalog_dir(self, "screens");
+
+		self->screens = ticker_screens_load(dir, self->problems);
+	}
+	return self->screens;
+}
+
+/**
+ * ticker_context_list_screens:
+ * @self: a context
+ * @error: return location for a %TICKER_ERROR_STORE error
+ *
+ * The screens of the catalogue (built-in, then YAML files) and those saved
+ * in the store; a saved screen replaces a catalogued one of the same name
+ * (ignoring case).
+ *
+ * Returns: (transfer full) (element-type TickerScreen) (nullable): every
+ *   screen, by name
+ */
+GPtrArray *
+ticker_context_list_screens(
+	TickerContext  *self,
+	GError        **error
+){
+	g_autoptr(GPtrArray) saved = NULL;
+	GPtrArray *screens;
+	GPtrArray *catalog;
+	guint i;
+	guint j;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+
+	saved = ticker_collections_list_screens(self->collections, error);
+	if (saved == NULL)
+		return NULL;
+	screens = g_ptr_array_new_with_free_func((GDestroyNotify)ticker_screen_unref);
+	catalog = catalog_screens(self);
+	for (i = 0; i < catalog->len; i++) {
+		TickerScreen *screen = g_ptr_array_index(catalog, i);
+		gboolean replaced = FALSE;
+
+		for (j = 0; j < saved->len && !replaced; j++)
+			replaced = g_ascii_strcasecmp(((TickerScreen *)g_ptr_array_index(saved, j))->name, screen->name) == 0;
+		if (!replaced)
+			g_ptr_array_add(screens, ticker_screen_ref(screen));
+	}
+	for (j = 0; j < saved->len; j++)
+		g_ptr_array_add(screens, ticker_screen_ref(g_ptr_array_index(saved, j)));
+	g_ptr_array_sort_values(screens, (GCompareFunc)ticker_screen_compare_names);
+	return screens;
+}
+
+/**
+ * ticker_context_find_screen:
+ * @self: a context
+ * @name: a screen's name (any case)
+ * @error: return location for a %TICKER_ERROR_NOT_FOUND error
+ *
+ * Returns: (transfer full) (nullable): the screen: the saved one, else the
+ *   catalogued one
+ */
+TickerScreen *
+ticker_context_find_screen(
+	TickerContext  *self,
+	const gchar    *name,
+	GError        **error
+){
+	g_autoptr(GPtrArray) screens = NULL;
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+	g_return_val_if_fail(name != NULL, NULL);
+
+	screens = ticker_context_list_screens(self, error);
+	if (screens == NULL)
+		return NULL;
+	for (i = 0; i < screens->len; i++)
+		if (g_ascii_strcasecmp(((TickerScreen *)g_ptr_array_index(screens, i))->name, name) == 0)
+			return ticker_screen_ref(g_ptr_array_index(screens, i));
+	g_set_error(error, TICKER_ERROR, TICKER_ERROR_NOT_FOUND, "there is no screen named '%s'", name);
+	return NULL;
 }
 
 /* the importers: the built-in ones, then those described in YAML */

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: portfolio
+title: Portfolio
+description: "A portfolio against its targets: what it is worth, each sleeve's share and drift, the trades that rebalance it, and its holdings' dividend record."
+icon: view-grid-symbolic
+params:
+  portfolio:
+    default: ""
+    description: "The portfolio (empty: the first)"
+items:
+  - portfolio.summary
+  - portfolio.drift
+  - portfolio.sleeves
+  - portfolio.rebalance
+  - portfolio.holdings
+  - portfolio.dividends

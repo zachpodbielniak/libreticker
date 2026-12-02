@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: portfolio.summary
+title: "Portfolio"
+description: "What the portfolio is worth, what it cost, the gain, and the income its holdings have paid."
+kind: stat
+size: [2, 1]
+params:
+  portfolio:
+    default: ""
+    description: "The portfolio (empty: the first)"
+formats:
+  value: money
+  cost: money
+  gain: money
+  income: money
+query: |
+  portfolio_holdings $portfolio
+  | summarize value = sum(value), cost = sum(cost), gain = sum(gain), income = sum(income)

@@ -1,0 +1,7 @@
+# The classic three-fund portfolio.
+name: three-fund
+label: "Three-fund: US stocks, international stocks, bonds"
+sleeves:
+  - { name: US stocks, weight: 60, selector: "symbols:VTI,ITOT,SCHB,FSKAX,FZROX" }
+  - { name: International, weight: 20, selector: "symbols:VXUS,IXUS,FTIHX,FZILX" }
+  - { name: Bonds, weight: 20, selector: "symbols:BND,AGG,SCHZ,FXNAX" }

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: portfolio.holdings
+title: "Holdings"
+description: "Every holding of the portfolio, merged across its accounts, with its sleeve, value, gain and weight."
+kind: table
+size: [4, 2]
+params:
+  portfolio:
+    default: ""
+    description: "The portfolio (empty: the first)"
+formats:
+  cost: money
+  price: money
+  value: money
+  gain: money
+  gain_pct: percent
+  weight: percent
+  income: money
+query: |
+  portfolio_holdings $portfolio
+  | fields symbol, sleeve, quantity, cost, price, value, gain, gain_pct, weight, income
+  | sort value DESC

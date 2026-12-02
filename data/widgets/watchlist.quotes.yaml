@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: watchlist.quotes
+title: "Watchlist"
+description: "The watched symbols with the latest price, today's change and how far each is from its target price."
+kind: table
+size: [4, 2]
+params:
+  watchlist:
+    default: ""
+    description: "The watchlist (empty: every watchlist)"
+formats:
+  price: money
+  change_pct: percent
+  target_price: money
+  to_target_pct: percent
+query: |
+  watchlists $watchlist
+  | fields watchlist, symbol, price, change_pct, target_price, to_target_pct, note

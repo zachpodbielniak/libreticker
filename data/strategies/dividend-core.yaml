@@ -1,0 +1,9 @@
+# A dividend core: dividend funds, growers, a sleeve of high yield, a
+# little cash. Sleeves are tried in order, so the named funds come first.
+name: dividend-core
+label: "Dividend core: 25% dividend funds, 50% growers, 20% high yield, 5% cash"
+sleeves:
+  - { name: Dividend funds, weight: 25, selector: "symbols:SCHD,VIG,DGRO,VYM,DGRW,NOBL" }
+  - { name: Growers, weight: 50, selector: "tag:dividend_grower" }
+  - { name: High yield, weight: 20, selector: "tag:reit,mlp,bdc" }
+  - { name: Cash, weight: 5, selector: cash }

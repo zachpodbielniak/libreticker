@@ -1,0 +1,8 @@
+name: dividend-growers
+description: Five years or more of increases growing over 6% a year, with a chowder number of 12 or more
+query: |
+  dividend_stats tag: "dividend_grower"
+  | filter is_not_null(growth_5y) and growth_5y > 0.06
+  | filter is_not_null(chowder) and chowder >= 12
+  | sort growth_5y DESC
+  | fields symbol, yield, growth_5y, years_of_increases, chowder

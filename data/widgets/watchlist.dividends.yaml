@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: watchlist.dividends
+title: "Dividend record"
+description: "The dividend record of the watched symbols: yield, payout ratio, growth, streak and Chowder number."
+kind: table
+size: [4, 2]
+params:
+  watchlist:
+    default: ""
+    description: "The watchlist (empty: every watchlist)"
+formats:
+  yield: ratio
+  payout_ratio: ratio
+  growth_5y: ratio
+query: |
+  dividend_stats watchlist: $watchlist
+  | fields symbol, yield, payout_ratio, growth_5y, years_of_increases, chowder, next_ex_date
+  | sort yield DESC

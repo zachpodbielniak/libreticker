@@ -697,9 +697,10 @@ test_resume(
 	g_assert_true(ran_with(fixture, "--resume", "fake-session-1"));
 	mcp = logged(fixture, "mcp.json");
 	g_assert_nonnull(strstr(mcp, "\"--allow\",\n        \"changes\""));
-	/* resumed: no conversation put in front */
+	/* resumed: no conversation put in front, but what it may do now */
 	stdin_text = logged(fixture, "stdin");
 	g_assert_null(strstr(stdin_text, "conversation so far"));
+	g_assert_nonnull(strstr(stdin_text, "(libreticker: In this session you may also make changes"));
 	g_clear_pointer(&answer, ticker_chat_message_unref);
 	g_clear_pointer(&stdin_text, g_free);
 

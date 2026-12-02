@@ -1128,8 +1128,10 @@ ticker_chat_agent_send_async(
 			"disallowed-tools", CLAUDE_DENIED, "permission-mode", "dontAsk", NULL);
 
 	/* the message: with the conversation when the agent cannot resume */
+	/* a resumed agent keeps the system prompt of its first turn: what it may
+	 * do now (the permission can have changed since) leads the message */
 	prompt = session->cli_session_id == NULL ? prompt_with_context(self, session_id, sent->id, trimmed) :
-		g_strdup(trimmed);
+		g_strdup_printf("(libreticker: %s)\n\n%s", permission_sentence(session->permission), trimmed);
 	job->message = ai_message_new_user(*prompt != '\0' ? prompt : "(see the image)");
 	for (i = 0; images != NULL && i < images->len; i++) {
 		TickerChatImage *image = g_ptr_array_index(images, i);

@@ -40,7 +40,7 @@ A session's permission decides which libreticker commands its agent gets as tool
 A tool the permission leaves out does not exist for the agent. The agent's own tools are not allowed either: for Claude Code only libreticker's tools are permitted (=--allowedTools mcp__libreticker__*=, =--permission-mode dontAsk=, its shell, file edits and web tools denied, and no other MCP server is loaded). The chat commands themselves are never tools: an agent does not start chats.
 
 * Sessions
-A session keeps its messages, the images sent with them, the tools the agent used on the way, and what each turn cost. Its title is its first message until you rename it. The agent's own session is kept and resumed on the next turn, so it remembers; after a change of agent (or when it cannot resume) it is given the conversation so far instead -- the last twenty messages.
+A session keeps its messages, the images sent with them, the tools the agent used on the way, and what each turn cost. Its title is its first message until you rename it. The agent's own session is kept and resumed on the next turn, so it remembers (each resumed turn starts with a line telling it what it may do now, as the permission may have changed); after a change of agent (or when it cannot resume) it is given the conversation so far instead -- the last twenty messages.
 
 One turn runs in a session at a time; a second message waits for you to stop the first (=chat cancel=, the Stop button, Esc in the TUI). A turn that fails keeps what went wrong in the transcript ("Stopped." for one you stopped). A turn has thirty minutes. Closing libreticker while an agent answers stops it, and the session says so.
 

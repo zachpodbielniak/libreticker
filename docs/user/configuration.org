@@ -34,6 +34,16 @@ cache:                           # seconds cached data stays fresh
 
 Capabilities are =quote=, =history=, =dividends=, =splits=, =fundamentals=, =metrics=, =profile= and =search=. Default cache lifetimes: quote 60 s, history 12 h, dividends 24 h, splits and metrics and profiles 7 days, fundamentals 24 h; searches are never cached.
 
+* Your own widgets, dashboards and themes
+Beside =config.yaml=, these directories are read when present (see [[file:dashboards.org][dashboards and widgets]] and [[file:themes.org][themes]]):
+| Path                                   | Holds                                                   |
+|----------------------------------------+---------------------------------------------------------|
+| =~/.config/libreticker/widgets/*.yaml= | widgets; the id of a built-in one replaces it            |
+| =~/.config/libreticker/dashboards/*.yaml= | dashboards; likewise                                  |
+| =~/.config/libreticker/themes/*.yaml=  | colour themes; likewise                                 |
+| =~/.config/libreticker/style.css=      | extra CSS for the GTK client, loaded last               |
+| =~/.config/libreticker/gtk.yaml=       | the GTK client's own settings (the theme last chosen); written by the client |
+
 * How providers are asked
 For each request, libreticker answers from its cache while the data is fresh. Otherwise it asks each provider in the configured order, moving on when one does not have the capability, does not know the symbol, is rate limited, unreachable, or refuses the credentials. The first answer is cached. When every provider fails, data cached earlier is shown rather than nothing; when there is none, the error lists what each provider said.
 

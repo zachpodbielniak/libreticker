@@ -21,6 +21,14 @@ libreticker fundamentals get JNJ         # P/E, yield, payout ratio, ...
 libreticker search symbols vanguard      # find symbols
 #+end_src
 
+* The GTK client
+#+begin_src sh
+libreticker-gtk                                   # the Market dashboard
+libreticker-gtk --page dashboard:income --theme nord
+libreticker-gtk --page dashboard:instrument --param symbol=VICI
+#+end_src
+Every card is an LQL widget; its menu shows, copies or duplicates the query. See [[file:gtk.org][the GTK client]] and [[file:dashboards.org][dashboards and widgets]].
+
 * The demo market
 Until real data providers arrive (version 0.3, see the [[file:../dev/roadmap.org][roadmap]]), libreticker serves a *synthetic demo market*: about two dozen well-known dividend stocks, REITs, MLPs, BDCs, ETFs and cash funds with twenty years of generated prices and dividend histories. Every record it produces is labelled =demo= in the =provider= column, and its company descriptions say "Synthetic demo data". *None of it is real market data.* It exists so every view has something realistic to show -- including a dividend cut (ET in 2020), specials (MAIN, HTGC), a 3:1 split (SCHD in 2024) and money-market yields that follow interest rates.
 
@@ -33,3 +41,4 @@ The demo is on by default; turn it off with =demo: false= in the [[file:configur
 | API keys           | =~/.config/libreticker/secrets.yaml= (mode 0600)      |
 | Hand-made data     | =~/.config/libreticker/fixtures/<SYMBOL>.yaml=        |
 | Database and cache | =~/.local/share/libreticker/ticker.db= (SQLite)       |
+| Your widgets, dashboards, themes | =~/.config/libreticker/{widgets,dashboards,themes}/= |

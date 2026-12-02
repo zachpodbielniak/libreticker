@@ -54,6 +54,26 @@ Results go to stdout; warnings (such as a symbol no provider knows, while the ot
 
 Prices and amounts are shown as numbers; the exact values (to six decimal places) are what is stored.
 
+A command whose result is text -- a widget's query (=widget show --query=), a dashboard rendered as text (=dashboard run=) -- prints that text as it is, piped or not, unless =--format= is given, so it can be fed straight to another command:
+#+begin_src sh
+libreticker widget show income.monthly --query > my-income.lql
+libreticker query run "$(libreticker widget show market.movers --query)" --param symbols=KO,PEP
+#+end_src
+
+* Queries, widgets, dashboards and themes
+| Command                          | Does                                                          |
+|----------------------------------+---------------------------------------------------------------|
+| =query run QUERY [--param N=V]=  | runs LQL over libreticker's data ([[file:../reference/lql.org][the sources]]) |
+| =widget list=                    | every widget, built in or yours                               |
+| =widget show ID [--query/--yaml]= | a widget, or just its query, or its whole file               |
+| =widget run ID [--param N=V]=    | runs a widget (=--dashboard D --item N= as on that dashboard)  |
+| =widget copy ID AS [--replace]=  | copies a widget into your own, editable file                  |
+| =dashboard list= / =show ID=     | the dashboards; one's items and parameters                    |
+| =dashboard run ID [--param N=V]= | every widget of a dashboard, as text                          |
+| =theme list= / =theme show NAME= | the colour themes; one's colours                              |
+
+See [[file:dashboards.org][dashboards and widgets]] for parameters and the file formats. A theme, widget or dashboard file of yours that fails to load is reported as a warning by the list commands.
+
 * Exit status
 | Status | Meaning                                                             |
 |--------+---------------------------------------------------------------------|

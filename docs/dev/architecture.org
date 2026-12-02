@@ -25,4 +25,24 @@ Everything that decides something lives in =libticker-1.0=. A client parses its 
 - *Extension by contract.* Providers implement =TickerProvider=, importers =TickerImporter=, classifiers =TickerClassifier=; instruments derive from the abstract =TickerInstrument=. Registries make a new implementation visible everywhere at once.
 - *Asynchronous at the edges.* Anything that can wait has an =_async= / =_finish= pair with a =GCancellable=; work completes on the caller's thread-default main context.
 
-These subsystems are documented in their own pages as they land; see the [[file:roadmap.org][roadmap]].
+* LQL, widgets and dashboards
+- *Sources* (=src/lql/ticker-lql.c=): one =LqlSource= class, =TickerMarketSource=, registered once per kind (=quotes=, =history=, =dividends=, =splits=, =fundamentals=, =profiles=, =metrics=, =universe=). A fetch resolves its symbols (arguments, list parameters, or a pushed-down =symbol == "X"= hint), asks =TickerMarketService= for each in turn on the caller's main context, and builds rows with the shared builders of =ticker-market-rows.c= -- the same rows the =quote get=, =history get= and =dividends list= commands return. =ticker_lql_run_async()= prepares and executes a query with a =$params= record; query errors carry LQL's formatted position. The [[file:../reference/lql.org][source reference]] lists every column.
+- *Catalogues* (=src/config/ticker-catalog.c=): themes, widgets and dashboards are YAML files, built in (compiled into a GResource from =data/=) and the user's (=~/.config/libreticker/<kind>/=); a user file replaces a built-in one with the same id. A file that fails is kept out and its problem collected; the list commands and the GTK client report it. =ticker_context_reload_catalogs()= reloads them (after =widget.copy=, for example) and emits a =data-changed= event with detail =catalogs=.
+- *Widgets* (=src/dashboard/ticker-widget.c=): =TickerWidget= and =TickerDashboard= are boxed records. =ticker_widget_bind_params()= resolves a widget's parameters with fixed precedence (widget default < dashboard < item < caller), and =ticker_widget_run_async()= runs the bound query. The =widget.*=, =dashboard.*= and =theme.*= commands expose all of it, so every client runs widgets the same way.
+- *Themes* (=src/theme/ticker-theme.c=): a =TickerTheme= palette projects onto LQL's chart theme (=ticker_theme_to_chart_theme()=), the GTK client's CSS and, later, the TUI's colour pairs.
+
+* The GTK client
+=clients/gtk/= is private code over the library; nothing in it decides anything:
+| File                       | Holds                                                                                     |
+|----------------------------+-------------------------------------------------------------------------------------------|
+| =main.c=                   | =AdwApplication=, options, =--screenshot= (offscreen render through the window's =GskRenderer=) |
+| =ticker-gtk-window.c=      | the shell: sidebar, header, banner, toasts, the LQL inspector, the Ctrl+K palette, Appearance, breakpoints; pages built on first show |
+| =ticker-gtk-dashboard.c=   | a dashboard page (parameters bar, four-column grid of cards) and the widget gallery          |
+| =ticker-gtk-card.c=        | a card: runs =widget.run= with a =GCancellable=, ignores late or cancelled answers, shows a chart, table, figures or text; its menu actions |
+| =ticker-gtk-chart.c=       | the native chart renderer over LQL's =LqlChartModel= (=GtkSnapshot=, Pango); SVG fallback for heatmaps, boxes and facets |
+| =ticker-gtk-query.c=       | the Query page: =query.run= from an editor                                                 |
+| =ticker-gtk-style.c=       | structure CSS, the theme as =@define-color= over libadwaita's named colours, the user's =style.css= |
+
+All work is asynchronous through =ticker_context_invoke_async()=; its callbacks run on the main context, so widgets are only touched there. Changing theme re-styles every page in place.
+
+Other subsystems are documented in their own pages as they land; see the [[file:roadmap.org][roadmap]].

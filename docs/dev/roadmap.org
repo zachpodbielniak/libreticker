@@ -7,8 +7,8 @@ Each milestone's completion sets the minor version below; work merged before a m
 |---------+---------------------------------------------------------------------------------------------------------------+-------------|
 | 0.0.1   | Scaffold: build, headers, error domain, docs, test harness                                                    | done        |
 | 0.1.0   | Values (exact decimals, money), instruments, market data types incl. dividends and splits, store and migrations, configuration, command system, context and events, fixture and demo providers, market service, CLI | done |
-| 0.2.0   | LQL integration, themes, widgets and dashboards, chart rendering, the GTK 4 shell showing built-in dashboards | next |
-| 0.3.0   | HTTP providers (Yahoo, Stooq, SEC EDGAR, Alpha Vantage, Finnhub, Tiingo, FMP), router and cache, dividend merge and analytics, lookup |  |
+| 0.2.0   | LQL integration, themes, widgets and dashboards, chart rendering, the GTK 4 shell showing built-in dashboards | done |
+| 0.3.0   | HTTP providers (Yahoo, Stooq, SEC EDGAR, Alpha Vantage, Finnhub, Tiingo, FMP), router and cache, dividend merge and analytics, lookup | next |
 | 0.4.0   | Accounts, ledger and lots, Fidelity and generic CSV import, reconciliation, received income                    |             |
 | 0.5.0   | Portfolios, watchlists, classifiers, screeners, the custom widget and dashboard editor                        |             |
 | 0.6.0   | Forecasting, strategies, backtests, Monte Carlo, strategy comparison                                          |             |

@@ -162,6 +162,43 @@ ticker_gtk_import_page_is_busy(
 );
 
 GtkWidget *
+ticker_gtk_screens_page_new(
+	TickerContext *context,
+	TickerTheme   *theme
+);
+
+void
+ticker_gtk_screens_page_open(
+	GtkWidget   *root,
+	const gchar *screen
+);
+
+gboolean
+ticker_gtk_screens_page_is_busy(
+	GtkWidget *root
+);
+
+GtkWidget *
+ticker_gtk_widget_editor_new(
+	TickerContext *context,
+	TickerTheme   *theme,
+	TickerWidget  *base,
+	const gchar   *id
+);
+
+gboolean
+ticker_gtk_widget_editor_is_busy(
+	GtkWidget *page
+);
+
+GtkWidget *
+ticker_gtk_dashboard_editor_new(
+	TickerContext   *context,
+	TickerDashboard *base,
+	const gchar     *id
+);
+
+GtkWidget *
 ticker_gtk_lookup_page_new(
 	TickerContext *context
 );

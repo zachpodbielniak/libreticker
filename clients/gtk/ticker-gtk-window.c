@@ -81,6 +81,34 @@ ensure_page(
 		page = ticker_gtk_lookup_page_new(self->context);
 	} else if (strcmp(name, "query") == 0) {
 		page = ticker_gtk_query_page_new(self->context, self->theme);
+	} else if (strcmp(name, "screens") == 0) {
+		page = ticker_gtk_screens_page_new(self->context, self->theme);
+	} else if (strcmp(name, "new-widget") == 0) {
+		page = ticker_gtk_widget_editor_new(self->context, self->theme, NULL, "my.widget");
+	} else if (g_str_has_prefix(name, "edit-widget:")) {
+		g_autoptr(TickerWidget) widget = ticker_context_lookup_widget(self->context, name + 12);
+		g_autofree gchar *id = NULL;
+
+		if (widget == NULL)
+			return NULL;
+		/* a built-in widget is edited as the person's copy, my.<name> */
+		if (widget->builtin) {
+			const gchar *dot = strrchr(widget->id, '.');
+
+			id = g_strdup_printf("my.%s", dot != NULL ? dot + 1 : widget->id);
+		} else
+			id = g_strdup(widget->id);
+		page = ticker_gtk_widget_editor_new(self->context, self->theme, widget, id);
+	} else if (strcmp(name, "new-dashboard") == 0) {
+		page = ticker_gtk_dashboard_editor_new(self->context, NULL, "my-dashboard");
+	} else if (g_str_has_prefix(name, "edit-dashboard:")) {
+		g_autoptr(TickerDashboard) dashboard = ticker_context_lookup_dashboard(self->context, name + 15);
+		g_autofree gchar *id = NULL;
+
+		if (dashboard == NULL)
+			return NULL;
+		id = dashboard->builtin ? g_strdup_printf("my-%s", dashboard->id) : g_strdup(dashboard->id);
+		page = ticker_gtk_dashboard_editor_new(self->context, dashboard, id);
 	} else if (strcmp(name, "appearance") == 0) {
 		page = appearance_page_new(self);
 	} else {
@@ -89,6 +117,15 @@ ensure_page(
 	gtk_stack_add_named(GTK_STACK(self->stack), page, name);
 	g_hash_table_insert(self->pages, g_strdup(name), page);
 	return page;
+}
+
+/* whether @name is an editor page */
+static gboolean
+is_editor(
+	const gchar *name
+){
+	return strcmp(name, "new-widget") == 0 || strcmp(name, "new-dashboard") == 0 ||
+	       g_str_has_prefix(name, "edit-widget:") || g_str_has_prefix(name, "edit-dashboard:");
 }
 
 /* the title shown in the header for a page */
@@ -110,6 +147,12 @@ page_title(
 		return g_strdup("Import");
 	if (strcmp(name, "query") == 0)
 		return g_strdup("Query");
+	if (strcmp(name, "screens") == 0)
+		return g_strdup("Screens");
+	if (strcmp(name, "new-widget") == 0 || g_str_has_prefix(name, "edit-widget:"))
+		return g_strdup("Widget editor");
+	if (strcmp(name, "new-dashboard") == 0 || g_str_has_prefix(name, "edit-dashboard:"))
+		return g_strdup("Dashboard editor");
 	return g_strdup("Appearance");
 }
 
@@ -129,12 +172,20 @@ select_row(
 			return;
 		}
 	}
+	/* a page without a row of its own (an editor): nothing is selected */
+	gtk_list_box_unselect_all(GTK_LIST_BOX(self->sidebar));
 }
 
 /**
  * ticker_gtk_window_show_page:
  * @self: the window
- * @page: "dashboard:ID", "lookup", "widgets", "query" or "appearance"
+ * @page: "dashboard:ID", "lookup", "widgets", "screens" (or "screens:NAME"),
+ *   "query", "import",
+ *   "appearance", "new-widget", "edit-widget:ID", "new-dashboard" or
+ *   "edit-dashboard:ID"
+ *
+ * An editor page is built afresh each time it is shown, from what is
+ * saved now.
  *
  * Returns: %FALSE for an unknown page
  */
@@ -148,6 +199,19 @@ ticker_gtk_window_show_page(
 
 	g_return_val_if_fail(TICKER_GTK_IS_WINDOW(self), FALSE);
 
+	/* screens:NAME: the Screens page with that screen chosen */
+	if (g_str_has_prefix(page, "screens:")) {
+		if (!ticker_gtk_window_show_page(self, "screens"))
+			return FALSE;
+		ticker_gtk_screens_page_open(g_hash_table_lookup(self->pages, "screens"), page + 8);
+		return TRUE;
+	}
+
+	/* editors always start from what is saved */
+	if (is_editor(page) && g_hash_table_contains(self->pages, page)) {
+		gtk_stack_remove(GTK_STACK(self->stack), g_hash_table_lookup(self->pages, page));
+		g_hash_table_remove(self->pages, page);
+	}
 	widget = ensure_page(self, page);
 	if (widget == NULL)
 		return FALSE;
@@ -252,8 +316,10 @@ fill_sidebar(
 		if (strcmp(dashboard->id, "overview") != 0)
 			add_entry(self->sidebar, dashboard->icon, dashboard->title, page);
 	}
+	add_entry(self->sidebar, "list-add-symbolic", "New dashboard", "new-dashboard");
 	add_section(self->sidebar, "EXPLORE");
 	add_entry(self->sidebar, "view-app-grid-symbolic", "Widgets", "widgets");
+	add_entry(self->sidebar, "edit-find-symbolic", "Screens", "screens");
 	add_entry(self->sidebar, "system-search-symbolic", "Lookup", "lookup");
 	add_entry(self->sidebar, "utilities-terminal-symbolic", "Query", "query");
 	add_section(self->sidebar, "ACCOUNTS");
@@ -627,6 +693,9 @@ open_palette(
 	}
 	palette_add(palette, "view-app-grid-symbolic", "Widgets", "Page", "widgets");
 	palette_add(palette, "system-search-symbolic", "Lookup", "Page", "lookup");
+	palette_add(palette, "edit-find-symbolic", "Screens", "Page", "screens");
+	palette_add(palette, "list-add-symbolic", "New widget", "Editor", "new-widget");
+	palette_add(palette, "list-add-symbolic", "New dashboard", "Editor", "new-dashboard");
 	palette_add(palette, "document-open-symbolic", "Import", "Page", "import");
 	palette_add(palette, "utilities-terminal-symbolic", "Query", "Page", "query");
 	palette_add(palette, "applications-graphics-symbolic", "Appearance", "Page", "appearance");
@@ -703,7 +772,9 @@ static const GActionEntry window_actions[] = {
 	{ "sidebar", action_sidebar, NULL, NULL, NULL, { 0 } }
 };
 
-/* catalogue changes (a duplicated widget): rebuild the gallery lazily */
+/* catalogue changes (a widget or dashboard saved or deleted): the sidebar
+ * lists the dashboards again, and every page built from the catalogues
+ * but not shown is dropped, to be built again from what is saved now */
 static void
 on_context_event(
 	TickerContext *context,
@@ -711,16 +782,28 @@ on_context_event(
 	gpointer       user_data
 ){
 	TickerGtkWindow *self = user_data;
-	GtkWidget *gallery;
+	g_autoptr(GPtrArray) stale = NULL;
+	GHashTableIter iter;
+	gpointer name;
+	gpointer page;
+	guint i;
 
 	(void)context;
 	if (event->kind != TICKER_EVENT_DATA_CHANGED || g_strcmp0(event->detail, "catalogs") != 0)
 		return;
-	gallery = g_hash_table_lookup(self->pages, "widgets");
-	if (gallery != NULL && g_strcmp0(self->current, "widgets") != 0) {
-		gtk_stack_remove(GTK_STACK(self->stack), gallery);
-		g_hash_table_remove(self->pages, "widgets");
+	stale = g_ptr_array_new_with_free_func(g_free);
+	g_hash_table_iter_init(&iter, self->pages);
+	while (g_hash_table_iter_next(&iter, &name, &page))
+		if (g_strcmp0(name, self->current) != 0 &&
+		    (g_strcmp0(name, "widgets") == 0 || g_str_has_prefix(name, "dashboard:") || is_editor(name)))
+			g_ptr_array_add(stale, g_strdup(name));
+	for (i = 0; i < stale->len; i++) {
+		gtk_stack_remove(GTK_STACK(self->stack), g_hash_table_lookup(self->pages, g_ptr_array_index(stale, i)));
+		g_hash_table_remove(self->pages, g_ptr_array_index(stale, i));
 	}
+	fill_sidebar(self);
+	if (self->current != NULL)
+		select_row(self, self->current);
 }
 
 /* ---------------------------------------------------------------------------
@@ -945,6 +1028,10 @@ ticker_gtk_window_count_loading(
 			count += ticker_gtk_lookup_page_is_busy(page) ? 1 : 0;
 		else if (g_strcmp0(name, "import") == 0)
 			count += ticker_gtk_import_page_is_busy(page) ? 1 : 0;
+		else if (g_strcmp0(name, "screens") == 0)
+			count += ticker_gtk_screens_page_is_busy(page) ? 1 : 0;
+		else if (g_strcmp0(name, "new-widget") == 0 || g_str_has_prefix(name, "edit-widget:"))
+			count += ticker_gtk_widget_editor_is_busy(page) ? 1 : 0;
 		else if (TICKER_GTK_IS_DASHBOARD_PAGE(page))
 			count += ticker_gtk_dashboard_page_count_loading(TICKER_GTK_DASHBOARD_PAGE(page));
 	}

@@ -527,27 +527,8 @@ action_copy_query(
 		ticker_gtk_window_toast(window, "Query copied");
 }
 
-static void
-copy_done(
-	GObject      *source,
-	GAsyncResult *result,
-	gpointer      user_data
-){
-	g_autoptr(TickerGtkCard) self = user_data;
-	g_autoptr(TickerCommandResult) answer = NULL;
-	g_autoptr(GError) error = NULL;
-	g_autofree gchar *message = NULL;
-	TickerGtkWindow *window;
-
-	answer = ticker_context_invoke_finish(TICKER_CONTEXT(source), result, &error);
-	window = ticker_gtk_window_of(GTK_WIDGET(self));
-	if (window == NULL)
-		return;
-	message = answer != NULL ? g_strdup_printf("Saved as %s", ticker_command_result_get_text(answer)) :
-		g_strdup(error->message);
-	ticker_gtk_window_toast(window, message);
-}
-
+/* opens the widget editor: on the person's own widget, or on a copy of a
+ * built-in one (saved only when they choose Save) */
 static void
 action_duplicate(
 	GSimpleAction *action,
@@ -555,21 +536,15 @@ action_duplicate(
 	gpointer       user_data
 ){
 	TickerGtkCard *self = user_data;
-	g_autoptr(TickerCommandRequest) request = NULL;
-	g_autofree gchar *base = NULL;
-	g_autofree gchar *as = NULL;
-	const gchar *dot;
+	TickerGtkWindow *window = ticker_gtk_window_of(GTK_WIDGET(self));
+	g_autofree gchar *page = NULL;
 
 	(void)action;
 	(void)parameter;
-	dot = strrchr(self->widget->id, '.');
-	base = g_strdup(dot != NULL ? dot + 1 : self->widget->id);
-	as = g_strdup_printf("my.%s", base);
-	request = ticker_command_request_new("widget.copy");
-	ticker_command_request_set_origin(request, "gtk");
-	ticker_command_request_set_text(request, "widget", self->widget->id);
-	ticker_command_request_set_text(request, "as", as);
-	ticker_context_invoke_async(self->context, request, NULL, copy_done, g_object_ref(self));
+	if (window == NULL)
+		return;
+	page = g_strdup_printf("edit-widget:%s", self->widget->id);
+	ticker_gtk_window_show_page(window, page);
 }
 
 static void
@@ -734,7 +709,7 @@ ticker_gtk_card_new(
 	menu = g_menu_new();
 	g_menu_append(menu, "Show LQL", "card.show-query");
 	g_menu_append(menu, "Copy LQL", "card.copy-query");
-	g_menu_append(menu, "Duplicate as custom widget", "card.duplicate");
+	g_menu_append(menu, widget->builtin ? "Duplicate as custom widget…" : "Edit widget…", "card.duplicate");
 	g_menu_append(menu, "Refresh", "card.refresh");
 	g_menu_append(menu, "Export CSV…", "card.export");
 	button = gtk_menu_button_new();

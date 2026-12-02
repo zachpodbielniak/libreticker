@@ -108,6 +108,19 @@ on_param_activate(
 	ticker_gtk_dashboard_page_set_param(self, name, gtk_editable_get_text(GTK_EDITABLE(entry)));
 }
 
+/* opens the page the button names */
+static void
+on_open_editor(
+	GtkButton *button,
+	gpointer   user_data
+){
+	TickerGtkWindow *window = ticker_gtk_window_of(GTK_WIDGET(button));
+
+	(void)user_data;
+	if (window != NULL)
+		ticker_gtk_window_show_page(window, g_object_get_data(G_OBJECT(button), "ticker-page"));
+}
+
 /* the page's heading: title, description, and the parameters */
 static GtkWidget *
 header_new(
@@ -122,10 +135,26 @@ header_new(
 	box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
 	gtk_widget_set_margin_start(box, 4);
 	gtk_widget_set_margin_bottom(box, 6);
-	label = gtk_label_new(title);
-	gtk_label_set_xalign(GTK_LABEL(label), 0);
-	gtk_widget_add_css_class(label, "ticker-page-title");
-	gtk_box_append(GTK_BOX(box), label);
+	{
+		/* the title, and the editor's door: edit this dashboard, or a new widget */
+		GtkWidget *line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+		GtkWidget *button;
+
+		label = gtk_label_new(title);
+		gtk_label_set_xalign(GTK_LABEL(label), 0);
+		gtk_widget_set_hexpand(label, TRUE);
+		gtk_widget_add_css_class(label, "ticker-page-title");
+		gtk_box_append(GTK_BOX(line), label);
+		button = gtk_button_new_with_label(self->dashboard != NULL ?
+			(self->dashboard->builtin ? "Customize…" : "Edit…") : "New widget…");
+		gtk_widget_add_css_class(button, "pill");
+		gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
+		g_object_set_data_full(G_OBJECT(button), "ticker-page", self->dashboard != NULL ?
+			g_strdup_printf("edit-dashboard:%s", self->dashboard->id) : g_strdup("new-widget"), g_free);
+		g_signal_connect(button, "clicked", G_CALLBACK(on_open_editor), NULL);
+		gtk_box_append(GTK_BOX(line), button);
+		gtk_box_append(GTK_BOX(box), line);
+	}
 	if (description != NULL) {
 		label = gtk_label_new(description);
 		gtk_label_set_xalign(GTK_LABEL(label), 0);

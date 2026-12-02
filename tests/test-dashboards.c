@@ -1,0 +1,504 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * test-dashboards.c - libreticker's LQL sources, themes, widgets and
+ * dashboards: every built-in widget runs, parameters bind in the right
+ * order, user files override built-ins and broken ones are reported.
+ */
+
+#include <stdlib.h>
+#include <string.h>
+
+#include <glib/gstdio.h>
+
+#include <ticker.h>
+
+#include "support/ticker-test-support.h"
+
+typedef struct
+{
+	gchar         *dir;      /* holds config.yaml, widgets/, themes/ */
+	TickerContext *context;
+} Fixture;
+
+static void
+write_file(
+	const gchar *dir,
+	const gchar *name,
+	const gchar *text
+){
+	g_autofree gchar *path = g_build_filename(dir, name, NULL);
+	g_autofree gchar *parent = g_path_get_dirname(path);
+
+	g_mkdir_with_parents(parent, 0700);
+	g_assert_true(g_file_set_contents(path, text, -1, NULL));
+}
+
+static void
+setup(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(TickerConfig) config = NULL;
+	g_autofree gchar *path = NULL;
+
+	(void)data;
+	g_setenv("LIBRETICKER_DEMO_ANCHOR", "2026-12-02", TRUE);
+	fixture->dir = g_dir_make_tmp("ticker-dash-XXXXXX", NULL);
+	path = g_build_filename(fixture->dir, "config.yaml", NULL);
+	config = ticker_config_load(path, NULL);
+	ticker_config_set_database(config, ":memory:");
+	fixture->context = ticker_context_new(config, NULL);
+	g_assert_nonnull(fixture->context);
+}
+
+static void
+teardown(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autofree gchar *command = NULL;
+
+	(void)data;
+	g_clear_object(&fixture->context);
+	/* a private temporary tree: remove it with its contents */
+	command = g_strdup_printf("rm -rf '%s'", fixture->dir);
+	g_assert_cmpint(system(command), ==, 0);
+	g_free(fixture->dir);
+}
+
+static LqlTable *
+query(
+	Fixture      *fixture,
+	const gchar  *text,
+	LqlRecord    *params,
+	GError      **error
+){
+	TickerTestWait wait;
+	LqlTable *table;
+
+	ticker_test_wait_init(&wait);
+	ticker_lql_run_async(fixture->context, text, params, NULL, ticker_test_wait_callback, &wait);
+	table = ticker_lql_run_finish(fixture->context, ticker_test_wait_run(&wait), error);
+	ticker_test_wait_clear(&wait);
+	return table;
+}
+
+/* ---------------------------------------------------------------------------
+ * LQL sources
+ * ------------------------------------------------------------------------- */
+
+static void
+test_sources(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LqlTable) table = NULL;
+	g_autoptr(LqlRecord) params = NULL;
+	g_autoptr(GPtrArray) symbols = NULL;
+	LqlRecord *row;
+
+	(void)data;
+	/* several symbols, a date range, a summary */
+	table = query(fixture, "dividends \"O\", \"main\", from: \"2026-01-01\", to: \"2026-06-30\""
+		" | filter kind == \"regular\" | summarize n = count(), by: symbol | sort symbol", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 2);
+	row = lql_table_get_row(table, 0);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(row, "symbol")), ==, "MAIN");
+	g_assert_cmpint(lql_value_get_int(lql_record_get(row, "n")), ==, 6);
+	g_clear_pointer(&table, lql_table_unref);
+
+	/* a list parameter as the symbols */
+	params = lql_record_new();
+	symbols = g_ptr_array_new_with_free_func((GDestroyNotify)lql_value_unref);
+	g_ptr_array_add(symbols, lql_value_new_string("KO"));
+	g_ptr_array_add(symbols, lql_value_new_string("PEP"));
+	lql_record_take(params, "s", lql_value_new_array(symbols));
+	table = query(fixture, "quotes $s | fields symbol, price", params, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 2);
+	g_clear_pointer(&table, lql_table_unref);
+
+	/* the symbol from a following filter */
+	table = query(fixture, "profiles | filter symbol == \"VICI\"", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 1);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(lql_table_get_row(table, 0), "industry")), ==,
+		"REIT - Diversified");
+	g_clear_pointer(&table, lql_table_unref);
+
+	/* an unknown symbol in a list is skipped, not fatal */
+	table = query(fixture, "fundamentals \"KO\", \"NOPE\" | fields symbol", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 1);
+	g_clear_pointer(&table, lql_table_unref);
+
+	/* the universe lists the demo market */
+	table = query(fixture, "universe | filter kind == \"cash-equivalent\" | fields symbol", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 1);
+	g_clear_pointer(&table, lql_table_unref);
+
+	/* a query with no rows still has its columns */
+	table = query(fixture, "dividends \"^GSPC\"", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 0);
+	g_assert_true(lql_table_has_column(table, "ex_date"));
+}
+
+static void
+test_source_errors(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	static const struct {
+		const gchar *query;
+		const gchar *expect;
+	} cases[] = {
+		{ "quotes", "needs symbols" },
+		{ "history 42", "symbols as strings" },
+		{ "history \"KO\", from: \"someday\"", "from" },
+		{ "metrics \"KO\"", "metric:" },
+		{ "dividends \"BAD;SYM\"", "not a valid symbol" },
+		{ "histroy \"KO\"", "did you mean 'history'" },
+		{ "quotes $missing", "missing" }
+	};
+	guint i;
+
+	(void)data;
+	for (i = 0; i < G_N_ELEMENTS(cases); i++) {
+		g_autoptr(GError) error = NULL;
+		g_autoptr(LqlTable) table = NULL;
+
+		table = query(fixture, cases[i].query, NULL, &error);
+		g_assert_null(table);
+		g_assert_nonnull(error);
+		if (strstr(error->message, cases[i].expect) == NULL)
+			g_error("'%s': '%s' lacks '%s'", cases[i].query, error->message, cases[i].expect);
+	}
+}
+
+static void
+test_value_from_text(
+	void
+){
+	static const struct {
+		const gchar *text;
+		LqlValueType type;
+	} cases[] = {
+		{ "42", LQL_VALUE_TYPE_INT }, { "-1.5", LQL_VALUE_TYPE_DOUBLE },
+		{ "TRUE", LQL_VALUE_TYPE_BOOLEAN }, { "2026-01-02", LQL_VALUE_TYPE_TIMESTAMP },
+		{ "SCHD", LQL_VALUE_TYPE_STRING }, { "O,MAIN", LQL_VALUE_TYPE_ARRAY },
+		{ "2026-13-45", LQL_VALUE_TYPE_STRING }, { "", LQL_VALUE_TYPE_STRING }
+	};
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(cases); i++) {
+		g_autoptr(LqlValue) value = ticker_lql_value_from_text(cases[i].text);
+
+		g_assert_cmpint(lql_value_get_value_type(value), ==, cases[i].type);
+	}
+}
+
+/* ---------------------------------------------------------------------------
+ * Themes
+ * ------------------------------------------------------------------------- */
+
+static void
+test_themes(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(GPtrArray) themes = NULL;
+	g_autoptr(TickerTheme) mocha = NULL;
+	g_autoptr(TickerTheme) mine = NULL;
+	g_autoptr(TickerTheme) current = NULL;
+	g_autoptr(LqlChartTheme) chart = NULL;
+	GPtrArray *problems;
+	guint i;
+
+	(void)data;
+	write_file(fixture->dir, "themes/mine.yaml",
+		"name: mine\ndark: false\ncolors: {background: '#fff', foreground: '#111111', muted: '#777',"
+		" grid: '#ddd', accent: '#00f', gain: '#0a0', loss: '#a00', warning: '#aa0'}\n"
+		"series: ['#100', '#200', '#300', '#400', '#500', '#600', '#700', '#800']\n");
+	write_file(fixture->dir, "themes/broken.yaml", "name: broken\ncolors: {background: blue}\n");
+	write_file(fixture->dir, "themes/short.yaml",
+		"name: short\ncolors: {background: '#000', foreground: '#fff', muted: '#888', grid: '#333',"
+		" accent: '#f0f', gain: '#0f0', loss: '#f00', warning: '#ff0'}\nseries: ['#111']\n");
+	ticker_context_reload_catalogs(fixture->context);
+
+	themes = ticker_context_list_themes(fixture->context);
+	g_assert_cmpuint(themes->len, ==, 12);
+	for (i = 0; i < themes->len; i++)
+		g_assert_cmpstr(((TickerTheme *)g_ptr_array_index(themes, i))->name, !=, "broken");
+
+	mocha = ticker_context_lookup_theme(fixture->context, "catppuccin-mocha");
+	g_assert_true(mocha->dark && mocha->builtin);
+	g_assert_cmpuint(mocha->series[0], ==, 0x89b4fa);
+	chart = ticker_theme_to_chart_theme(mocha);
+	g_assert_cmpuint(lql_chart_theme_get_series(chart, 0), ==, 0x89b4fa);
+
+	mine = ticker_context_lookup_theme(fixture->context, "mine");
+	g_assert_false(mine->builtin);
+	g_assert_cmpuint(mine->background, ==, 0xffffff);   /* #fff expanded */
+	g_assert_cmpuint(mine->panel, ==, 0xffffff);        /* defaults to the background */
+
+	/* the configured theme, falling back when unknown */
+	current = ticker_context_get_theme(fixture->context);
+	g_assert_cmpstr(current->name, ==, "catppuccin-mocha");
+
+	problems = ticker_context_get_catalog_problems(fixture->context);
+	g_assert_cmpuint(problems->len, ==, 2);
+}
+
+/* ---------------------------------------------------------------------------
+ * Widgets and dashboards
+ * ------------------------------------------------------------------------- */
+
+static void
+test_builtin_widgets_run(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(GPtrArray) widgets = NULL;
+	guint i;
+
+	(void)data;
+	widgets = ticker_context_list_widgets(fixture->context);
+	g_assert_cmpuint(widgets->len, >=, 19);
+	for (i = 0; i < widgets->len; i++) {
+		TickerWidget *widget = g_ptr_array_index(widgets, i);
+		g_autoptr(LqlTable) table = NULL;
+		g_autoptr(GError) error = NULL;
+		TickerTestWait wait;
+
+		ticker_test_wait_init(&wait);
+		ticker_widget_run_async(fixture->context, widget, NULL, NULL, ticker_test_wait_callback, &wait);
+		table = ticker_widget_run_finish(fixture->context, ticker_test_wait_run(&wait), &error);
+		ticker_test_wait_clear(&wait);
+		if (table == NULL)
+			g_error("widget %s failed: %s", widget->id, error->message);
+		g_assert_cmpuint(lql_table_get_n_rows(table), >, 0);
+		/* a chart widget's query must end in a chart */
+		if (widget->kind == TICKER_WIDGET_KIND_CHART && lql_table_get_chart(table) == NULL)
+			g_error("chart widget %s has no chart stage", widget->id);
+		g_assert_true(widget->builtin);
+		g_assert_nonnull(widget->description);
+	}
+}
+
+static void
+test_builtin_dashboards(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(GPtrArray) dashboards = NULL;
+	guint i;
+	guint j;
+
+	(void)data;
+	dashboards = ticker_context_list_dashboards(fixture->context);
+	g_assert_cmpuint(dashboards->len, ==, 3);
+	for (i = 0; i < dashboards->len; i++) {
+		TickerDashboard *dashboard = g_ptr_array_index(dashboards, i);
+
+		/* every item names a widget that exists, and binds every parameter */
+		for (j = 0; j < ticker_dashboard_get_n_items(dashboard); j++) {
+			TickerDashboardItem *item = ticker_dashboard_get_item(dashboard, j);
+			g_autoptr(TickerWidget) widget = ticker_context_lookup_widget(fixture->context, item->widget);
+			g_autoptr(LqlRecord) bound = NULL;
+
+			if (widget == NULL)
+				g_error("dashboard %s names a missing widget %s", dashboard->id, item->widget);
+			bound = ticker_widget_bind_params(widget, dashboard, item, NULL);
+			g_assert_cmpuint(lql_record_get_n_fields(bound), ==, lql_record_get_n_fields(widget->params));
+		}
+	}
+	g_assert_cmpuint(ticker_context_get_catalog_problems(fixture->context)->len, ==, 0);
+}
+
+static void
+test_binding_order(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(TickerWidget) widget = NULL;
+	g_autoptr(TickerDashboard) dashboard = NULL;
+	g_autoptr(LqlRecord) bound = NULL;
+	g_autoptr(LqlRecord) overrides = NULL;
+	TickerDashboardItem *quote_item;
+
+	(void)data;
+	write_file(fixture->dir, "dashboards/focus.yaml",
+		"id: focus\nparams:\n  symbol: KO\n  other: PEP\nitems:\n"
+		"  - instrument.quote\n"
+		"  - { widget: instrument.quote, params: { symbol: JNJ } }\n"
+		"  - { widget: instrument.quote, params: { symbol: $other } }\n");
+	ticker_context_reload_catalogs(fixture->context);
+	widget = ticker_context_lookup_widget(fixture->context, "instrument.quote");
+	dashboard = ticker_context_lookup_dashboard(fixture->context, "focus");
+	g_assert_nonnull(dashboard);
+
+	/* widget default */
+	bound = ticker_widget_bind_params(widget, NULL, NULL, NULL);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(bound, "symbol")), ==, "O");
+	g_clear_pointer(&bound, lql_record_unref);
+	/* the dashboard's */
+	bound = ticker_widget_bind_params(widget, dashboard, ticker_dashboard_get_item(dashboard, 0), NULL);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(bound, "symbol")), ==, "KO");
+	g_clear_pointer(&bound, lql_record_unref);
+	/* the item's */
+	quote_item = ticker_dashboard_get_item(dashboard, 1);
+	bound = ticker_widget_bind_params(widget, dashboard, quote_item, NULL);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(bound, "symbol")), ==, "JNJ");
+	g_clear_pointer(&bound, lql_record_unref);
+	/* an item's "$other" is the dashboard's other */
+	bound = ticker_widget_bind_params(widget, dashboard, ticker_dashboard_get_item(dashboard, 2), NULL);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(bound, "symbol")), ==, "PEP");
+	g_clear_pointer(&bound, lql_record_unref);
+	/* the caller wins; undeclared names are not bound */
+	overrides = lql_record_new();
+	lql_record_take(overrides, "symbol", lql_value_new_string("VICI"));
+	lql_record_take(overrides, "stray", lql_value_new_int(1));
+	bound = ticker_widget_bind_params(widget, dashboard, quote_item, overrides);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(bound, "symbol")), ==, "VICI");
+	g_assert_null(lql_record_get(bound, "stray"));
+}
+
+static void
+test_user_widgets(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(TickerWidget) replaced = NULL;
+	g_autoptr(TickerWidget) mine = NULL;
+	GPtrArray *problems;
+	guint i;
+	gboolean found_broken;
+
+	(void)data;
+	/* a user widget with a built-in's id replaces it */
+	write_file(fixture->dir, "widgets/market.pulse.yaml",
+		"id: market.pulse\ntitle: My pulse\nkind: stat\nquery: |\n  quotes \"KO\" | fields price\n");
+	write_file(fixture->dir, "widgets/mine.yaml",
+		"id: my.yield\nkind: table\nsize: [3, 2]\nparams:\n  symbol: { default: O, description: Which }\n"
+		"formats: {yield: ratio}\nquery: |\n  fundamentals $symbol | fields yield = dividend_yield\n");
+	write_file(fixture->dir, "widgets/bad-kind.yaml", "id: bad.kind\nkind: pie\nquery: x\n");
+	write_file(fixture->dir, "widgets/bad-size.yaml", "id: bad.size\nsize: [9, 1]\nquery: x\n");
+	write_file(fixture->dir, "widgets/no-query.yaml", "id: no.query\n");
+	write_file(fixture->dir, "widgets/bad-id.yaml", "id: NotDotted\nquery: x\n");
+	write_file(fixture->dir, "widgets/broken.yaml", "id: [unclosed\n");
+	write_file(fixture->dir, "widgets/readme.txt", "not a widget\n");
+	ticker_context_reload_catalogs(fixture->context);
+
+	replaced = ticker_context_lookup_widget(fixture->context, "market.pulse");
+	g_assert_cmpstr(replaced->title, ==, "My pulse");
+	g_assert_false(replaced->builtin);
+	mine = ticker_context_lookup_widget(fixture->context, "my.yield");
+	g_assert_cmpuint(mine->width, ==, 3);
+	g_assert_cmpint(ticker_widget_get_format(mine, "yield"), ==, TICKER_VALUE_FORMAT_RATIO);
+	g_assert_cmpint(ticker_widget_get_format(mine, "other"), ==, TICKER_VALUE_FORMAT_AUTO);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(mine->param_docs, "symbol")), ==, "Which");
+
+	problems = ticker_context_get_catalog_problems(fixture->context);
+	g_assert_cmpuint(problems->len, ==, 5);
+	found_broken = FALSE;
+	for (i = 0; i < problems->len; i++)
+		if (strstr(g_ptr_array_index(problems, i), "broken.yaml") != NULL)
+			found_broken = TRUE;
+	g_assert_true(found_broken);
+}
+
+static void
+test_copy_command(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(TickerCommandRequest) request = NULL;
+	g_autoptr(TickerCommandResult) result = NULL;
+	g_autoptr(TickerWidget) copy = NULL;
+	g_autoptr(TickerWidget) original = NULL;
+	g_autoptr(GError) error = NULL;
+
+	(void)data;
+	request = ticker_command_request_new("widget.copy");
+	ticker_command_request_set_text(request, "widget", "income.monthly");
+	ticker_command_request_set_text(request, "as", "my.income");
+	result = ticker_context_invoke_sync(fixture->context, request, NULL, &error);
+	g_assert_no_error(error);
+	g_assert_true(g_str_has_suffix(ticker_command_result_get_text(result), "widgets/my.income.yaml"));
+
+	/* the copy loads, differs only in id, and keeps the query */
+	copy = ticker_context_lookup_widget(fixture->context, "my.income");
+	original = ticker_context_lookup_widget(fixture->context, "income.monthly");
+	g_assert_nonnull(copy);
+	g_assert_false(copy->builtin);
+	g_assert_cmpstr(copy->query, ==, original->query);
+	g_assert_cmpstr(copy->title, ==, original->title);
+	g_assert_cmpuint(copy->width, ==, original->width);
+	g_assert_true(lql_record_equal(copy->params, original->params));
+	g_clear_pointer(&result, ticker_command_result_unref);
+
+	/* copying onto an existing id needs --replace */
+	g_assert_null(ticker_context_invoke_sync(fixture->context, request, NULL, &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_CONFLICT);
+}
+
+static void
+test_value_formats(
+	void
+){
+	static const struct {
+		gdouble           value;
+		TickerValueFormat format;
+		const gchar      *expect;
+	} cases[] = {
+		{ 1234.5, TICKER_VALUE_FORMAT_MONEY, "$1,234.50" },
+		{ -0.5, TICKER_VALUE_FORMAT_MONEY, "-$0.50" },
+		{ 1.255, TICKER_VALUE_FORMAT_PERCENT, "1.25%" },
+		{ 0.0375, TICKER_VALUE_FORMAT_RATIO, "3.75%" },
+		{ 2500000, TICKER_VALUE_FORMAT_NUMBER, "2,500,000" },
+		{ 3.2e9, TICKER_VALUE_FORMAT_COMPACT, "3.20B" },
+		{ -1500, TICKER_VALUE_FORMAT_COMPACT, "-1.50K" },
+		{ 999, TICKER_VALUE_FORMAT_COMPACT, "999.00" }
+	};
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(cases); i++) {
+		g_autoptr(LqlValue) value = lql_value_new_double(cases[i].value);
+		g_autofree gchar *text = ticker_value_format(value, cases[i].format);
+
+		g_assert_cmpstr(text, ==, cases[i].expect);
+	}
+	{
+		g_autoptr(LqlValue) name = lql_value_new_string("SCHD");
+		g_autofree gchar *text = ticker_value_format(name, TICKER_VALUE_FORMAT_MONEY);
+
+		g_assert_cmpstr(text, ==, "SCHD");
+	}
+}
+
+#define ADD(path, func) g_test_add(path, Fixture, NULL, setup, func, teardown)
+
+int
+main(
+	int    argc,
+	char **argv
+){
+	g_test_init(&argc, &argv, NULL);
+
+	ADD("/lql/sources", test_sources);
+	ADD("/lql/source-errors", test_source_errors);
+	g_test_add_func("/lql/value-from-text", test_value_from_text);
+	ADD("/theme/catalog", test_themes);
+	ADD("/widget/builtins-run", test_builtin_widgets_run);
+	ADD("/dashboard/builtins", test_builtin_dashboards);
+	ADD("/dashboard/binding", test_binding_order);
+	ADD("/widget/user-files", test_user_widgets);
+	ADD("/widget/copy", test_copy_command);
+	g_test_add_func("/widget/value-formats", test_value_formats);
+
+	return g_test_run();
+}

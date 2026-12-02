@@ -49,6 +49,45 @@ Flags: =read-only=
 libreticker config show
 #+end_src
 
+* dashboard
+
+** =dashboard.list=
+List every dashboard.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker dashboard list
+#+end_src
+
+** =dashboard.run=
+Run every widget of a dashboard, as text.
+
+Flags: =read-only= =network= =long-running=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =dashboard= | string | plain | yes | yes |  | The dashboard id |
+| =param= | list | plain |  |  |  | A parameter, NAME=VALUE (repeatable; lists comma-separated) |
+
+#+begin_src sh
+libreticker dashboard run income
+libreticker dashboard run instrument --param symbol=VICI
+#+end_src
+
+** =dashboard.show=
+Show a dashboard's widgets and parameters.
+
+Flags: =read-only=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =dashboard= | string | plain | yes | yes |  | The dashboard id |
+
+#+begin_src sh
+libreticker dashboard show income
+#+end_src
+
 * dividends
 
 ** =dividends.list=
@@ -177,6 +216,26 @@ Flags: =read-only=
 libreticker provider list
 #+end_src
 
+* query
+
+** =query.run=
+Run an LQL query over libreticker's data.
+
+Runs a query in LQL, the pipeline language every widget, screener and dashboard is written in. libreticker's sources are quotes, history, dividends, splits, fundamentals, profiles, metrics and universe; every LQL command and function is available, including forecast and chart. Parameters ($name in the query) are bound as values with --param.
+
+Flags: =read-only= =network=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =query= | string | query | yes | yes |  | The LQL query |
+| =param= | list | plain |  |  |  | A query parameter, NAME=VALUE (repeatable) |
+
+#+begin_src sh
+libreticker query run 'dividends "O", from: "-1y" | summarize total = sum(amount)'
+libreticker query run 'universe | filter kind == "fund" | fields symbol, name'
+libreticker query run 'history $s, from: "-2y" | fields date, close' --param s=KO
+#+end_src
+
 * quote
 
 ** =quote.get=
@@ -231,6 +290,30 @@ Flags: =read-only= =network=
 libreticker splits list SCHD
 #+end_src
 
+* theme
+
+** =theme.list=
+List the colour themes.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker theme list
+#+end_src
+
+** =theme.show=
+Show a theme's colours.
+
+Flags: =read-only=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =theme= | string | plain |  | yes |  | The theme (default: the configured one) |
+
+#+begin_src sh
+libreticker theme show nord
+#+end_src
+
 * version
 
 ** =version.show=
@@ -240,4 +323,69 @@ Flags: =read-only=
 
 #+begin_src sh
 libreticker version show
+#+end_src
+
+* widget
+
+** =widget.copy=
+Copy a widget into your own, editable one.
+
+Writes the widget as ~/.config/libreticker/widgets/<as>.yaml under a new id, ready to edit. A widget of yours with a built-in's id replaces the built-in.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =widget= | string | plain | yes | yes |  | The widget to copy |
+| =as= | string | plain | yes | yes |  | The new widget's id, e.g. my.income |
+| =replace= | boolean | plain |  |  | false | Overwrite a widget with that id |
+
+#+begin_src sh
+libreticker widget copy income.monthly my.income
+#+end_src
+
+** =widget.list=
+List every widget.
+
+Flags: =read-only=
+
+#+begin_src sh
+libreticker widget list
+#+end_src
+
+** =widget.run=
+Run a widget's query.
+
+Runs a widget with its default parameters, a dashboard's (--dashboard, and --item for one placement on it), and any --param NAME=VALUE.
+
+Flags: =read-only= =network=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =widget= | string | plain | yes | yes |  | The widget id |
+| =dashboard= | string | plain |  |  |  | Apply this dashboard's parameters |
+| =item= | integer | plain |  |  | -1 | The widget's place on the dashboard (from 0) |
+| =param= | list | plain |  |  |  | A parameter, NAME=VALUE (repeatable; lists comma-separated) |
+
+#+begin_src sh
+libreticker widget run instrument.dividends --param symbol=KO
+libreticker widget run income.monthly --param symbols=O,MAIN
+#+end_src
+
+** =widget.show=
+Show a widget and its LQL query.
+
+Every widget, built-in or not, is an LQL query. --query prints the query alone, ready to paste into 'libreticker query run' or a widget of your own; --yaml prints the whole widget file.
+
+Flags: =read-only=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =widget= | string | plain | yes | yes |  | The widget id, e.g. income.monthly |
+| =query= | boolean | plain |  |  | false | Print only the query |
+| =yaml= | boolean | plain |  |  | false | Print the widget as a YAML file |
+
+#+begin_src sh
+libreticker widget show income.monthly
+libreticker -f text widget show income.monthly --query
 #+end_src

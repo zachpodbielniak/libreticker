@@ -693,6 +693,48 @@ test_dividends_through_service(
 	g_assert_cmpstr(((TickerDividend *)g_ptr_array_index(dividends, 0))->provider, ==, "fixture");
 }
 
+/* a history cached before outliers were marked comes back marked, even
+ * when the window asked for holds the outlier but not its neighbours */
+static void
+test_dividends_marked_on_load(
+	ServiceFixture *fixture,
+	gconstpointer   data
+){
+	g_autoptr(GPtrArray) stored = NULL;
+	g_autoptr(GPtrArray) served = NULL;
+	g_autoptr(GError) error = NULL;
+	TickerTestWait wait;
+	const gchar *amounts[] = { "0.75", "0.75", "0.75", "51.06", "0.75", "0.75", "0.75", NULL };
+	guint i;
+
+	(void)data;
+	stored = g_ptr_array_new_with_free_func((GDestroyNotify)ticker_dividend_unref);
+	for (i = 0; amounts[i] != NULL; i++) {
+		TickerDecimal amount;
+		TickerDividend *dividend;
+
+		g_assert_true(ticker_decimal_parse(amounts[i], &amount, NULL));
+		dividend = ticker_dividend_new("MO", "USD", ticker_day_from_ymd(2007, 1 + 2 * (gint)i, 15), &amount);
+		dividend->frequency = TICKER_DIVIDEND_FREQUENCY_QUARTERLY;
+		g_ptr_array_add(stored, dividend);
+	}
+	g_assert_true(ticker_store_replace_dividends(fixture->store, "MO", stored, &error));
+	g_assert_true(ticker_store_note_fetch(fixture->store, "MO", TICKER_PROVIDER_CAPABILITY_DIVIDENDS, "yahoo",
+		&error));
+	g_assert_no_error(error);
+
+	/* only the outlier's month */
+	ticker_test_wait_init(&wait);
+	ticker_market_service_dividends_async(fixture->service, "MO", ticker_day_from_ymd(2007, 7, 1),
+		ticker_day_from_ymd(2007, 7, 31), TICKER_FETCH_OFFLINE, NULL, ticker_test_wait_callback, &wait);
+	served = ticker_market_service_dividends_finish(fixture->service, ticker_test_wait_run(&wait), &error);
+	ticker_test_wait_clear(&wait);
+	g_assert_no_error(error);
+	g_assert_cmpuint(served->len, ==, 1);
+	g_assert_cmpint(((TickerDividend *)g_ptr_array_index(served, 0))->kind, ==, TICKER_DIVIDEND_KIND_SPECIAL);
+	g_assert_cmpuint(fixture->flaky->calls, ==, 0);
+}
+
 #define ADD(path, func) \
 	g_test_add(path, ServiceFixture, NULL, service_setup, func, service_teardown)
 
@@ -841,6 +883,7 @@ main(
 	ADD("/service/history-incremental", test_history_incremental);
 	ADD("/service/search-merge", test_search_merge);
 	ADD("/service/dividends", test_dividends_through_service);
+	ADD("/service/dividends-marked-on-load", test_dividends_marked_on_load);
 
 	return g_test_run();
 }

@@ -543,7 +543,7 @@ ticker_commands_register_strategy(
 	ticker_command_set_description(command,
 		"Continues a security's history with LQL's forecast command: the price (monthly, horizon in months), "
 		"dividends per share, EPS, revenue or P/E (yearly, horizon in years). The model is chosen on held-out "
-		"data unless --method names one; forecast rows carry a 95% interval (_lower, _upper). --show-query "
+		"data unless --method names one; forecast rows carry a 95% interval (_lower, _upper); the price, dividends and P/E are forecast on a log scale, so they and their intervals stay above zero. --show-query "
 		"prints the query to put in a widget of your own.");
 	ticker_command_add_string(command, "symbol", "The security", TICKER_PARAM_KIND_SYMBOL,
 		TICKER_PARAM_FLAG_REQUIRED | TICKER_PARAM_FLAG_POSITIONAL, NULL);

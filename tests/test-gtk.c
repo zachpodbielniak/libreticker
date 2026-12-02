@@ -295,6 +295,44 @@ assert_drawn(
 	g_assert_cmpuint(length, >, at_least);
 }
 
+/* the Instrument dashboard with its forecasts' interval chosen: a listed
+ * choice (the bar's drop-down shows it) and one that is not listed (it
+ * still applies); both draw without a warning */
+static void
+test_forecast_interval(
+	void
+){
+	const gchar *intervals[] = { "68.27", "90", NULL };
+	guint i;
+
+	if (gtk_binary() == NULL || !have_display()) {
+		g_test_skip("needs libreticker-gtk and a headless display (tools/headless.sh)");
+		return;
+	}
+	for (i = 0; intervals[i] != NULL; i++) {
+		g_autofree gchar *dir = g_dir_make_tmp("ticker-gtk-XXXXXX", NULL);
+		g_autofree gchar *png = g_build_filename(dir, "page.png", NULL);
+		g_autofree gchar *db = g_build_filename(dir, "ticker.db", NULL);
+		g_autofree gchar *param = g_strdup_printf("interval=%s", intervals[i]);
+		const gchar *args[] = { "--database", db, "--demo", "--page", "dashboard:instrument", "--param", param,
+			"--size", "1200x900", "--screenshot", png, NULL };
+		Run run;
+
+		run = gtk_run(args);
+		if (run.status != 0 && display_broken(run.err)) {
+			g_test_skip("the display refuses clients right now");
+			run_clear(&run);
+			return;
+		}
+		assert_drawn(&run, png, 10000);
+		g_assert_null(strstr(run.err, "did not finish loading"));
+		run_clear(&run);
+		g_unlink(png);
+		g_unlink(db);
+		g_rmdir(dir);
+	}
+}
+
 /* the Chat page with a conversation (seeded through the CLI and the fake
  * agent: text, a table, an image), long and hostile text, many sessions,
  * and a turn caught answering */
@@ -420,6 +458,7 @@ main(
 	g_test_add_func("/gtk/page/unknown", test_unknown_page);
 	g_test_add_data_func("/gtk/page/chat", "chat", test_page);
 	g_test_add_func("/gtk/chat", test_chat);
+	g_test_add_func("/gtk/forecast-interval", test_forecast_interval);
 	g_test_add_func("/gtk/search", test_search);
 	return g_test_run();
 }

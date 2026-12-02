@@ -7,6 +7,14 @@ params:
   symbol:
     default: O
     description: "The symbol to examine"
+  interval:
+    default: 95.45
+    description: "The forecasts' interval"
+    choices:
+      - { value: 68.27, label: "1 std dev (68%)" }
+      - { value: 80, label: "80%" }
+      - { value: 95.45, label: "2 std dev (95%)" }
+      - { value: 99.73, label: "3 std dev (99.7%)" }
 items:
   - instrument.quote
   - instrument.valuation

@@ -23,6 +23,13 @@ Each symbol's whole history is fetched (and cached for a day): the first real pr
 
 Yahoo does not mark special dividends: a company's extra or supplemental payments (MAIN's, for one) arrive as regular ones, which inflates its forward rate and can read as a schedule change. A provider that marks them, or your own fixture file, corrects it.
 
+** Specials a provider calls regular
+Providers also list a spin-off's value, or a one-off return of capital, as an ordinary dividend. Altria shows the problem: Yahoo reports its distribution of Kraft shares (ex 2007-04-02) as a $21.91 dividend and of Philip Morris International (ex 2008-03-31) as $51.06, beside a regular $0.86 a quarter. Counted as regular, they make 2008 look like a $53 dividend year, wreck every growth rate and send a forecast flying.
+
+So libreticker marks as =special= every "regular" payment more than five times the regular payments around it: more than 5x the median of up to four regular payments before it, and more than 5x the median of up to four after it. Both sides are asked so that a real change of schedule stays regular: after a switch from monthly to annual payments, the annual ones that follow are as large as the first. A payment at either end of the history, with neighbours on one side only, must also be more than 5x its nearest neighbour. The test runs whenever a history is fetched and whenever it is read from the cache, so a history cached before this rule existed is corrected without fetching it again. A marked payment keeps its amount; it is left out of growth, streaks, the forward rate and the forecasts like any special, and still counts in =ttm=.
+
+Supplemental dividends close to the regular size (MAIN's) are not caught by this rule; a provider that marks them, or a fixture file, still corrects those.
+
 * What a history says
 =libreticker dividends summary= (and the =dividend_stats= LQL source) reads each history:
 

@@ -29,7 +29,9 @@ static const gchar * const methods[] = {
  * @error: return location for a %TICKER_ERROR_INVALID_ARGUMENT error
  *
  * The LQL that forecasts @metric: the actual rows, then the forecast ones
- * with the field's _lower and _upper 95% bounds, _method and _kind.
+ * with the field's _lower and _upper 95% bounds, _method and _kind. The
+ * price, dividends and P/E are forecast on a log scale, so neither they nor
+ * their bounds go below zero; EPS and revenue can.
  *
  * Returns: (transfer full) (nullable): the query
  */
@@ -77,7 +79,7 @@ ticker_forecast_query(
 			"dividends %s\n"
 			"| filter kind == \"regular\" and year(ex_date) < year(now())\n"
 			"| summarize paid = sum(adjusted), by: {year = year(ex_date)}\n"
-			"| forecast paid, time: year, horizon: %u, method: \"%s\", season: \"none\"",
+			"| forecast paid, time: year, horizon: %u, method: \"%s\", transform: \"log\", season: \"none\"",
 			quoted, horizon > 0 ? horizon : 5, method);
 	case TICKER_FORECAST_EPS:
 	case TICKER_FORECAST_REVENUE:
@@ -97,7 +99,7 @@ ticker_forecast_query(
 			"         | fields year = fiscal_year, eps = value), on: year, prefix: \"\"\n"
 			"| filter is_not_null(eps) and eps > 0\n"
 			"| fields year, pe = close / eps\n"
-			"| forecast pe, time: year, horizon: %u, method: \"%s\", season: \"none\"",
+			"| forecast pe, time: year, horizon: %u, method: \"%s\", transform: \"log\", season: \"none\"",
 			quoted, quoted, horizon > 0 ? horizon : 5, method);
 	}
 	g_set_error_literal(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT, "not a forecast metric");

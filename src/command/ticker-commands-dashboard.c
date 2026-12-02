@@ -516,9 +516,12 @@ widget_save_run(
 		for (i = 0; i < lql_record_get_n_fields(widget->params); i++) {
 			const gchar *name = lql_record_get_field_name(widget->params, i);
 			LqlValue *doc = lql_record_get(base->param_docs, name);
+			LqlValue *choices = base->param_choices != NULL ? lql_record_get(base->param_choices, name) : NULL;
 
 			if (doc != NULL)
 				lql_record_set(widget->param_docs, name, doc);
+			if (choices != NULL && widget->param_choices != NULL)
+				lql_record_set(widget->param_choices, name, choices);
 		}
 	if (widget->formats == NULL)
 		widget->formats = lql_record_new();

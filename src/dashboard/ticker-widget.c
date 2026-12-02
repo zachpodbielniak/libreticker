@@ -179,6 +179,7 @@ ticker_widget_unref(
 	g_free(self->origin);
 	g_clear_pointer(&self->params, lql_record_unref);
 	g_clear_pointer(&self->param_docs, lql_record_unref);
+	g_clear_pointer(&self->param_choices, lql_record_unref);
 	g_clear_pointer(&self->formats, lql_record_unref);
 	g_free(self);
 }
@@ -230,6 +231,7 @@ ticker_dashboard_unref(
 	g_free(self->origin);
 	g_clear_pointer(&self->params, lql_record_unref);
 	g_clear_pointer(&self->param_docs, lql_record_unref);
+	g_clear_pointer(&self->param_choices, lql_record_unref);
 	g_ptr_array_unref(self->items);
 	g_free(self);
 }
@@ -314,6 +316,61 @@ yaml_to_lql(
 	return lql_value_new_null();
 }
 
+/* a parameter's "choices:": a list of values, or of {value, label}
+ * mappings; an array of records with "value" and "label" (a bare value is
+ * its own label), or NULL with @error set */
+static LqlValue *
+read_choices(
+	YamlNode     *node,
+	const gchar  *name,
+	const gchar  *origin,
+	GError      **error
+){
+	g_autoptr(GPtrArray) items = NULL;
+	YamlSequence *list;
+	guint i;
+
+	if (node == NULL || yaml_node_get_node_type(node) != YAML_NODE_SEQUENCE ||
+	    yaml_sequence_get_length(yaml_node_get_sequence(node)) == 0) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_PARSE,
+			"%s: the choices of parameter '%s' must be a non-empty list", origin, name);
+		return NULL;
+	}
+	list = yaml_node_get_sequence(node);
+	items = g_ptr_array_new_with_free_func((GDestroyNotify)lql_value_unref);
+	for (i = 0; i < yaml_sequence_get_length(list); i++) {
+		YamlNode *item = yaml_sequence_get_element(list, i);
+		g_autoptr(LqlRecord) choice = lql_record_new();
+		LqlValue *value;
+		const gchar *label;
+
+		if (yaml_node_get_node_type(item) == YAML_NODE_MAPPING) {
+			YamlMapping *spec = yaml_node_get_mapping(item);
+
+			if (!yaml_mapping_has_member(spec, "value")) {
+				g_set_error(error, TICKER_ERROR, TICKER_ERROR_PARSE,
+					"%s: a choice of parameter '%s' has no 'value'", origin, name);
+				return NULL;
+			}
+			value = yaml_to_lql(ticker_yaml_member(spec, "value"));
+			label = ticker_yaml_string(spec, "label");
+		} else {
+			value = yaml_to_lql(item);
+			label = NULL;
+		}
+		if (label != NULL) {
+			lql_record_take(choice, "label", lql_value_new_string(label));
+		} else {
+			g_autofree gchar *text = lql_value_to_string(value);
+
+			lql_record_take(choice, "label", lql_value_new_string(text));
+		}
+		lql_record_take(choice, "value", value);
+		g_ptr_array_add(items, lql_value_new_record(choice));
+	}
+	return lql_value_new_array(items);
+}
+
 /*
  * read_params:
  * "params:" as defaults and descriptions. A parameter is either a value
@@ -324,6 +381,7 @@ read_params(
 	YamlMapping  *root,
 	LqlRecord   **params,
 	LqlRecord   **docs,
+	LqlRecord   **choices,
 	const gchar  *origin,
 	GError      **error
 ){
@@ -332,6 +390,7 @@ read_params(
 
 	*params = lql_record_new();
 	*docs = lql_record_new();
+	*choices = lql_record_new();
 	if (ticker_yaml_member(root, "params") == NULL)
 		return TRUE;
 	map = ticker_yaml_mapping(root, "params");
@@ -352,6 +411,13 @@ read_params(
 			lql_record_take(*params, name, yaml_to_lql(ticker_yaml_member(spec, "default")));
 			if (about != NULL)
 				lql_record_take(*docs, name, lql_value_new_string(about));
+			if (yaml_mapping_has_member(spec, "choices")) {
+				LqlValue *list = read_choices(ticker_yaml_member(spec, "choices"), name, origin, error);
+
+				if (list == NULL)
+					return FALSE;
+				lql_record_take(*choices, name, list);
+			}
 		} else {
 			lql_record_take(*params, name, yaml_to_lql(value));
 		}
@@ -432,7 +498,7 @@ load_widget(
 	widget->kind = kind;
 	if (!read_size(root, &widget->width, &widget->height, origin, error))
 		return NULL;
-	if (!read_params(root, &widget->params, &widget->param_docs, origin, error))
+	if (!read_params(root, &widget->params, &widget->param_docs, &widget->param_choices, origin, error))
 		return NULL;
 
 	formats = ticker_yaml_mapping(root, "formats");
@@ -480,7 +546,7 @@ load_dashboard(
 	dashboard->builtin = builtin;
 	dashboard->origin = g_strdup(origin);
 	dashboard->items = g_ptr_array_new_with_free_func(dashboard_item_free);
-	if (!read_params(root, &dashboard->params, &dashboard->param_docs, origin, error))
+	if (!read_params(root, &dashboard->params, &dashboard->param_docs, &dashboard->param_choices, origin, error))
 		return NULL;
 
 	items = ticker_yaml_sequence(root, "items");
@@ -612,8 +678,75 @@ append_yaml_value(
 		g_string_append(out, date);
 		return;
 	}
+	/* a double in its shortest form that reads back exactly: 95.45, not
+	 * 95.450000000000003 */
+	if (lql_value_get_value_type(value) == LQL_VALUE_TYPE_DOUBLE && isfinite(lql_value_get_double(value))) {
+		gdouble number = lql_value_get_double(value);
+		gchar text[G_ASCII_DTOSTR_BUF_SIZE];
+		gchar format[8];
+		gint digits;
+
+		/* the fewest significant digits that give the same double back */
+		for (digits = 1; digits <= 17; digits++) {
+			g_snprintf(format, sizeof format, "%%.%dg", digits);
+			g_ascii_formatd(text, sizeof text, format, number);
+			if (g_ascii_strtod(text, NULL) == number)
+				break;
+		}
+		g_string_append(out, text);
+		/* stays a double when read back: 80.0, not 80 */
+		if (strpbrk(text, ".eEn") == NULL)
+			g_string_append(out, ".0");
+		return;
+	}
 	json = lql_value_to_json(value);
 	g_string_append(out, json);
+}
+
+static void append_yaml_string(GString *out, const gchar *text);
+
+/* "params:" with each parameter's default, description and choices */
+static void
+append_yaml_params(
+	GString   *out,
+	LqlRecord *params,
+	LqlRecord *docs,
+	LqlRecord *choices
+){
+	guint i;
+
+	if (lql_record_get_n_fields(params) == 0)
+		return;
+	g_string_append(out, "params:\n");
+	for (i = 0; i < lql_record_get_n_fields(params); i++) {
+		const gchar *name = lql_record_get_field_name(params, i);
+		LqlValue *doc = docs != NULL ? lql_record_get(docs, name) : NULL;
+		LqlValue *list = choices != NULL ? lql_record_get(choices, name) : NULL;
+
+		g_string_append_printf(out, "  %s:\n    default: ", name);
+		append_yaml_value(out, lql_record_get_field_value(params, i));
+		g_string_append_c(out, '\n');
+		if (doc != NULL) {
+			g_string_append(out, "    description: ");
+			append_yaml_string(out, lql_value_get_string(doc));
+			g_string_append_c(out, '\n');
+		}
+		if (list != NULL && lql_value_get_value_type(list) == LQL_VALUE_TYPE_ARRAY) {
+			GPtrArray *items = lql_value_get_array(list);
+			guint j;
+
+			g_string_append(out, "    choices:\n");
+			for (j = 0; j < items->len; j++) {
+				LqlRecord *choice = lql_value_get_record(g_ptr_array_index(items, j));
+
+				g_string_append(out, "      - { value: ");
+				append_yaml_value(out, lql_record_get(choice, "value"));
+				g_string_append(out, ", label: ");
+				append_yaml_string(out, lql_value_get_string(lql_record_get(choice, "label")));
+				g_string_append(out, " }\n");
+			}
+		}
+	}
 }
 
 /* @text as a YAML double-quoted scalar (JSON's escaping is YAML's) */
@@ -656,22 +789,7 @@ ticker_widget_to_yaml(
 	}
 	g_string_append_printf(out, "\nkind: %s\n", ticker_enum_to_nick(TICKER_TYPE_WIDGET_KIND, self->kind));
 	g_string_append_printf(out, "size: [%u, %u]\n", self->width, self->height);
-	if (lql_record_get_n_fields(self->params) > 0) {
-		g_string_append(out, "params:\n");
-		for (i = 0; i < lql_record_get_n_fields(self->params); i++) {
-			const gchar *name = lql_record_get_field_name(self->params, i);
-			LqlValue *doc = lql_record_get(self->param_docs, name);
-
-			g_string_append_printf(out, "  %s:\n    default: ", name);
-			append_yaml_value(out, lql_record_get_field_value(self->params, i));
-			g_string_append_c(out, '\n');
-			if (doc != NULL) {
-				g_string_append(out, "    description: ");
-				append_yaml_string(out, lql_value_get_string(doc));
-				g_string_append_c(out, '\n');
-			}
-		}
-	}
+	append_yaml_params(out, self->params, self->param_docs, self->param_choices);
 	if (self->formats != NULL && lql_record_get_n_fields(self->formats) > 0) {
 		g_string_append(out, "formats:\n");
 		for (i = 0; i < lql_record_get_n_fields(self->formats); i++)
@@ -837,6 +955,7 @@ ticker_widget_new(
 	widget->height = 1;
 	widget->params = lql_record_new();
 	widget->param_docs = lql_record_new();
+	widget->param_choices = lql_record_new();
 	widget->formats = lql_record_new();
 	widget->origin = g_strdup("(unsaved)");
 	return widget;
@@ -916,22 +1035,7 @@ ticker_dashboard_to_yaml(
 	}
 	if (self->icon != NULL)
 		g_string_append_printf(out, "icon: %s\n", self->icon);
-	if (lql_record_get_n_fields(self->params) > 0) {
-		g_string_append(out, "params:\n");
-		for (i = 0; i < lql_record_get_n_fields(self->params); i++) {
-			const gchar *name = lql_record_get_field_name(self->params, i);
-			LqlValue *doc = lql_record_get(self->param_docs, name);
-
-			g_string_append_printf(out, "  %s:\n    default: ", name);
-			append_yaml_value(out, lql_record_get_field_value(self->params, i));
-			g_string_append_c(out, '\n');
-			if (doc != NULL) {
-				g_string_append(out, "    description: ");
-				append_yaml_string(out, lql_value_get_string(doc));
-				g_string_append_c(out, '\n');
-			}
-		}
-	}
+	append_yaml_params(out, self->params, self->param_docs, self->param_choices);
 	g_string_append(out, "items:\n");
 	for (i = 0; i < self->items->len; i++) {
 		TickerDashboardItem *item = g_ptr_array_index(self->items, i);

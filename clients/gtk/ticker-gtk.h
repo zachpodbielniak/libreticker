@@ -64,6 +64,12 @@ ticker_gtk_card_refresh(
 	TickerGtkCard *self
 );
 
+guint
+ticker_gtk_choice_index(
+	LqlValue *choices,
+	LqlValue *value
+);
+
 void
 ticker_gtk_card_set_overrides(
 	TickerGtkCard *self,

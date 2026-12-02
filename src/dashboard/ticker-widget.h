@@ -102,6 +102,9 @@ ticker_value_format(
  *   format nick ("money", "percent", ...)
  * @builtin: whether it ships with libreticker
  * @origin: the file or resource it was read from
+ * @param_choices: the values a parameter offers, when it lists them: a
+ *   record of name to an array of records with "value" and "label";
+ *   clients show them as a drop-down (other values are still accepted)
  *
  * A widget definition. Treat it as immutable.
  */
@@ -123,6 +126,7 @@ typedef struct
 	LqlRecord        *formats;
 	gboolean          builtin;
 	gchar            *origin;
+	LqlRecord        *param_choices;
 } TickerWidget;
 
 GType
@@ -185,6 +189,7 @@ typedef struct
  * @items: (element-type TickerDashboardItem): the widgets, in reading order
  * @builtin: whether it ships with libreticker
  * @origin: the file or resource it was read from
+ * @param_choices: the values a parameter offers, as for #TickerWidget
  *
  * A dashboard definition. Treat it as immutable.
  */
@@ -203,6 +208,7 @@ typedef struct
 	GPtrArray *items;
 	gboolean   builtin;
 	gchar     *origin;
+	LqlRecord *param_choices;
 } TickerDashboard;
 
 GType

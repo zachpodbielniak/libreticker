@@ -108,6 +108,30 @@ on_param_activate(
 	ticker_gtk_dashboard_page_set_param(self, name, gtk_editable_get_text(GTK_EDITABLE(entry)));
 }
 
+/* a choice picked in the bar: the page's parameter takes its value */
+static void
+on_param_chosen(
+	GObject    *object,
+	GParamSpec *pspec,
+	gpointer    user_data
+){
+	TickerGtkDashboardPage *self = user_data;
+	g_autofree gchar *text = NULL;
+	const gchar *name;
+	LqlValue *choices;
+	guint selected;
+
+	(void)pspec;
+	name = g_object_get_data(object, "ticker-param");
+	choices = lql_record_get(self->dashboard->param_choices, name);
+	selected = gtk_drop_down_get_selected(GTK_DROP_DOWN(object));
+	if (choices == NULL || selected >= lql_value_get_array(choices)->len)
+		return;
+	text = entry_text(lql_record_get(lql_value_get_record(g_ptr_array_index(lql_value_get_array(choices), selected)),
+		"value"));
+	ticker_gtk_dashboard_page_set_param(self, name, text);
+}
+
 /* opens the page the button names */
 static void
 on_open_editor(
@@ -183,21 +207,43 @@ header_new(
 			GtkWidget *entry;
 			GtkWidget *group;
 			GtkWidget *caption;
+			LqlValue *choices;
 
 			group = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
 			caption = gtk_label_new(doc != NULL ? lql_value_get_string(doc) : human);
 			gtk_label_set_xalign(GTK_LABEL(caption), 0);
 			gtk_widget_add_css_class(caption, "caption");
 			gtk_widget_add_css_class(caption, "dim-label");
-			entry = gtk_entry_new();
-			gtk_editable_set_text(GTK_EDITABLE(entry), text);
-			gtk_entry_set_placeholder_text(GTK_ENTRY(entry), human);
-			gtk_widget_set_tooltip_text(entry, "Press Enter to apply");
-			gtk_editable_set_width_chars(GTK_EDITABLE(entry),
-				lql_value_get_value_type(lql_record_get_field_value(self->dashboard->params, i)) ==
-					LQL_VALUE_TYPE_ARRAY ? 36 : 12);
-			g_object_set_data_full(G_OBJECT(entry), "ticker-param", g_strdup(name), g_free);
-			g_signal_connect(entry, "activate", G_CALLBACK(on_param_activate), self);
+			choices = self->dashboard->param_choices != NULL ?
+				lql_record_get(self->dashboard->param_choices, name) : NULL;
+			if (choices != NULL) {
+				/* listed choices: a drop-down of their labels */
+				g_autoptr(GtkStringList) labels = gtk_string_list_new(NULL);
+				GPtrArray *items = lql_value_get_array(choices);
+				guint place;
+				guint j;
+
+				for (j = 0; j < items->len; j++)
+					gtk_string_list_append(labels, lql_value_get_string(lql_record_get(
+						lql_value_get_record(g_ptr_array_index(items, j)), "label")));
+				entry = gtk_drop_down_new(G_LIST_MODEL(g_steal_pointer(&labels)), NULL);
+				place = ticker_gtk_choice_index(choices, lql_record_get_field_value(self->dashboard->params, i));
+				if (place != GTK_INVALID_LIST_POSITION)
+					gtk_drop_down_set_selected(GTK_DROP_DOWN(entry), place);
+				gtk_accessible_update_property(GTK_ACCESSIBLE(entry), GTK_ACCESSIBLE_PROPERTY_LABEL, human, -1);
+				g_object_set_data_full(G_OBJECT(entry), "ticker-param", g_strdup(name), g_free);
+				g_signal_connect(entry, "notify::selected", G_CALLBACK(on_param_chosen), self);
+			} else {
+				entry = gtk_entry_new();
+				gtk_editable_set_text(GTK_EDITABLE(entry), text);
+				gtk_entry_set_placeholder_text(GTK_ENTRY(entry), human);
+				gtk_widget_set_tooltip_text(entry, "Press Enter to apply");
+				gtk_editable_set_width_chars(GTK_EDITABLE(entry),
+					lql_value_get_value_type(lql_record_get_field_value(self->dashboard->params, i)) ==
+						LQL_VALUE_TYPE_ARRAY ? 36 : 12);
+				g_object_set_data_full(G_OBJECT(entry), "ticker-param", g_strdup(name), g_free);
+				g_signal_connect(entry, "activate", G_CALLBACK(on_param_activate), self);
+			}
 			g_hash_table_insert(self->entries, g_strdup(name), entry);
 			gtk_box_append(GTK_BOX(group), caption);
 			gtk_box_append(GTK_BOX(group), entry);
@@ -427,8 +473,18 @@ ticker_gtk_dashboard_page_set_param(
 	}
 	lql_record_take(self->overrides, name, value);
 	entry = g_hash_table_lookup(self->entries, name);
-	if (entry != NULL && g_strcmp0(gtk_editable_get_text(GTK_EDITABLE(entry)), text) != 0)
+	if (entry != NULL && GTK_IS_DROP_DOWN(entry)) {
+		guint place = ticker_gtk_choice_index(lql_record_get(self->dashboard->param_choices, name), value);
+
+		/* a value outside the choices still applies; the drop-down keeps its place */
+		if (place != GTK_INVALID_LIST_POSITION && place != gtk_drop_down_get_selected(GTK_DROP_DOWN(entry))) {
+			g_signal_handlers_block_by_func(entry, on_param_chosen, self);
+			gtk_drop_down_set_selected(GTK_DROP_DOWN(entry), place);
+			g_signal_handlers_unblock_by_func(entry, on_param_chosen, self);
+		}
+	} else if (entry != NULL && g_strcmp0(gtk_editable_get_text(GTK_EDITABLE(entry)), text) != 0) {
 		gtk_editable_set_text(GTK_EDITABLE(entry), text);
+	}
 	apply_overrides(self);
 }
 

@@ -441,6 +441,159 @@ test_builtin_widgets_run(
 	}
 }
 
+/* the forecast widgets: the interval chosen names its band, and the
+ * dividend forecast never goes below zero */
+static void
+test_forecast_intervals(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	static const struct {
+		const gchar *widget;
+		const gchar *field;
+		gboolean     positive;
+	} forecasts[] = {
+		{ "instrument.dividends_forecast", "paid", TRUE },
+		{ "instrument.forecast", "close", TRUE },
+		{ "instrument.pe_forecast", "pe", TRUE },
+		{ "instrument.eps_forecast", "eps", FALSE },
+	};
+	static const struct {
+		const gchar *value;
+		const gchar *suffix;
+	} levels[] = {
+		{ "68.27", "68_27" }, { "80", "80" }, { "95.45", "95_45" }, { "99.73", "99_73" },
+	};
+	guint w;
+	guint l;
+
+	(void)data;
+	for (w = 0; w < G_N_ELEMENTS(forecasts); w++) {
+		g_autoptr(TickerWidget) widget = ticker_context_lookup_widget(fixture->context, forecasts[w].widget);
+		LqlValue *choices;
+
+		g_assert_nonnull(widget);
+		/* the four intervals are offered, two standard deviations by default */
+		choices = lql_record_get(widget->param_choices, "interval");
+		g_assert_nonnull(choices);
+		g_assert_cmpuint(lql_value_get_array(choices)->len, ==, 4);
+		g_assert_cmpstr(lql_value_get_string(lql_record_get(lql_value_get_record(
+			g_ptr_array_index(lql_value_get_array(choices), 0)), "label")), ==, "1 std dev (68%)");
+		g_assert_cmpfloat(lql_value_get_double(lql_record_get(widget->params, "interval")), ==, 95.45);
+
+		for (l = 0; l < G_N_ELEMENTS(levels); l++) {
+			g_autoptr(LqlRecord) overrides = lql_record_new();
+			g_autoptr(LqlRecord) params = NULL;
+			g_autoptr(LqlTable) table = NULL;
+			g_autoptr(GError) error = NULL;
+			g_autofree gchar *lower = g_strdup_printf("%s_lower_%s", forecasts[w].field, levels[l].suffix);
+			g_autofree gchar *upper = g_strdup_printf("%s_upper_%s", forecasts[w].field, levels[l].suffix);
+			TickerTestWait wait;
+			guint forecast_rows;
+			guint r;
+
+			lql_record_take(overrides, "interval", ticker_lql_value_from_text(levels[l].value));
+			params = ticker_widget_bind_params(widget, NULL, NULL, overrides);
+			ticker_test_wait_init(&wait);
+			ticker_widget_run_async(fixture->context, widget, params, NULL, ticker_test_wait_callback, &wait);
+			table = ticker_widget_run_finish(fixture->context, ticker_test_wait_run(&wait), &error);
+			ticker_test_wait_clear(&wait);
+			if (table == NULL)
+				g_error("%s at %s: %s", forecasts[w].widget, levels[l].value, error->message);
+			g_assert_nonnull(lql_table_find_column(table, lower));
+			g_assert_nonnull(lql_table_find_column(table, upper));
+
+			/* every forecast row has its band, around the forecast, above
+			 * zero where the widget forecasts on a log scale */
+			forecast_rows = 0;
+			for (r = 0; r < lql_table_get_n_rows(table); r++) {
+				LqlRecord *row = lql_table_get_row(table, r);
+				LqlValue *lo = lql_record_get(row, lower);
+				gdouble value;
+
+				if (lo == NULL || lql_value_is_null(lo))
+					continue;
+				forecast_rows++;
+				value = lql_value_get_double(lql_record_get(row, forecasts[w].field));
+				g_assert_cmpfloat(lql_value_get_double(lo), <=, value);
+				g_assert_cmpfloat(lql_value_get_double(lql_record_get(row, upper)), >=, value);
+				if (forecasts[w].positive)
+					g_assert_cmpfloat(lql_value_get_double(lo), >, 0.0);
+			}
+			g_assert_cmpuint(forecast_rows, >, 0);
+		}
+	}
+}
+
+/* a parameter's choices: values or {value, label}, written back as read;
+ * a bad list is an error naming the parameter */
+static void
+test_param_choices(
+	void
+){
+	g_autoptr(TickerWidget) widget = NULL;
+	g_autoptr(TickerWidget) again = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *yaml = NULL;
+	GPtrArray *items;
+	LqlRecord *choice;
+
+	widget = ticker_widget_new_from_yaml(
+		"id: test.choices\n"
+		"kind: table\n"
+		"params:\n"
+		"  level:\n"
+		"    default: 80\n"
+		"    description: \"How sure\"\n"
+		"    choices:\n"
+		"      - { value: 68.27, label: \"1 std dev\" }\n"
+		"      - 80\n"
+		"  name:\n"
+		"    default: \"a\"\n"
+		"    choices: [a, \"b c\"]\n"
+		"  plain: 3\n"
+		"query: \"universe\"\n", "test", &error);
+	g_assert_no_error(error);
+	items = lql_value_get_array(lql_record_get(widget->param_choices, "level"));
+	g_assert_cmpuint(items->len, ==, 2);
+	choice = lql_value_get_record(g_ptr_array_index(items, 0));
+	g_assert_cmpfloat(lql_value_get_double(lql_record_get(choice, "value")), ==, 68.27);
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(choice, "label")), ==, "1 std dev");
+	/* a bare value is its own label */
+	choice = lql_value_get_record(g_ptr_array_index(items, 1));
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(choice, "label")), ==, "80");
+	g_assert_cmpuint(lql_value_get_array(lql_record_get(widget->param_choices, "name"))->len, ==, 2);
+	g_assert_null(lql_record_get(widget->param_choices, "plain"));
+
+	/* written out and read back: the same choices */
+	yaml = ticker_widget_to_yaml(widget);
+	g_assert_nonnull(strstr(yaml, "    choices:\n      - { value: 68.27, label: \"1 std dev\" }\n"));
+	g_assert_nonnull(strstr(yaml, "      - { value: 80, label: \"80\" }\n"));
+	g_assert_nonnull(strstr(yaml, "    default: 80\n"));
+	again = ticker_widget_new_from_yaml(yaml, "again", &error);
+	g_assert_no_error(error);
+	choice = lql_value_get_record(g_ptr_array_index(lql_value_get_array(lql_record_get(again->param_choices,
+		"name")), 1));
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(choice, "value")), ==, "b c");
+	g_assert_cmpstr(lql_value_get_string(lql_record_get(again->param_docs, "level")), ==, "How sure");
+
+	/* an empty list, a list that is not one, a choice without a value */
+	g_assert_null(ticker_widget_new_from_yaml("id: test.bad\nkind: table\nquery: q\nparams:\n  p:\n    default: 1\n"
+		"    choices: []\n", "bad", &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_PARSE);
+	g_assert_nonnull(strstr(error->message, "'p'"));
+	g_clear_error(&error);
+	g_assert_null(ticker_widget_new_from_yaml("id: test.bad\nkind: table\nquery: q\nparams:\n  p:\n    default: 1\n"
+		"    choices: 4\n", "bad", &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_PARSE);
+	g_clear_error(&error);
+	g_assert_null(ticker_widget_new_from_yaml("id: test.bad\nkind: table\nquery: q\nparams:\n  p:\n    default: 1\n"
+		"    choices:\n      - { label: \"no value\" }\n", "bad", &error));
+	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_PARSE);
+	g_assert_nonnull(strstr(error->message, "no 'value'"));
+	g_clear_error(&error);
+}
+
 static void
 test_builtin_dashboards(
 	Fixture       *fixture,
@@ -800,6 +953,7 @@ test_save_widgets(
 	lql_record_take(widget->params, "symbols", ticker_lql_value_from_text("[O]"));
 	lql_record_take(widget->formats, "price", lql_value_new_string("money"));
 	yaml = ticker_widget_to_yaml(widget);
+	g_test_message("%s", yaml);
 	parsed = ticker_widget_new_from_yaml(yaml, "test", &error);
 	g_assert_no_error(error);
 	g_assert_cmpstr(parsed->title, ==, widget->title);
@@ -1029,6 +1183,8 @@ main(
 	ADD("/lql/strategies", test_strategy_sources);
 	ADD("/strategy/save", test_save_strategies);
 	g_test_add_func("/widget/value-formats", test_value_formats);
+	g_test_add_func("/widget/param-choices", test_param_choices);
+	ADD("/widget/forecast-intervals", test_forecast_intervals);
 
 	return g_test_run();
 }

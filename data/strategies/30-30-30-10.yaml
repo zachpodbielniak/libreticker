@@ -1,9 +1,25 @@
 # Income with growth: a third each in dividend growers, real assets and
-# managed funds, a tenth in cash.
+# managed funds, a tenth in cash. The selectors drive portfolio targets;
+# "holds" is the basket a backtest buys (remove it to buy whatever carries
+# the sleeve's tags).
 name: 30-30-30-10
 label: "30/30/30/10: aristocrats and kings, REITs/MLPs/BDCs, funds, cash"
+rebalance: annual
+drip: true
+initial: 100000
+monthly: 0
+cash_yield: 4
 sleeves:
-  - { name: Dividend growers, weight: 30, selector: "tag:dividend_aristocrat,dividend_king" }
-  - { name: Real assets, weight: 30, selector: "tag:reit,mlp,bdc" }
-  - { name: Funds, weight: 30, selector: "tag:etf,mutual_fund,closed_end_fund" }
+  - name: Dividend growers
+    weight: 30
+    selector: "tag:dividend_aristocrat,dividend_king"
+    holds: [KO, PG, JNJ, PEP, ITW, LOW, TGT, ABBV]
+  - name: Real assets
+    weight: 30
+    selector: "tag:reit,mlp,bdc"
+    holds: [O, VICI, STAG, EPD, ET, MAIN, ARCC, HTGC]
+  - name: Funds
+    weight: 30
+    selector: "tag:etf,mutual_fund,closed_end_fund"
+    holds: [SCHD, VIG, VYM, VOO]
   - { name: Cash, weight: 10, selector: cash }

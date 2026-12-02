@@ -28,14 +28,6 @@ ticker_screens_load(
 	GPtrArray   *problems
 );
 
-/* the strategies catalogue (data/strategies, the user's YAML) as target
- * presets: portfolios holding only targets, named by the strategy */
-GPtrArray *
-ticker_presets_load(
-	const gchar *user_dir,
-	GPtrArray   *problems
-);
-
 G_END_DECLS
 
 #endif /* TICKER_CLASSIFIER_PRIVATE_H */

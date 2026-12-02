@@ -1608,69 +1608,6 @@ ticker_screens_load(
 		problems);
 }
 
-static gboolean check_targets(const TickerPortfolio *portfolio, GError **error);
-
-/* a preset from its YAML: name, label, sleeves [{name, weight, selector}];
- * weights in percent (30) or as fractions (0.3) */
-static gpointer
-load_preset(
-	YamlMapping  *root,
-	const gchar  *origin,
-	gboolean      builtin,
-	GError      **error
-){
-	g_autoptr(TickerPortfolio) preset = NULL;
-	const gchar *name = ticker_yaml_string(root, "name");
-	YamlSequence *sleeves = ticker_yaml_sequence(root, "sleeves");
-	guint i;
-
-	(void)builtin;
-	if (name == NULL || sleeves == NULL || yaml_sequence_get_length(sleeves) == 0) {
-		g_set_error(error, TICKER_ERROR, TICKER_ERROR_CONFIG, "%s: a strategy needs a name and sleeves", origin);
-		return NULL;
-	}
-	preset = ticker_portfolio_new(name);
-	preset->description = g_strdup(ticker_yaml_string(root, "label"));
-	for (i = 0; i < yaml_sequence_get_length(sleeves); i++) {
-		YamlMapping *sleeve = yaml_sequence_get_mapping_element(sleeves, i);
-		const gchar *sleeve_name = sleeve != NULL ? ticker_yaml_string(sleeve, "name") : NULL;
-		const gchar *selector = sleeve != NULL ? ticker_yaml_string(sleeve, "selector") : NULL;
-		gdouble weight = -1;
-
-		if (sleeve != NULL && !ticker_yaml_double(sleeve, "weight", &weight, origin, NULL))
-			weight = -1;
-		if (weight > 1)
-			weight /= 100;
-		if (sleeve_name == NULL || selector == NULL || weight < 0) {
-			g_set_error(error, TICKER_ERROR, TICKER_ERROR_CONFIG,
-				"%s: sleeve %u needs a name, a weight and a selector", origin, i + 1);
-			return NULL;
-		}
-		ticker_portfolio_add_target(preset, sleeve_name, weight, selector);
-	}
-	if (!check_targets(preset, error)) {
-		g_prefix_error(error, "%s: ", origin);
-		return NULL;
-	}
-	return g_steal_pointer(&preset);
-}
-
-static const gchar *
-preset_name(
-	gpointer item
-){
-	return ((TickerPortfolio *)item)->name;
-}
-
-GPtrArray *
-ticker_presets_load(
-	const gchar *user_dir,
-	GPtrArray   *problems
-){
-	return ticker_catalog_load("strategies", user_dir, load_preset, preset_name,
-		(GDestroyNotify)ticker_portfolio_unref, problems);
-}
-
 /* ---------------------------------------------------------------------------
  * Selectors
  * ------------------------------------------------------------------------- */

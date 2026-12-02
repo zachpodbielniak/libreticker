@@ -74,6 +74,14 @@ Everything that decides something lives in =libticker-1.0=. A client parses its 
 * Options and futures
 =src/instrument/ticker-derivatives.c= adds =TickerOption= and =TickerFuture= (registered for the OPTION and FUTURE kinds) and the futures catalog; their symbols carry their terms. =ticker_symbol_get_multiplier()= / =ticker_symbol_value()= are what every valuation calls -- the ledger's lot costs, holdings rows, portfolio valuations -- so a contract counts its multiplier wherever a quantity meets a price. =ticker-option-pricing.c= is the models (Black-Scholes-Merton, the CRR tree), implied volatility and historical volatility; the =option.*= commands gather the inputs a model needs from the market service and name every estimate.
 
+* The chat
+=src/chat/= is the chat, with ai-glib kept out of every public header (=ticker-chat-private.h=):
+- =TickerChatStore= keeps sessions, messages and image files (migration 6);
+- =ticker-chat-providers.c= is the catalog of CLI agents and their efforts, models from ai-glib;
+- =TickerChatAgent= runs turns: it stores the person's message, builds the session's =AiCliClient=, writes libreticker-mcp into it as an MCP server in that CLI's own format (=ai_mcp_config_endpoint_for()= + =ai_tool_endpoint_consumer_apply()=, with =--allow= from the session's permission), restricts Claude Code to that server's tools, streams the agent's events as =TickerChatTurn::step= and stores the answer with its steps and the agent's session id. A finished turn becomes a =DATA_CHANGED "external"= event: the agent wrote through another process.
+- =ticker-markdown.c= renders the agent's markdown (cmark) as Pango markup or plain text.
+The context owns one store and one agent, so every client (GTK, TUI, commands, the daemon) sees the same running turns. See [[file:../user/chat.org][chat]].
+
 * Plugins
 =src/plugin/= finds shared objects on the plugin path, checks their =TickerPluginInfo= (API version, name), honours =plugins.disabled= and calls their register function; =ticker_context_new()= adds the providers they offer to the market service and puts them first in the default order. The executables are linked with =--export-dynamic= (=HOST_LINK=) so plugins resolve =ticker_*= to the program's copy and share its GTypes. See [[file:plugins.org][provider plugins]].
 

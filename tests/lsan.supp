@@ -26,3 +26,5 @@ leak:FcCharSetPutLeaf
 leak:dri2_add_config
 leak:_eglGrowArray
 leak:_eglCreateArray
+# GTK 4 PNG loader: a few bytes kept per decoded image (libpng state), not ours
+leak:gdk_load_png

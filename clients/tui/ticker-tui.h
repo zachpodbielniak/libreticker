@@ -213,6 +213,90 @@ typedef enum
  * The application
  * ------------------------------------------------------------------------- */
 
+gboolean
+ticker_tui_edit_line(
+	GString  *text,
+	guint    *cursor,
+	gunichar  key
+);
+
+void
+ticker_tui_draw_editor(
+	TickerTuiGrid *grid,
+	gint           x,
+	gint           y,
+	gint           width,
+	const gchar   *prompt,
+	GString       *text,
+	guint          cursor
+);
+
+/* ---------------------------------------------------------------------------
+ * The chat page (ticker-tui-chat.c)
+ * ------------------------------------------------------------------------- */
+
+typedef struct _TickerTuiChat TickerTuiChat;
+
+typedef void (*TickerTuiStatusFunc)(gpointer data, TickerTuiStyle style, const gchar *text);
+
+TickerTuiChat *
+ticker_tui_chat_new(
+	TickerContext       *context,
+	gboolean             unicode,
+	GSourceFunc          redraw,
+	TickerTuiStatusFunc  status,
+	gpointer             data
+);
+
+void
+ticker_tui_chat_free(
+	TickerTuiChat *chat
+);
+
+void
+ticker_tui_chat_show(
+	TickerTuiChat *chat,
+	gint64         session
+);
+
+gboolean
+ticker_tui_chat_key(
+	TickerTuiChat *chat,
+	gunichar       key
+);
+
+gboolean
+ticker_tui_chat_is_typing(
+	TickerTuiChat *chat
+);
+
+gboolean
+ticker_tui_chat_command(
+	TickerTuiChat       *chat,
+	const gchar * const *words
+);
+
+void
+ticker_tui_chat_send(
+	TickerTuiChat *chat,
+	const gchar   *text
+);
+
+void
+ticker_tui_chat_draw(
+	TickerTuiChat *chat,
+	TickerTuiGrid *grid,
+	gint           x,
+	gint           y,
+	gint           width,
+	gint           height
+);
+
+guint
+ticker_tui_chat_count_loading(
+	TickerTuiChat *chat
+);
+
 typedef struct _TickerTuiApp TickerTuiApp;
 
 TickerTuiApp *

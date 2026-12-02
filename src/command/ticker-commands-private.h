@@ -48,6 +48,11 @@ ticker_commands_register_plugin(
 );
 
 void
+ticker_commands_register_chat(
+	TickerCommandRegistry *registry
+);
+
+void
 ticker_commands_register_derivatives(
 	TickerCommandRegistry *registry
 );

@@ -301,6 +301,34 @@ ticker_gtk_field_is_change(
 	const gchar *field
 );
 
+GtkWidget *
+ticker_gtk_chat_page_new(
+	TickerContext *context
+);
+
+gboolean
+ticker_gtk_chat_page_is_busy(
+	GtkWidget *root
+);
+
+void
+ticker_gtk_chat_page_send(
+	GtkWidget   *root,
+	const gchar *text
+);
+
+void
+ticker_gtk_chat_page_show_session(
+	GtkWidget *root,
+	gint64     session
+);
+
+GdkTexture *
+ticker_gtk_window_get_previous_page_shot(
+	TickerGtkWindow  *self,
+	const gchar     **title
+);
+
 TickerGtkWindow *
 ticker_gtk_window_of(
 	GtkWidget *widget

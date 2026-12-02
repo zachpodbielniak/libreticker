@@ -14,6 +14,11 @@
  *   cache:                      # seconds before data is fetched again
  *     quote: 60
  *     history: 43200
+ *   chat:                       # what a new chat session starts with
+ *     provider: claude-code     # the CLI agent (libreticker chat providers)
+ *     model: sonnet             # its model; the provider's default when absent
+ *     effort: medium            # for agents that take one
+ *     permission: read          # read, changes or all
  *   plugins:
  *     enabled: true             # load provider plugins at all
  *     directories: [~/src/my-plugins]   # searched before the defaults
@@ -70,6 +75,10 @@ struct _TickerConfig
 	GStrv       disabled_plugins;
 	GHashTable *plugin_settings;          /* name -> YamlMapping */
 	GPtrArray  *plugin_providers;         /* names, first in the default order */
+	gchar      *chat_provider;
+	gchar      *chat_model;
+	gchar      *chat_effort;
+	gchar      *chat_permission;
 };
 
 G_DEFINE_FINAL_TYPE(TickerConfig, ticker_config, G_TYPE_OBJECT)
@@ -137,6 +146,10 @@ ticker_config_finalize(
 	g_strfreev(self->disabled_plugins);
 	g_clear_pointer(&self->plugin_settings, g_hash_table_unref);
 	g_clear_pointer(&self->plugin_providers, g_ptr_array_unref);
+	g_free(self->chat_provider);
+	g_free(self->chat_model);
+	g_free(self->chat_effort);
+	g_free(self->chat_permission);
 
 	G_OBJECT_CLASS(ticker_config_parent_class)->finalize(object);
 }
@@ -175,6 +188,8 @@ ticker_config_init(
 	self->plugin_settings = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
 		(GDestroyNotify)yaml_mapping_unref);
 	self->plugin_providers = g_ptr_array_new_with_free_func(g_free);
+	self->chat_provider = g_strdup("claude-code");
+	self->chat_permission = g_strdup("read");
 }
 
 /**
@@ -389,6 +404,30 @@ read_plugins(
 	return TRUE;
 }
 
+static gboolean
+read_chat(
+	TickerConfig  *self,
+	YamlMapping   *chat,
+	const gchar   *origin,
+	GError       **error
+){
+	static const gchar *keys[] = { "provider", "model", "effort", "permission", NULL };
+	static const gchar *permissions[] = { "read", "changes", "all", NULL };
+
+	if (!check_keys(chat, keys, "chat", origin, error))
+		return FALSE;
+	read_string(chat, "provider", &self->chat_provider, FALSE);
+	read_string(chat, "model", &self->chat_model, FALSE);
+	read_string(chat, "effort", &self->chat_effort, FALSE);
+	read_string(chat, "permission", &self->chat_permission, FALSE);
+	if (!g_strv_contains(permissions, self->chat_permission)) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_CONFIG, "%s: chat.permission is read, changes or all, "
+			"not '%s'", origin, self->chat_permission);
+		return FALSE;
+	}
+	return TRUE;
+}
+
 /**
  * ticker_config_load:
  * @path: a configuration file; it need not exist
@@ -405,7 +444,7 @@ ticker_config_load(
 	GError      **error
 ){
 	static const gchar *top_keys[] = {
-		"database", "base_currency", "theme", "demo", "user_agent", "providers", "cache", "plugins", NULL
+		"database", "base_currency", "theme", "demo", "user_agent", "providers", "cache", "plugins", "chat", NULL
 	};
 	g_autoptr(TickerConfig) self = NULL;
 	g_autoptr(YamlNode) root_node = NULL;
@@ -474,6 +513,14 @@ ticker_config_load(
 		return NULL;
 	}
 	if (section != NULL && !read_cache(self, section, self->path, error))
+		return NULL;
+
+	section = ticker_yaml_mapping(root, "chat");
+	if (section == NULL && ticker_yaml_member(root, "chat") != NULL) {
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_CONFIG, "%s: chat must be a mapping", self->path);
+		return NULL;
+	}
+	if (section != NULL && !read_chat(self, section, self->path, error))
 		return NULL;
 
 	section = ticker_yaml_mapping(root, "plugins");
@@ -961,6 +1008,19 @@ ticker_config_to_yaml(
 		g_string_append_printf(out, "  %s: %" G_GINT64_FORMAT "\n",
 			capability_key(capability_defaults[i].capability), self->ttl[i]);
 
+	/* what a new chat starts with */
+	g_string_append(out, "chat:\n  provider: ");
+	append_quoted(out, self->chat_provider);
+	if (self->chat_model != NULL) {
+		g_string_append(out, "  model: ");
+		append_quoted(out, self->chat_model);
+	}
+	if (self->chat_effort != NULL) {
+		g_string_append(out, "  effort: ");
+		append_quoted(out, self->chat_effort);
+	}
+	g_string_append_printf(out, "  permission: %s\n", self->chat_permission);
+
 	/* plugins, each plugin's settings as scalars or lists of them */
 	g_string_append_printf(out, "plugins:\n  enabled: %s\n  directories: ", self->plugins_enabled ? "true" : "false");
 	append_list(out, (const gchar * const *)self->plugin_directories);
@@ -1182,4 +1242,31 @@ ticker_config_add_plugin_provider(
 		if (g_strcmp0(g_ptr_array_index(self->plugin_providers, i), name) == 0)
 			return;
 	g_ptr_array_add(self->plugin_providers, g_strdup(name));
+}
+
+/**
+ * ticker_config_get_chat_default:
+ * @self: a configuration
+ * @key: "provider", "model", "effort" or "permission"
+ *
+ * What a new chat session starts with (the chat section).
+ *
+ * Returns: (transfer none) (nullable): the value, %NULL when unset
+ */
+const gchar *
+ticker_config_get_chat_default(
+	TickerConfig *self,
+	const gchar  *key
+){
+	g_return_val_if_fail(TICKER_IS_CONFIG(self), NULL);
+
+	if (g_strcmp0(key, "provider") == 0)
+		return self->chat_provider;
+	if (g_strcmp0(key, "model") == 0)
+		return self->chat_model;
+	if (g_strcmp0(key, "effort") == 0)
+		return self->chat_effort;
+	if (g_strcmp0(key, "permission") == 0)
+		return self->chat_permission;
+	return NULL;
 }

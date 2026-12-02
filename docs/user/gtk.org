@@ -69,6 +69,20 @@ The *Import* page (under ACCOUNTS) reads a broker's export: choose the file, opt
 * The Query page
 An editor for LQL over libreticker's data ([[file:../reference/lql.org][the sources]]). =Ctrl+Enter= or Run runs it; a query ending in a =chart= stage is drawn, any other result is a table. A running query is cancelled when a new one starts. A widget's copied query runs here once its parameters (=$symbols=) are replaced by values.
 
+* The Chat page
+The [[file:chat.org][chat]] with a CLI agent. Left, the sessions (the most recent first; a spinner on one whose agent is answering; =+= starts one). At the top, the session's title and its settings as drop-downs: the *agent* (one not installed is marked so), its *model* (the agent's list, the default first; =Other…= names one it does not list), its *effort* (hidden for an agent that takes none) and what it *may* do (Read only, Changes, Everything); a choice applies from the next message. The pencil renames the session, the bin deletes it (after asking).
+
+The transcript shows each message as a card: what you wrote (right), the agent's answer in markdown -- tables kept in columns -- with "Used N libreticker tools" folded above it (unfold it for each call, its input and what it returned), what each turn cost, and images as thumbnails (a click shows one whole). A turn in progress is a live card: the agent's reasoning, each tool it calls and the answer streaming in, under a spinner.
+
+The composer: =Enter= sends, =Shift+Enter= starts a new line. Under it:
+| Button  | Attaches                                                                 |
+|---------+--------------------------------------------------------------------------|
+| paperclip | image files (PNG, JPEG, GIF, WebP)                                      |
+| clipboard | the image on the clipboard                                              |
+| page    | a picture of the page you came to the Chat from, as it was when you left it |
+| camera  | a screenshot of the desktop, through the screenshot portal (you choose what) |
+Attachments wait as chips above the text (=×= drops one) and go with the next message. While the agent answers, =Send= becomes =Stop=.
+
 * The palette
 =Ctrl+K= opens a search over every dashboard, page, widget and theme. Enter (or a click) opens a dashboard or page, shows a widget's LQL in the inspector, or switches theme.
 
@@ -78,10 +92,10 @@ The theme applies to the whole window and every chart at once and is remembered 
 * Options
 | Option                    | Effect                                                                      |
 |---------------------------+-----------------------------------------------------------------------------|
-| =--page PAGE=             | open =dashboard:ID=, =lookup=, =import=, =widgets=, =screens= (=screens:NAME=), =query=, =appearance=, =new-widget=, =edit-widget:ID=, =new-dashboard= or =edit-dashboard:ID= first |
+| =--page PAGE=             | open =dashboard:ID=, =lookup=, =import=, =widgets=, =screens= (=screens:NAME=), =query=, =chat= (=chat:SESSION=), =appearance=, =new-widget=, =edit-widget:ID=, =new-dashboard= or =edit-dashboard:ID= first |
 | =--search TEXT=           | open the Lookup page searching for =TEXT=                                   |
 | =--import FILE=           | open the Import page on =FILE= (what importing it would do)                |
-| =--param NAME=VALUE=      | set a parameter of the dashboard opened (repeatable)                        |
+| =--param NAME=VALUE=      | set a parameter of the dashboard opened (repeatable); on the Chat page =send=TEXT= sends =TEXT= |
 | =--theme NAME=            | use this theme (not remembered)                                             |
 | =--database FILE=         | use this database                                                           |
 | =--config FILE=           | read this configuration file                                                |

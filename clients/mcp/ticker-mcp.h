@@ -25,6 +25,18 @@ ticker_mcp_server_new(
 	TickerContext *context
 );
 
+McpServer *
+ticker_mcp_server_new_full(
+	TickerContext        *context,
+	TickerChatPermission  allow
+);
+
+gboolean
+ticker_mcp_command_allowed(
+	TickerCommand        *command,
+	TickerChatPermission  allow
+);
+
 gchar *
 ticker_mcp_tool_name(
 	const gchar *command

@@ -1,0 +1,74 @@
+#+title: Chat: an AI agent inside libreticker
+#+description: Chat sessions with a CLI agent (Claude Code, Codex, ...) that looks things up and acts in libreticker through its own MCP server
+
+* In short
+libreticker can talk to a command-line AI agent -- Claude Code, Codex, OpenCode, Gemini, Grok Build, Cursor or Antigravity -- and hands it libreticker itself: every command the agent may use is a tool of libreticker's MCP server, which libreticker adds to the agent for each turn. Ask "what does KO yield, and when is it next ex-dividend?" and the agent calls =dividends_summary=; ask it to put O and MAIN on a watchlist (with changes allowed) and it does.
+#+begin_src sh
+libreticker chat providers                       # which agents are installed
+libreticker chat new                             # a session (Claude Code, read-only)
+libreticker chat send 1 "What does KO yield?"
+libreticker chat send 1 "What is on this chart?" --image chart.png
+libreticker chat set 1 --permission changes --model opus --effort high
+libreticker chat show 1                          # the transcript
+#+end_src
+The GTK client has a Chat page ([[file:gtk.org][GTK]]: drop-downs for agent, model, effort and permission, images inline, screenshots of a page or the desktop to attach) and the TUI a chat page ([[file:tui.org][TUI]]: =:chat model opus= and the like); they use the same sessions.
+
+* Agents
+| Provider      | Program        | Efforts                          | Images |
+|---------------+----------------+----------------------------------+--------|
+| =claude-code= | =claude=       | low, medium, high, xhigh, max    | yes    |
+| =codex-cli=   | =codex=        | low, medium, high, xhigh         | no     |
+| =opencode=    | =opencode=     | low, medium, high                | no     |
+| =gemini=      | =gemini= (ACP) | --                               | no     |
+| =grok-build=  | =grok=         | low, medium, high                | no     |
+| =cursor=      | =cursor-agent= | --                               | no     |
+| =antigravity= | =agy=          | low, medium, high                | no     |
+
+Each agent runs as you, with its own login: install it and sign in as its documentation says; libreticker never sees its credentials. =chat providers= shows which are installed (on =PATH=, or the program named by =$LIBRETICKER_CHAT_<PROVIDER>=, e.g. =LIBRETICKER_CHAT_CLAUDE_CODE=), each one's default model and the efforts it takes; =chat models PROVIDER= lists its models, the default first. An agent that cannot see images is told an image was sent, and the turn says so.
+
+*Your data goes to the agent's provider.* Whatever the agent looks up through libreticker -- holdings, accounts (numbers stay redacted), income -- is sent to the company behind the agent you chose, as anything you type is.
+
+* Permissions
+A session's permission decides which libreticker commands its agent gets as tools:
+
+| Permission | The agent may                                                            |
+|------------+---------------------------------------------------------------------------|
+| =read=     | look things up: quotes, dividends, holdings, queries, forecasts, strategies (the default) |
+| =changes=  | also change what can be undone: watchlists, portfolios, tags, alerts, imports |
+| =all=      | run every command; one that deletes or overwrites data still needs the agent to set =confirm=, which it is told to do only with your go-ahead |
+
+A tool the permission leaves out does not exist for the agent. The agent's own tools are not allowed either: for Claude Code only libreticker's tools are permitted (=--allowedTools mcp__libreticker__*=, =--permission-mode dontAsk=, its shell, file edits and web tools denied, and no other MCP server is loaded). The chat commands themselves are never tools: an agent does not start chats.
+
+* Sessions
+A session keeps its messages, the images sent with them, the tools the agent used on the way, and what each turn cost. Its title is its first message until you rename it. The agent's own session is kept and resumed on the next turn, so it remembers (each resumed turn starts with a line telling it what it may do now, as the permission may have changed); after a change of agent (or when it cannot resume) it is given the conversation so far instead -- the last twenty messages.
+
+One turn runs in a session at a time; a second message waits for you to stop the first (=chat cancel=, the Stop button, Esc in the TUI). A turn that fails keeps what went wrong in the transcript ("Stopped." for one you stopped). A turn has thirty minutes. Closing libreticker while an agent answers stops it, and the session says so.
+
+Every client shares the running turns: a turn started in the GTK client shows in the TUI, and the daemon runs those sent over D-Bus (=libreticker --remote chat send ...=).
+
+* Images
+PNG, JPEG, GIF and WebP up to 32 MiB, recognised by their contents. They are kept beside the database (=<database>.chat/=, readable by you alone), once each however often they are sent, and deleted with the last session that has them.
+
+* Defaults
+New sessions start from the =chat= section of =config.yaml= ([[file:configuration.org][configuration]]):
+#+begin_src yaml
+chat:
+  provider: claude-code
+  model: sonnet
+  effort: medium
+  permission: read
+#+end_src
+
+* Commands
+| Command           | Does                                                            |
+|-------------------+-----------------------------------------------------------------|
+| =chat providers=  | the agents, installed or not                                    |
+| =chat models P=   | an agent's models                                               |
+| =chat sessions=   | every session, the most recent first                            |
+| =chat show N=     | a session's transcript                                          |
+| =chat new=        | a session (=--provider --model --effort --permission --title=)  |
+| =chat send N TEXT= | a turn, waiting for the answer (=--image FILE=, settings)      |
+| =chat set N=      | change a session's agent, model, effort, permission, title      |
+| =chat rename N T= | retitle it                                                      |
+| =chat cancel N=   | stop its turn                                                   |
+| =chat delete N=   | delete it, its messages and its images (=--yes=)                |

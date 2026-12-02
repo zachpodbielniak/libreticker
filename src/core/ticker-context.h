@@ -27,6 +27,8 @@
 #include "../portfolio/ticker-classifier.h"
 #include "../strategy/ticker-strategy.h"
 #include "../alert/ticker-alerts.h"
+#include "../chat/ticker-chat-store.h"
+#include "../chat/ticker-chat-agent.h"
 #include "../command/ticker-command-registry.h"
 
 G_BEGIN_DECLS
@@ -138,6 +140,16 @@ ticker_context_get_commands(
 
 GPtrArray *
 ticker_context_get_catalog_problems(
+	TickerContext *self
+);
+
+TickerChatStore *
+ticker_context_get_chat_store(
+	TickerContext *self
+);
+
+TickerChatAgent *
+ticker_context_get_chat_agent(
 	TickerContext *self
 );
 

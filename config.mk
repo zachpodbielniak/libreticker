@@ -8,7 +8,7 @@
 
 PROJECT_NAME  := libreticker
 VERSION_MAJOR := 0
-VERSION_MINOR := 11
+VERSION_MINOR := 12
 VERSION_MICRO := 0
 VERSION       := $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO)
 API_VERSION   := 1.0
@@ -89,13 +89,16 @@ MKDIR_P                := mkdir -p
 FEDORA_PACKAGES := gcc make pkgconf-pkg-config glib2-devel libsoup3-devel \
                    json-glib-devel libyaml-devel sqlite-devel ncurses-devel \
                    gtk4-devel libadwaita-devel libxml2-devel libzstd-devel \
-                   xz-devel bzip2-devel gobject-introspection-devel dbus-daemon
+                   xz-devel bzip2-devel gobject-introspection-devel dbus-daemon \
+                   libdex-devel gstreamer1-devel gstreamer1-plugins-base-devel cmark-devel
 
-DEPS_LIB := glib-2.0 gobject-2.0 gio-2.0 gmodule-2.0 libsoup-3.0 json-glib-1.0 yaml-0.1 sqlite3
+# the chat (ai-glib, vendored) adds gio-unix, libdex, libxml2 and gstreamer;
+# cmark renders the agent's markdown
+DEPS_LIB := glib-2.0 gobject-2.0 gio-2.0 gio-unix-2.0 gmodule-2.0 libsoup-3.0 json-glib-1.0 yaml-0.1 sqlite3 \
+            libxml-2.0 libdex-1 gstreamer-1.0 gstreamer-app-1.0 libcmark
 DEPS_TOOLS := libxml-2.0 libzstd liblzma
 DEPS_TUI := ncursesw
 DEPS_GTK := gtk4 libadwaita-1
-DEPS_MCP := mcp-glib-1.0
 
 HAVE_BZIP2_PC := $(shell $(PKG_CONFIG) --exists bzip2 && echo yes)
 ifeq ($(HAVE_BZIP2_PC),yes)
@@ -113,10 +116,8 @@ GTK ?= auto
 ifeq ($(GTK),auto)
     GTK := $(if $(shell $(PKG_CONFIG) --exists $(DEPS_GTK) && echo yes),yes,no)
 endif
-MCP ?= auto
-ifeq ($(MCP),auto)
-    MCP := $(if $(shell $(PKG_CONFIG) --exists $(DEPS_MCP) && echo yes),yes,no)
-endif
+# the MCP server is always built: mcp-glib is vendored (deps/mcp-glib)
+MCP := yes
 
 define check_dep
 $(if $(shell $(PKG_CONFIG) --exists $(1) && echo yes),,$(error Missing pkg-config module '$(1)'; see docs/dev/building.org for the Fedora package))
@@ -133,10 +134,6 @@ LDFLAGS_DEPS := $(shell $(PKG_CONFIG) --libs $(DEPS_LIB) 2>/dev/null) -lm
 ifeq ($(TUI),yes)
     CFLAGS_TUI_DEPS  := $(shell $(PKG_CONFIG) --cflags $(DEPS_TUI) $(DEPS_TOOLS) 2>/dev/null)
     LDFLAGS_TUI_DEPS := $(shell $(PKG_CONFIG) --libs $(DEPS_TUI) $(DEPS_TOOLS) 2>/dev/null) $(LDFLAGS_BZIP2)
-endif
-ifeq ($(MCP),yes)
-    CFLAGS_MCP_DEPS  := $(shell $(PKG_CONFIG) --cflags $(DEPS_MCP) 2>/dev/null)
-    LDFLAGS_MCP_DEPS := $(shell $(PKG_CONFIG) --libs $(DEPS_MCP) 2>/dev/null)
 endif
 ifeq ($(GTK),yes)
     CFLAGS_GTK_DEPS  := $(shell $(PKG_CONFIG) --cflags $(DEPS_GTK) $(DEPS_TOOLS) 2>/dev/null)
@@ -162,6 +159,16 @@ CFLAGS_LQL_TOOLS := -I$(LQL_DIR)/tools/common -I$(LQL_DIR)/tools/lql
 YAML_GLIB_DIR    := $(DEPS_DIR)/yaml-glib
 YAML_GLIB_LIB    := $(YAML_GLIB_DIR)/build/$(BUILD_TYPE)/libyaml-glib-1.0.a
 CFLAGS_YAML_GLIB := -I$(YAML_GLIB_DIR)/src
+
+# ai-glib drives the chat's CLI agents; it is built against our mcp-glib
+# (its own pin predates the deferred tools libreticker-mcp uses) and our
+# yaml-glib, without onnxruntime (voice), always as a release archive.
+MCP_GLIB_DIR    := $(DEPS_DIR)/mcp-glib
+MCP_GLIB_LIB    := $(MCP_GLIB_DIR)/build/libmcp-glib-1.0.a
+CFLAGS_MCP_DEPS := -isystem $(MCP_GLIB_DIR)/src
+AI_GLIB_DIR     := $(DEPS_DIR)/ai-glib
+AI_GLIB_LIB     := $(AI_GLIB_DIR)/build/release/libai-glib-1.0.a
+CFLAGS_AI_GLIB  := -I$(AI_GLIB_DIR)/src -I$(AI_GLIB_DIR)/build/release
 
 ORM_GLIB_DIR    := $(DEPS_DIR)/orm-glib
 ORM_GLIB_LIB    := $(ORM_GLIB_DIR)/build/$(BUILD_TYPE)/liborm-glib-0.2.a
@@ -193,7 +200,7 @@ endif
 # Dependency headers are system headers: their warnings are not ours, and
 # -isystem keeps our warning set pointed at our own code.
 CFLAGS_INC := -Isrc -I$(OUTDIR)/include \
-              $(patsubst -I%,-isystem %,$(CFLAGS_LQL) $(CFLAGS_YAML_GLIB) $(CFLAGS_ORM_GLIB))
+              $(patsubst -I%,-isystem %,$(CFLAGS_LQL) $(CFLAGS_YAML_GLIB) $(CFLAGS_ORM_GLIB) $(CFLAGS_AI_GLIB))
 
 CFLAGS  := $(CFLAGS_BASE) $(CFLAGS_BUILD) $(CFLAGS_INC) $(CFLAGS_DEPS)
 LDFLAGS := $(LDFLAGS_SAN)

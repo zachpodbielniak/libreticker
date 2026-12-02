@@ -56,7 +56,10 @@ $(OBJDIR)/ticker-resources.o: $(LIB_RES_C)
 # sources change, so the headers we compile against match the archive.
 # ---------------------------------------------------------------------------
 
-.PHONY: dep-yaml-glib dep-orm-glib dep-lql
+.PHONY: dep-yaml-glib dep-orm-glib dep-lql dep-mcp-glib dep-ai-glib
+
+AI_GLIB_MAKE := $(MAKE) --no-print-directory -C $(AI_GLIB_DIR) MCP_GLIB_DIR=$(MCP_GLIB_DIR) \
+                YAML_GLIB_DIR=$(YAML_GLIB_DIR) HAVE_ONNXRUNTIME=0 DEBUG=0
 
 LQL_MAKE := $(MAKE) --no-print-directory -C $(LQL_DIR) DEBUG=$(DEBUG) SANITIZE=$(SANITIZE) \
             YAML_GLIB_DIR=$(YAML_GLIB_DIR)
@@ -67,6 +70,19 @@ dep-orm-glib:
 	$(Q)$(MAKE) --no-print-directory -C $(ORM_GLIB_DIR) DEBUG=$(DEBUG) ENABLE_SQLITE=1 lib
 dep-lql:
 	$(Q)$(LQL_MAKE) lib
+dep-mcp-glib:
+	$(Q)$(MAKE) --no-print-directory -C $(MCP_GLIB_DIR) build/libmcp-glib-1.0.a
+dep-ai-glib: dep-mcp-glib
+	$(Q)$(AI_GLIB_MAKE) static
+
+$(MCP_GLIB_LIB):
+	@test -f $(MCP_GLIB_DIR)/Makefile || { echo "deps/mcp-glib missing: run 'git submodule update --init'"; exit 1; }
+	$(Q)$(MAKE) --no-print-directory -C $(MCP_GLIB_DIR) build/libmcp-glib-1.0.a
+
+AI_GLIB_SOURCES := $(wildcard $(AI_GLIB_DIR)/src/*/*.[ch] $(AI_GLIB_DIR)/config.mk)
+$(AI_GLIB_LIB): $(AI_GLIB_SOURCES) | $(MCP_GLIB_LIB) $(YAML_GLIB_LIB)
+	@test -f $(AI_GLIB_DIR)/Makefile || { echo "deps/ai-glib missing: run 'git submodule update --init'"; exit 1; }
+	$(Q)$(AI_GLIB_MAKE) static
 
 $(YAML_GLIB_LIB):
 	@test -f $(YAML_GLIB_DIR)/Makefile || { echo "deps/yaml-glib missing: run 'git submodule update --init'"; exit 1; }
@@ -95,7 +111,7 @@ $(LQL_TOOLS): $(LQL_LIB) $(LQL_TOOLS_SOURCES) | $(YAML_GLIB_LIB)
 $(OBJDIR)/src/%.o: src/%.c $(VERSION_H) | $(DEP_LIBS)
 	@$(MKDIR_P) $(dir $@)
 	@echo "  CC      $<"
-	$(Q)$(CC) $(CFLAGS) -DTICKER_COMPILATION -DTICKER_PLUGIN_DIR='"$(PLUGINDIR)"' -c $< -o $@
+	$(Q)$(CC) $(CFLAGS) -DTICKER_COMPILATION -DTICKER_PLUGIN_DIR='"$(PLUGINDIR)"' -DTICKER_BINDIR='"$(BINDIR)"' -c $< -o $@
 
 $(OBJDIR)/clients/cli/%.o: clients/cli/%.c $(VERSION_H) | $(DEP_LIBS)
 	@$(MKDIR_P) $(dir $@)
@@ -270,7 +286,7 @@ tests: $(TEST_BINS) $(CLIENT_BINS) $(PLUGIN_SOS) $(TEST_PLUGIN_SOS)
 		if HOME=$$home XDG_CONFIG_HOME=$$home/config XDG_DATA_HOME=$$home/data \
 		   XDG_CACHE_HOME=$$home/cache TICKER_TEST_LIVE=0 GSETTINGS_BACKEND=memory LIBRETICKER_NO_NETWORK=1 \
 		   LSAN_OPTIONS=suppressions=$(CURDIR)/tests/lsan.supp:print_suppressions=0 \
-		   LIBRETICKER_PLUGIN_SYSTEM_DIR=$$home/no-plugins TICKER_PLUGINS=$(CURDIR)/$(OUTDIR)/plugins \
+		   $(CHAT_TEST_ENV) LIBRETICKER_PLUGIN_SYSTEM_DIR=$$home/no-plugins TICKER_PLUGINS=$(CURDIR)/$(OUTDIR)/plugins \
 		   TICKER_TEST_PLUGINS=$(CURDIR)/$(OUTDIR)/tests/plugins \
 		   TICKER_CLI=$(CURDIR)/$(CLI_BIN) TICKER_DAEMON=$(CURDIR)/$(DAEMON_BIN) $(if $(filter yes,$(GTK)),TICKER_GTK=$(CURDIR)/$(GTK_BIN)) \
 		   $(if $(filter yes,$(TUI)),TICKER_TUI=$(CURDIR)/$(TUI_BIN)) \
@@ -290,8 +306,15 @@ test: tests
 # Pictures of every page on the demo market, drawn in a private headless
 # compositor: build/<type>/screenshots/*.png.
 SCREENSHOT_PAGES := dashboard:overview dashboard:income dashboard:instrument dashboard:accounts \
-	dashboard:portfolio dashboard:watchlist dashboard:strategy-lab widgets screens lookup query import \
+	dashboard:portfolio dashboard:watchlist dashboard:strategy-lab widgets screens lookup query chat import \
 	appearance new-widget edit-widget:income.monthly new-dashboard edit-dashboard:income
+
+# No test or screenshot ever runs a real AI agent: Claude Code is the fake
+# in tests/fixtures/chat, every other agent is "not installed".
+CHAT_TEST_ENV := LIBRETICKER_CHAT_CLAUDE_CODE=$(CURDIR)/tests/fixtures/chat/fake-claude \
+	LIBRETICKER_CHAT_CODEX_CLI=/nonexistent/agent LIBRETICKER_CHAT_OPENCODE=/nonexistent/agent \
+	LIBRETICKER_CHAT_GEMINI=/nonexistent/agent LIBRETICKER_CHAT_GROK_BUILD=/nonexistent/agent \
+	LIBRETICKER_CHAT_CURSOR=/nonexistent/agent LIBRETICKER_CHAT_ANTIGRAVITY=/nonexistent/agent
 
 screenshots: $(CLIENT_BINS)
 	@test -n "$(HEADLESS)" || { echo "screenshots need gowl, to draw in a headless compositor"; exit 1; }
@@ -300,11 +323,30 @@ screenshots: $(CLIENT_BINS)
 	for p in $(SCREENSHOT_PAGES); do \
 		f=$(OUTDIR)/screenshots/$$(echo $$p | tr ':' '_').png; \
 		HOME=$$home XDG_CONFIG_HOME=$$home/config XDG_DATA_HOME=$$home/data XDG_CACHE_HOME=$$home/cache \
-		LIBRETICKER_NO_NETWORK=1 LIBRETICKER_DEMO_ANCHOR=2026-12-02 \
+		LIBRETICKER_NO_NETWORK=1 LIBRETICKER_DEMO_ANCHOR=2026-12-02 $(CHAT_TEST_ENV) \
 		$(HEADLESS) $(CURDIR)/$(GTK_BIN) --database :memory: --demo --page $$p --size 1600x1000 \
 			--screenshot $(CURDIR)/$$f > /dev/null || exit 1; \
 		echo "  SHOT    $$f"; \
 	done
+	$(Q)home=$(CURDIR)/$(OUTDIR)/screenshots/home; db=$$home/chat-$$$$.db; \
+	export HOME=$$home XDG_CONFIG_HOME=$$home/config XDG_DATA_HOME=$$home/data XDG_CACHE_HOME=$$home/cache \
+		LIBRETICKER_NO_NETWORK=1 LIBRETICKER_DEMO_ANCHOR=2026-12-02 $(CHAT_TEST_ENV); \
+	$(CURDIR)/$(CLI_BIN) --demo --database $$db --quiet chat new --title "Dividend check-in" > /dev/null && \
+	FAKE_CLAUDE_TEXT="$$(cat tests/fixtures/chat/answer.md)" $(CURDIR)/$(CLI_BIN) --demo --database $$db --quiet \
+		chat send 1 "What does KO yield, and when is it next ex-dividend?" > /dev/null && \
+	FAKE_CLAUDE_TEXT="That is the Income dashboard: dividends received each month, stacked by symbol." \
+		$(CURDIR)/$(CLI_BIN) --demo --database $$db --quiet chat send 1 "What am I looking at here?" \
+		--image $(CURDIR)/$(OUTDIR)/screenshots/dashboard_income.png > /dev/null && \
+	$(HEADLESS) $(CURDIR)/$(GTK_BIN) --database $$db --demo --page chat:1 --size 1600x1000 \
+		--screenshot $(CURDIR)/$(OUTDIR)/screenshots/chat_conversation.png > /dev/null || exit 1; \
+	echo "  SHOT    $(OUTDIR)/screenshots/chat_conversation.png"; \
+	$(if $(filter yes,$(TUI)),$(CURDIR)/$(TUI_BIN) --database $$db --demo --page chat:1 --size 140x46 \
+		--snapshot $(CURDIR)/$(OUTDIR)/screenshots/tui_chat_conversation.txt || exit 1; \
+	echo "  SHOT    $(OUTDIR)/screenshots/tui_chat_conversation.txt";) \
+	FAKE_CLAUDE_MODE=slow FAKE_CLAUDE_SLEEP=20 $(HEADLESS) $(CURDIR)/$(GTK_BIN) --database $$db --demo \
+		--page chat:1 --param "send=How far has my Bridge portfolio drifted from 30-30-30-10?" --size 1600x1000 \
+		--screenshot $(CURDIR)/$(OUTDIR)/screenshots/chat_answering.png > /dev/null || exit 1; \
+	echo "  SHOT    $(OUTDIR)/screenshots/chat_answering.png"
 	$(if $(filter yes,$(TUI)),$(Q)home=$(CURDIR)/$(OUTDIR)/screenshots/home; \
 	for p in $(TUI_SNAPSHOT_PAGES); do \
 		f=$(OUTDIR)/screenshots/tui_$$(echo $$p | tr ':' '_'); \
@@ -319,7 +361,7 @@ screenshots: $(CLIENT_BINS)
 
 # The TUI's snapshots need no display: plain text and ANSI colour.
 TUI_SNAPSHOT_PAGES := dashboard:overview dashboard:income dashboard:instrument dashboard:accounts \
-	dashboard:portfolio dashboard:watchlist dashboard:strategy-lab query help
+	dashboard:portfolio dashboard:watchlist dashboard:strategy-lab query chat help
 
 # Live tests reach the real providers. They are never part of `tests`:
 # every test that needs the network checks TICKER_TEST_LIVE and skips
@@ -424,6 +466,8 @@ distclean: clean
 	-$(MAKE) --no-print-directory -C $(LQL_DIR) clean
 	-$(MAKE) --no-print-directory -C $(YAML_GLIB_DIR) clean
 	-$(MAKE) --no-print-directory -C $(ORM_GLIB_DIR) clean
+	-$(MAKE) --no-print-directory -C $(MCP_GLIB_DIR) clean
+	-$(MAKE) --no-print-directory -C $(AI_GLIB_DIR) clean
 
 list-packages:
 	@echo $(FEDORA_PACKAGES)
@@ -435,7 +479,8 @@ show-config:
 	@echo "clients:     $(CLIENTS)"
 	@echo "tui:         $(TUI)"
 	@echo "gtk:         $(GTK)"
-	@echo "mcp:         $(MCP)"
+	@echo "mcp:         $(MCP) (vendored mcp-glib)"
+	@echo "chat:        yes (vendored ai-glib, CLI agents)"
 
 help:
 	@echo "libreticker $(VERSION)"

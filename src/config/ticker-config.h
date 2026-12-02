@@ -186,6 +186,12 @@ ticker_config_add_plugin_provider(
 	const gchar  *name
 );
 
+const gchar *
+ticker_config_get_chat_default(
+	TickerConfig *self,
+	const gchar  *key
+);
+
 G_END_DECLS
 
 #endif /* TICKER_CONFIG_H */

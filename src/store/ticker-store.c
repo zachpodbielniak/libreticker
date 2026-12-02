@@ -164,6 +164,27 @@ static const gchar migration_5_up[] =
 
 static const gchar migration_5_down[] = "DROP TABLE alerts;";
 
+/* 6: chat sessions, their messages and the images sent with them (the
+ * bytes live in files beside the database; see TickerChatStore) */
+static const gchar migration_6_up[] =
+	"CREATE TABLE chat_sessions ("
+	"  id INTEGER PRIMARY KEY, title TEXT NOT NULL, provider TEXT NOT NULL, model TEXT, effort TEXT,"
+	"  permission TEXT NOT NULL DEFAULT 'read', cli_session_id TEXT, created_at INTEGER NOT NULL,"
+	"  updated_at INTEGER NOT NULL);"
+	"CREATE TABLE chat_messages ("
+	"  id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES chat_sessions(id) ON DELETE CASCADE,"
+	"  role TEXT NOT NULL, text TEXT NOT NULL, steps TEXT, cost_micros INTEGER NOT NULL DEFAULT -1,"
+	"  created_at INTEGER NOT NULL);"
+	"CREATE INDEX chat_messages_session ON chat_messages(session_id, id);"
+	"CREATE TABLE chat_attachments ("
+	"  id INTEGER PRIMARY KEY, message_id INTEGER NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,"
+	"  name TEXT NOT NULL, mime TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,"
+	"  width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0);"
+	"CREATE INDEX chat_attachments_message ON chat_attachments(message_id);";
+
+static const gchar migration_6_down[] =
+	"DROP TABLE chat_attachments; DROP TABLE chat_messages; DROP TABLE chat_sessions;";
+
 /*
  * migrate:
  * Applies every pending migration.
@@ -176,7 +197,7 @@ migrate(
 	g_autoptr(OrmMigrator) migrator = NULL;
 	g_autoptr(GArray) applied = NULL;
 	g_autoptr(GArray) pending = NULL;
-	OrmMigration *migrations[5];
+	OrmMigration *migrations[6];
 	GError *cause;
 	gboolean ok;
 	guint i;
@@ -186,6 +207,7 @@ migrate(
 	migrations[2] = orm_migration_new(3, "accounts and transactions", migration_3_up, migration_3_down);
 	migrations[3] = orm_migration_new(4, "watchlists, portfolios, tags, screens", migration_4_up, migration_4_down);
 	migrations[4] = orm_migration_new(5, "alert rules", migration_5_up, migration_5_down);
+	migrations[5] = orm_migration_new(6, "chat sessions", migration_6_up, migration_6_down);
 
 	cause = NULL;
 	migrator = orm_migrator_new(self->connection, (OrmMigration * const *)migrations,

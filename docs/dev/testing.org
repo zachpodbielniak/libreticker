@@ -1,0 +1,17 @@
+#+title: Testing
+#+description: The hermetic GTest suite, live provider tests and sanitizer runs
+
+* Running
+#+begin_src sh
+make tests               # build and run every tests/test-*.c binary
+make SANITIZE=1 tests    # the same under AddressSanitizer and UBSan
+make test-live           # opt-in: reach the real data providers
+#+end_src
+
+Each =tests/test-*.c= is its own GTest binary; its log is =build/<type>/tests/<name>.log=.
+
+* Hermetic by default
+=make tests= runs every binary with =HOME= and the XDG directories pointed into the build tree, so no test reads or writes your configuration or database, and with =TICKER_TEST_LIVE=0=, so no test touches the network. A test that needs a real provider checks =TICKER_TEST_LIVE= and skips itself unless it is =1=.
+
+* What a test must cover
+New behaviour lands with tests in the same commit. Beyond the expected path, cover the edges that matter for the area: malformed and empty input, boundaries (overflow, zero, negative), cancellation, error propagation, and -- for anything persisted -- a fresh and an upgraded database.

@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * ticker.h - the umbrella header of libticker, the libreticker library.
+ *
+ * Include only this header. Every public header checks TICKER_INSIDE (set
+ * here) or TICKER_COMPILATION (set by the library build).
+ */
+
+#ifndef TICKER_H
+#define TICKER_H
+
+#define TICKER_INSIDE
+
+#include <glib.h>
+#include <glib-object.h>
+#include <gio/gio.h>
+
+#include "ticker-version.h"
+#include "ticker-types.h"
+#include "ticker-error.h"
+
+#undef TICKER_INSIDE
+
+#endif /* TICKER_H */

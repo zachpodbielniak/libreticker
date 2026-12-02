@@ -1,0 +1,8 @@
+#+title: Developer guide
+#+description: How libreticker is built, how it is put together, and how to extend it
+
+* Guides
+- [[file:building.org][Building]] -- dependencies, Fedora packages, make targets.
+- [[file:architecture.org][Architecture]] -- the library, the command system and the clients.
+- [[file:testing.org][Testing]] -- the hermetic suite, live tests, sanitizers.
+- [[file:roadmap.org][Roadmap]] -- milestones and the versions they release.

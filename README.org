@@ -1,0 +1,16 @@
+#+title: libreticker
+#+description: Track stocks, dividends, accounts and portfolios; compare investment strategies
+
+libreticker is a GLib/GObject C library (=libticker-1.0=) with a CLI, a TUI and a GTK 4 client. It pulls market data from pluggable providers, keeps real dividend payment history (not just a yield), imports brokerage CSV exports into multiple accounts, tracks portfolios and watchlists, runs LQL-powered screeners and dashboards, forecasts metrics, and compares allocation strategies such as 30/30/30/10.
+
+#+begin_src sh
+git clone --recurse-submodules git@git-ssh.podbielniak.com:zachpodbielniak/libreticker.git
+cd libreticker && make -j8 && make tests
+#+end_src
+
+- Documentation: [[file:docs/00_index.org][docs/00_index.org]]
+- Building: [[file:docs/dev/building.org][docs/dev/building.org]]
+- Roadmap: [[file:docs/dev/roadmap.org][docs/dev/roadmap.org]]
+
+* License
+AGPL-3.0-or-later. See [[file:LICENSE][LICENSE]].

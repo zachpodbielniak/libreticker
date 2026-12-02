@@ -1,0 +1,80 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * ticker-version.h - compile-time and run-time version information.
+ *
+ * Generated from src/ticker-version.h.in by the build; edit the template.
+ */
+
+#ifndef TICKER_VERSION_H
+#define TICKER_VERSION_H
+
+#if !defined(TICKER_INSIDE) && !defined(TICKER_COMPILATION)
+#error "Only <ticker.h> can be included directly."
+#endif
+
+#include <glib.h>
+
+G_BEGIN_DECLS
+
+/**
+ * TICKER_MAJOR_VERSION:
+ *
+ * The major version of libticker this code was compiled against.
+ */
+#define TICKER_MAJOR_VERSION (@VERSION_MAJOR@)
+
+/**
+ * TICKER_MINOR_VERSION:
+ *
+ * The minor version of libticker this code was compiled against.
+ */
+#define TICKER_MINOR_VERSION (@VERSION_MINOR@)
+
+/**
+ * TICKER_MICRO_VERSION:
+ *
+ * The micro version of libticker this code was compiled against.
+ */
+#define TICKER_MICRO_VERSION (@VERSION_MICRO@)
+
+/**
+ * TICKER_VERSION_STRING:
+ *
+ * The full version of libticker this code was compiled against.
+ */
+#define TICKER_VERSION_STRING "@VERSION@"
+
+/**
+ * TICKER_API_VERSION:
+ *
+ * The API generation: the GIR namespace version and pkg-config suffix.
+ */
+#define TICKER_API_VERSION "@API_VERSION@"
+
+/**
+ * TICKER_CHECK_VERSION:
+ * @major: required major version
+ * @minor: required minor version
+ * @micro: required micro version
+ *
+ * Evaluates to %TRUE when the headers are at least the given version.
+ */
+#define TICKER_CHECK_VERSION(major, minor, micro) \
+	(TICKER_MAJOR_VERSION > (major) || \
+	 (TICKER_MAJOR_VERSION == (major) && TICKER_MINOR_VERSION > (minor)) || \
+	 (TICKER_MAJOR_VERSION == (major) && TICKER_MINOR_VERSION == (minor) && \
+	  TICKER_MICRO_VERSION >= (micro)))
+
+const gchar *
+ticker_version_string(
+	void
+);
+
+const gchar *
+ticker_version_git_sha(
+	void
+);
+
+G_END_DECLS
+
+#endif /* TICKER_VERSION_H */

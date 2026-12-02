@@ -1,0 +1,67 @@
+#+title: Building libreticker
+#+description: Dependencies, the Fedora packages they come from, and the make targets
+
+* Quick start
+#+begin_src sh
+git clone --recurse-submodules git@git-ssh.podbielniak.com:zachpodbielniak/libreticker.git
+cd libreticker
+make -j8          # the library and every client its dependencies allow
+make tests        # the hermetic test suite
+#+end_src
+
+A checkout without its submodules can fetch them with =git submodule update --init=.
+
+* Dependencies
+** System libraries
+=make list-packages= prints the Fedora packages. On Immutablue / Hyacinth Macaw they belong in the image build, not in a =dnf install=.
+
+| pkg-config module   | Fedora package              | Needed by                                   |
+|---------------------+-----------------------------+---------------------------------------------|
+| glib-2.0, gio-2.0   | glib2-devel                 | everything                                  |
+| libsoup-3.0         | libsoup3-devel              | the library: HTTP data providers            |
+| json-glib-1.0       | json-glib-devel             | the library: provider payloads              |
+| yaml-0.1            | libyaml-devel               | the library, through yaml-glib              |
+| sqlite3             | sqlite-devel                | the library, through orm-glib               |
+| ncursesw            | ncurses-devel               | =libreticker-tui=                           |
+| gtk4, libadwaita-1  | gtk4-devel, libadwaita-devel | =libreticker-gtk= (GTK 4 only)              |
+| libxml-2.0, libzstd, liblzma, bzip2 | libxml2-devel, libzstd-devel, xz-devel, bzip2-devel | the TUI and GTK clients, through liblql-tools |
+| gobject-introspection | gobject-introspection-devel | =make GIR=1 gir=                          |
+
+Plus the toolchain: =gcc make pkgconf-pkg-config=.
+
+** Vendored libraries (git submodules under =deps/=)
+| Submodule                 | Archive linked            | Role                                              |
+|---------------------------+---------------------------+---------------------------------------------------|
+| =libre-query-language=    | =liblql-1.0.a=            | LQL: screeners, widgets, dashboards, forecasting |
+| =libre-query-language=    | =liblql-tools.a=          | chart renderers and output formats (TUI, GTK)     |
+| =orm-glib=                | =liborm-glib-0.2.a=       | the SQLite store and its migrations               |
+| =yaml-glib=               | =libyaml-glib-1.0.a=      | configuration, widgets, dashboards, themes        |
+
+Each archive is built by its own Makefile the first time it is needed; =make deps= rebuilds them after a submodule bump. LQL's tools archive is pointed at this checkout's yaml-glib (=YAML_GLIB_DIR=), so one copy is linked. All archives are linked whole into each program, so every GType exists once.
+
+* Targets
+| Target              | Builds                                                            |
+|---------------------+-------------------------------------------------------------------|
+| =make= / =make all= | the library and every client whose dependencies are installed     |
+| =make lib=          | =libticker-1.0.a=, =libticker-1.0.so=, =ticker-1.0.pc=            |
+| =make cli=, =tui=, =gtk= | one client                                                   |
+| =make tests=        | builds and runs the hermetic suite (see [[file:testing.org][testing]])   |
+| =make test-live=    | opt-in tests against the real data providers                       |
+| =make GIR=1 gir=    | =Ticker-1.0.gir= and =Ticker-1.0.typelib=                          |
+| =make install=      | installs under =PREFIX= (default =/usr/local=)                     |
+| =make show-config=  | what the configuration selected                                    |
+| =make list-packages= | the Fedora package list                                          |
+
+* Options
+| Variable   | Values              | Effect                                                    |
+|------------+---------------------+-----------------------------------------------------------|
+| =DEBUG=    | 0, 1                | =-O0 -g= into =build/debug/=                               |
+| =SANITIZE= | 0, 1                | AddressSanitizer + UBSan into =build/<type>-sanitize/=     |
+| =TUI=      | auto, yes, no       | build =libreticker-tui=                                    |
+| =GTK=      | auto, yes, no       | build =libreticker-gtk=                                    |
+| =V=        | 0, 1                | echo full compiler command lines                           |
+
+* Rules the build enforces
+- C is =-std=gnu89=, compiled by GCC with a strict warning set; the build must be warning-free. Warnings are fixed in the code, never silenced with flags.
+- Dependency headers are included as system headers (=-isystem=), so the warning set applies to libreticker's own code.
+- Never run =make -j clean all=: clean and build are separate, ordered steps.

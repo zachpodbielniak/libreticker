@@ -1,0 +1,7 @@
+#+title: User guide
+#+description: Using libreticker: configuration and the CLI, TUI and GTK clients
+
+Each guide is added in the same change as the feature it describes; the [[file:../dev/roadmap.org][roadmap]] lists what is coming.
+
+* Guides
+- [[file:cli.org][The command-line client]]

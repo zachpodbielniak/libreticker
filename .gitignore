@@ -1,0 +1,14 @@
+# build trees
+/build/
+/trees/
+*.o
+*.d
+*.a
+*.so
+*.so.*
+*.gir
+*.typelib
+# editor droppings
+*~
+\#*\#
+.#*

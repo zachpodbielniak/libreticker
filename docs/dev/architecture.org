@@ -1,0 +1,28 @@
+#+title: Architecture
+#+description: One library, one command system, many thin clients
+
+* The shape
+#+begin_example
+ libreticker (CLI)   libreticker-tui   libreticker-gtk   [later: MCP, daemon, cmacs]
+        \                  |                 /                     /
+         +-----------  TickerCommandRegistry  -------------------+
+                               |
+                         TickerContext  (composition root, event bus)
+     +-----------+-----------+-----------+-----------+-------------+
+  providers   store      ledger &     portfolios   LQL environment
+  (router,   (orm-glib   importers    watchlists   (sources, functions,
+   cache)     SQLite)                 strategies    widgets, dashboards,
+                                                    screeners, forecasts)
+#+end_example
+
+Everything that decides something lives in =libticker-1.0=. A client parses its own input, invokes commands and renders results; it never holds business rules of its own. That is what makes a new client (an MCP server, a cmacs subsystem, a daemon) cheap: it is one more way of invoking the same commands.
+
+* Principles
+- *One write boundary.* Every change to stored data passes through a library service, which validates it, writes it in a transaction and emits an event. Clients never write the database.
+- *One command system.* A =TickerCommand= declares typed parameters (=GParamSpec=) and flags (read-only, mutating, network, destructive). The CLI derives its arguments from them, the GTK command palette lists them, and an MCP adapter will derive tool schemas from them.
+- *LQL all the way down.* Screeners, dashboard widgets and forecasts are LQL queries run over sources the library registers; a built-in widget's query is visible and copyable, so a custom widget starts from a working one.
+- *Exact money.* Prices, quantities and amounts are exact decimals (=TickerDecimal=, a 64-bit count of millionths); estimates (yields, ratios, forecasts) are doubles.
+- *Extension by contract.* Providers implement =TickerProvider=, importers =TickerImporter=, classifiers =TickerClassifier=; instruments derive from the abstract =TickerInstrument=. Registries make a new implementation visible everywhere at once.
+- *Asynchronous at the edges.* Anything that can wait has an =_async= / =_finish= pair with a =GCancellable=; work completes on the caller's thread-default main context.
+
+These subsystems are documented in their own pages as they land; see the [[file:roadmap.org][roadmap]].

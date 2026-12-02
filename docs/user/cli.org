@@ -1,0 +1,20 @@
+#+title: The command-line client
+#+description: libreticker, the CLI: options, output and exit status
+
+* Synopsis
+#+begin_src sh
+libreticker [OPTION...]
+#+end_src
+
+* Options
+| Option            | Meaning                                         |
+|-------------------+-------------------------------------------------|
+| =-h=, =--help=    | Usage, options and examples                     |
+| =-V=, =--version= | The version and the git commit it was built from |
+| =--license=       | The license: AGPL-3.0-or-later                  |
+
+* Exit status
+| Status | Meaning                                  |
+|--------+------------------------------------------|
+|      0 | Success                                  |
+|      2 | Bad usage: an unknown option or no work |

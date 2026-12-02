@@ -1,0 +1,340 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# rules.mk - reusable compile, link, test and install recipes.
+
+# ---------------------------------------------------------------------------
+# Generated headers and resources
+# ---------------------------------------------------------------------------
+
+$(VERSION_H): src/ticker-version.h.in config.mk
+	@$(MKDIR_P) $(dir $@)
+	@echo "  GEN     $@"
+	$(Q)sed -e 's|@VERSION_MAJOR@|$(VERSION_MAJOR)|g' \
+	        -e 's|@VERSION_MINOR@|$(VERSION_MINOR)|g' \
+	        -e 's|@VERSION_MICRO@|$(VERSION_MICRO)|g' \
+	        -e 's|@VERSION@|$(VERSION)|g' \
+	        -e 's|@API_VERSION@|$(API_VERSION)|g' $< > $@
+
+# The commit hash is compiled into ticker-version.c (TICKER_GIT_SHA). The
+# stamp is rewritten only when HEAD moves, so that file rebuilds after a
+# commit instead of keeping the hash of the build before it.
+$(GIT_SHA_STAMP): FORCE
+	@$(MKDIR_P) $(dir $@)
+	$(Q)if [ "$$(cat $@ 2>/dev/null)" != "$(GIT_SHA)" ]; then echo "$(GIT_SHA)" > $@; fi
+
+$(OBJDIR)/src/ticker-version.o: $(GIT_SHA_STAMP)
+
+.PHONY: FORCE
+FORCE:
+
+# The resource manifest is generated from the file list, so adding a
+# widget, dashboard or theme is a matter of dropping a YAML file into data/.
+$(LIB_RES_XML): $(LIB_RES_FILES) Makefile
+	@$(MKDIR_P) $(dir $@)
+	@echo "  GEN     $@"
+	$(Q){ echo '<?xml version="1.0" encoding="UTF-8"?>'; \
+	     echo '<gresources><gresource prefix="/org/libreticker">'; \
+	     for f in $(LIB_RES_FILES); do echo "<file alias=\"$${f#data/}\">$(CURDIR)/$$f</file>"; done; \
+	     echo '</gresource></gresources>'; } > $@
+
+$(LIB_RES_C): $(LIB_RES_XML) $(LIB_RES_FILES)
+	@echo "  GEN     $@"
+	$(Q)$(GLIB_COMPILE_RESOURCES) --generate-source --c-name ticker_data --target=$@ $<
+
+# Generated C cannot follow our prototype rules, so it gets the base
+# warnings only; it is still compiled warning-free.
+$(OBJDIR)/ticker-resources.o: $(LIB_RES_C)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) -std=gnu89 -fPIC -Wall -O2 $(CFLAGS_BUILD) $(CFLAGS_DEPS) -c $< -o $@
+
+# ---------------------------------------------------------------------------
+# Vendored dependencies
+#
+# Each archive is built with its own Makefile when missing; `make deps`
+# forces a rebuild after a submodule bump. liblql is also rebuilt when its
+# sources change, so the headers we compile against match the archive.
+# ---------------------------------------------------------------------------
+
+.PHONY: dep-yaml-glib dep-orm-glib dep-lql
+
+LQL_MAKE := $(MAKE) --no-print-directory -C $(LQL_DIR) DEBUG=$(DEBUG) SANITIZE=$(SANITIZE) \
+            YAML_GLIB_DIR=$(YAML_GLIB_DIR)
+
+dep-yaml-glib:
+	$(Q)$(MAKE) --no-print-directory -C $(YAML_GLIB_DIR) DEBUG=$(DEBUG) lib
+dep-orm-glib:
+	$(Q)$(MAKE) --no-print-directory -C $(ORM_GLIB_DIR) DEBUG=$(DEBUG) ENABLE_SQLITE=1 lib
+dep-lql:
+	$(Q)$(LQL_MAKE) lib
+
+$(YAML_GLIB_LIB):
+	@test -f $(YAML_GLIB_DIR)/Makefile || { echo "deps/yaml-glib missing: run 'git submodule update --init'"; exit 1; }
+	$(Q)$(MAKE) --no-print-directory -C $(YAML_GLIB_DIR) DEBUG=$(DEBUG) lib
+
+$(ORM_GLIB_LIB):
+	@test -f $(ORM_GLIB_DIR)/Makefile || { echo "deps/orm-glib missing: run 'git submodule update --init'"; exit 1; }
+	$(Q)$(MAKE) --no-print-directory -C $(ORM_GLIB_DIR) DEBUG=$(DEBUG) ENABLE_SQLITE=1 lib
+
+LQL_SOURCES := $(wildcard $(LQL_DIR)/src/*.[ch] $(LQL_DIR)/src/*/*.[ch] $(LQL_DIR)/config.mk)
+$(LQL_LIB): $(LQL_SOURCES)
+	@test -f $(LQL_DIR)/Makefile || { echo "deps/libre-query-language missing: run 'git submodule update --init'"; exit 1; }
+	$(Q)$(LQL_MAKE) lib
+
+# The tools archive (charts, TUI, output formats) is only for the TUI and
+# GTK clients; the library never links it.
+LQL_TOOLS_SOURCES := $(wildcard $(LQL_DIR)/tools/common/*.[ch] $(LQL_DIR)/tools/common/*/*.[ch] \
+                                $(LQL_DIR)/tools/lql/*.[ch])
+$(LQL_TOOLS): $(LQL_LIB) $(LQL_TOOLS_SOURCES) | $(YAML_GLIB_LIB)
+	$(Q)$(LQL_MAKE) TUI=$(TUI) $(LQL_TOOLS)
+
+# ---------------------------------------------------------------------------
+# Objects
+# ---------------------------------------------------------------------------
+
+$(OBJDIR)/src/%.o: src/%.c $(VERSION_H) | $(DEP_LIBS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(CFLAGS) -DTICKER_COMPILATION -c $< -o $@
+
+$(OBJDIR)/clients/cli/%.o: clients/cli/%.c $(VERSION_H) | $(DEP_LIBS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(CFLAGS) -Iclients/cli -c $< -o $@
+
+$(OBJDIR)/clients/tui/%.o: clients/tui/%.c $(VERSION_H) | $(DEP_LIBS) $(LQL_TOOLS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(CFLAGS) $(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS)) $(CFLAGS_TUI_DEPS) \
+	    -Iclients/tui -c $< -o $@
+
+$(OBJDIR)/clients/gtk/%.o: clients/gtk/%.c $(VERSION_H) | $(DEP_LIBS) $(LQL_TOOLS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(CFLAGS) $(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS)) $(CFLAGS_GTK_DEPS) \
+	    -Iclients/gtk -c $< -o $@
+
+$(OBJDIR)/tests/support/%.o: tests/support/%.c $(VERSION_H) | $(DEP_LIBS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(CFLAGS) -Itests -DTICKER_TEST_SRCDIR=\"$(CURDIR)/tests\" -c $< -o $@
+
+# ---------------------------------------------------------------------------
+# Library
+# ---------------------------------------------------------------------------
+
+$(STATIC_LIB): $(LIB_OBJS) $(LIB_RES_OBJ)
+	@echo "  AR      $@"
+	$(Q)rm -f $@
+	$(Q)$(AR) rcs $@ $^
+
+$(SHARED_LIB): $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS)
+	@echo "  LD      $@"
+	$(Q)$(CC) -shared -Wl,-soname,$(LIB_NAME).so.$(VERSION_MAJOR) -o $@ \
+	    $(HOST_LINK) $(LDFLAGS_SAN) $(LDFLAGS_DEPS)
+	$(Q)ln -sf $(LIB_NAME).so $(OUTDIR)/$(LIB_NAME).so.$(VERSION_MAJOR)
+
+$(PC_FILE): ticker.pc.in config.mk
+	@echo "  GEN     $@"
+	$(Q)sed -e 's|@PREFIX@|$(PREFIX)|g' -e 's|@LIBDIR@|$(LIBDIR)|g' \
+	        -e 's|@INCLUDEDIR@|$(INCLUDEDIR)|g' -e 's|@VERSION@|$(VERSION)|g' \
+	        -e 's|@API_VERSION@|$(API_VERSION)|g' -e 's|@DEPS@|$(DEPS_LIB)|g' $< > $@
+
+# ---------------------------------------------------------------------------
+# Executables
+# ---------------------------------------------------------------------------
+
+$(CLI_BIN): $(CLI_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS)
+	@echo "  LD      $@"
+	$(Q)$(CC) -o $@ $(CLI_OBJS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_DEPS)
+
+$(TUI_BIN): $(TUI_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
+	@echo "  LD      $@"
+	$(Q)$(CC) -o $@ $(TUI_OBJS) $(LQL_TOOLS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_TUI_DEPS) $(LDFLAGS_DEPS)
+
+$(GTK_BIN): $(GTK_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
+	@echo "  LD      $@"
+	$(Q)$(CC) -o $@ $(GTK_OBJS) $(LQL_TOOLS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_GTK_DEPS) $(LDFLAGS_DEPS)
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+
+TEST_CFLAGS := $(CFLAGS) -Itests -Iclients/cli \
+               -DTICKER_TEST_SRCDIR=\"$(CURDIR)/tests\" \
+               -DTICKER_TEST_DATADIR=\"$(CURDIR)/data\" \
+               -DTICKER_TEST_BUILDDIR=\"$(CURDIR)/$(OUTDIR)\"
+
+$(OBJDIR)/tests/test-gtk-%.o: tests/test-gtk-%.c $(VERSION_H) | $(DEP_LIBS) $(LQL_TOOLS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(TEST_CFLAGS) $(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS)) $(CFLAGS_GTK_DEPS) \
+	    -Iclients/gtk -c $< -o $@
+
+$(OBJDIR)/tests/test-tui-%.o: tests/test-tui-%.c $(VERSION_H) | $(DEP_LIBS) $(LQL_TOOLS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(TEST_CFLAGS) $(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS)) $(CFLAGS_TUI_DEPS) \
+	    -Iclients/tui -c $< -o $@
+
+$(OBJDIR)/tests/%.o: tests/%.c $(VERSION_H) | $(DEP_LIBS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(TEST_CFLAGS) -c $< -o $@
+
+# GTK and TUI tests link that client's objects (minus main.c) so they test
+# exactly the code that ships.
+TUI_LIB_OBJS := $(filter-out $(OBJDIR)/clients/tui/main.o,$(TUI_OBJS))
+
+$(OUTDIR)/tests/test-gtk-%: $(OBJDIR)/tests/test-gtk-%.o $(TEST_SUPPORT_OBJS) $(GTK_LIB_OBJS) \
+                            $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  LD      $@"
+	$(Q)$(CC) -o $@ $< $(TEST_SUPPORT_OBJS) $(GTK_LIB_OBJS) $(LQL_TOOLS) $(HOST_LINK) \
+	    $(LDFLAGS) $(LDFLAGS_GTK_DEPS) $(LDFLAGS_DEPS)
+
+$(OUTDIR)/tests/test-tui-%: $(OBJDIR)/tests/test-tui-%.o $(TEST_SUPPORT_OBJS) $(TUI_LIB_OBJS) \
+                            $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  LD      $@"
+	$(Q)$(CC) -o $@ $< $(TEST_SUPPORT_OBJS) $(TUI_LIB_OBJS) $(LQL_TOOLS) $(HOST_LINK) \
+	    $(LDFLAGS) $(LDFLAGS_TUI_DEPS) $(LDFLAGS_DEPS)
+
+$(OUTDIR)/tests/test-%: $(OBJDIR)/tests/test-%.o $(TEST_SUPPORT_OBJS) $(CLI_LIB_OBJS) \
+                        $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  LD      $@"
+	$(Q)$(CC) -o $@ $< $(TEST_SUPPORT_OBJS) $(CLI_LIB_OBJS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_DEPS)
+
+# `make tests` builds and runs the hermetic suite: no network, no user
+# configuration (HOME and the XDG directories point into the build tree).
+# It depends on every client so the CLI tests never pass by skipping a
+# missing binary.
+tests: $(TEST_BINS) $(CLIENT_BINS)
+	@pass=0; fail=0; failed=""; \
+	home=$(CURDIR)/$(OUTDIR)/tests/home; rm -rf $$home; $(MKDIR_P) $$home; \
+	for t in $(TEST_BINS); do \
+		if HOME=$$home XDG_CONFIG_HOME=$$home/config XDG_DATA_HOME=$$home/data \
+		   XDG_CACHE_HOME=$$home/cache TICKER_TEST_LIVE=0 GSETTINGS_BACKEND=memory \
+		   TICKER_CLI=$(CURDIR)/$(CLI_BIN) \
+		   $$t $(TEST_ARGS) > $$t.log 2>&1; then \
+			pass=$$((pass + 1)); echo "  PASS    $$(basename $$t)"; \
+		else \
+			fail=$$((fail + 1)); failed="$$failed $$(basename $$t)"; \
+			echo "  FAIL    $$(basename $$t) (log: $$t.log)"; \
+		fi; \
+	done; \
+	echo ""; echo "  $$pass passed, $$fail failed"; \
+	test $$fail -eq 0 || { echo "  failed:$$failed"; exit 1; }
+
+test: tests
+
+# Live tests reach the real providers. They are never part of `tests`:
+# every test that needs the network checks TICKER_TEST_LIVE and skips
+# itself otherwise.
+test-live: $(TEST_BINS)
+	$(Q)for t in $(TEST_BINS); do \
+		echo "  LIVE    $$(basename $$t)"; TICKER_TEST_LIVE=1 $$t || exit 1; \
+	done
+
+# ---------------------------------------------------------------------------
+# GObject introspection (opt-in: make GIR=1 gir)
+# ---------------------------------------------------------------------------
+
+GIR_FILE     := $(OUTDIR)/$(GIR_NAMESPACE)-$(API_VERSION).gir
+TYPELIB_FILE := $(OUTDIR)/$(GIR_NAMESPACE)-$(API_VERSION).typelib
+GIR_HDRS     := $(filter-out $(LIB_PRIVATE_HDRS),$(LIB_HDRS))
+LQL_GIR      := $(LQL_OUT)/Lql-1.0.gir
+
+gir: $(TYPELIB_FILE)
+
+$(LQL_GIR): $(LQL_LIB)
+	$(Q)$(LQL_MAKE) GIR=1 gir
+
+$(GIR_FILE): $(SHARED_LIB) $(LIB_HDRS) $(LQL_GIR)
+	@echo "  GIR     $@"
+	$(Q)LD_LIBRARY_PATH=$(CURDIR)/$(OUTDIR) $(GIR_SCANNER) --quiet --warn-all --warn-error \
+	    --namespace=$(GIR_NAMESPACE) --nsversion=$(API_VERSION) \
+	    --identifier-prefix=Ticker --symbol-prefix=ticker \
+	    --library=ticker-$(API_VERSION) --library-path=$(OUTDIR) \
+	    --include=GObject-2.0 --include=Gio-2.0 \
+	    --include-uninstalled=$(LQL_GIR) \
+	    --pkg=glib-2.0 --pkg=gobject-2.0 --pkg=gio-2.0 \
+	    --c-include=ticker.h -DTICKER_COMPILATION \
+	    -Isrc -I$(OUTDIR)/include $(CFLAGS_LQL) $(CFLAGS_YAML_GLIB) $(CFLAGS_ORM_GLIB) \
+	    --output=$@ $(GIR_HDRS) $(VERSION_H) $(LIB_SRCS)
+
+$(TYPELIB_FILE): $(GIR_FILE)
+	@echo "  TYPELIB $@"
+	$(Q)$(GIR_COMPILER) --includedir=$(LQL_OUT) --output=$@ $<
+
+# ---------------------------------------------------------------------------
+# Install
+# ---------------------------------------------------------------------------
+
+install: all
+	$(INSTALL) -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBDIR) $(DESTDIR)$(PKGCONFIGDIR) \
+	    $(DESTDIR)$(INCLUDEDIR)/$(LIB_NAME) $(DESTDIR)$(DATADIR)/doc/libreticker
+	for b in $(CLI_BIN) $(if $(filter yes,$(TUI)),$(TUI_BIN)) $(if $(filter yes,$(GTK)),$(GTK_BIN)); do \
+		$(INSTALL) -m 755 $$b $(DESTDIR)$(BINDIR)/; done
+	$(INSTALL) -m 644 $(STATIC_LIB) $(DESTDIR)$(LIBDIR)/
+	$(INSTALL) -m 755 $(SHARED_LIB) $(DESTDIR)$(LIBDIR)/$(LIB_NAME).so.$(VERSION)
+	ln -sf $(LIB_NAME).so.$(VERSION) $(DESTDIR)$(LIBDIR)/$(LIB_NAME).so.$(VERSION_MAJOR)
+	ln -sf $(LIB_NAME).so.$(VERSION_MAJOR) $(DESTDIR)$(LIBDIR)/$(LIB_NAME).so
+	$(INSTALL) -m 644 $(PC_FILE) $(DESTDIR)$(PKGCONFIGDIR)/
+	cd src && for h in $(patsubst src/%,%,$(GIR_HDRS)); do \
+		$(INSTALL) -D -m 644 $$h $(DESTDIR)$(INCLUDEDIR)/$(LIB_NAME)/$$h; done
+	$(INSTALL) -m 644 $(VERSION_H) $(DESTDIR)$(INCLUDEDIR)/$(LIB_NAME)/
+	cd docs && find . -name '*.org' -exec $(INSTALL) -D -m 644 {} $(DESTDIR)$(DATADIR)/doc/libreticker/{} \;
+	@if [ -f $(TYPELIB_FILE) ]; then \
+		$(INSTALL) -D -m 644 $(GIR_FILE) $(DESTDIR)$(GIRDIR)/$(notdir $(GIR_FILE)); \
+		$(INSTALL) -D -m 644 $(TYPELIB_FILE) $(DESTDIR)$(TYPELIBDIR)/$(notdir $(TYPELIB_FILE)); \
+	fi
+
+uninstall:
+	rm -f $(DESTDIR)$(BINDIR)/libreticker $(DESTDIR)$(BINDIR)/libreticker-tui $(DESTDIR)$(BINDIR)/libreticker-gtk
+	rm -f $(DESTDIR)$(LIBDIR)/$(LIB_NAME).a $(DESTDIR)$(LIBDIR)/$(LIB_NAME).so*
+	rm -f $(DESTDIR)$(PKGCONFIGDIR)/$(PC_NAME).pc
+	rm -rf $(DESTDIR)$(INCLUDEDIR)/$(LIB_NAME) $(DESTDIR)$(DATADIR)/doc/libreticker
+	rm -f $(DESTDIR)$(GIRDIR)/$(notdir $(GIR_FILE)) $(DESTDIR)$(TYPELIBDIR)/$(notdir $(TYPELIB_FILE))
+
+# ---------------------------------------------------------------------------
+# Housekeeping
+# ---------------------------------------------------------------------------
+
+clean:
+	rm -rf build
+
+# distclean also cleans the vendored dependencies' build trees.
+distclean: clean
+	-$(MAKE) --no-print-directory -C $(LQL_DIR) clean
+	-$(MAKE) --no-print-directory -C $(YAML_GLIB_DIR) clean
+	-$(MAKE) --no-print-directory -C $(ORM_GLIB_DIR) clean
+
+list-packages:
+	@echo $(FEDORA_PACKAGES)
+
+show-config:
+	@echo "version:     $(VERSION) ($(GIT_SHA))"
+	@echo "build type:  $(BUILD_TYPE)$(if $(filter 1,$(SANITIZE)), + sanitizers)"
+	@echo "output:      $(OUTDIR)"
+	@echo "clients:     $(CLIENTS)"
+	@echo "tui:         $(TUI)"
+	@echo "gtk:         $(GTK)"
+
+help:
+	@echo "libreticker $(VERSION)"
+	@echo ""
+	@echo "  make                 library and every client it can build ($(CLIENTS))"
+	@echo "  make lib             $(LIB_NAME) (.a, .so) and $(PC_NAME).pc"
+	@echo "  make cli|tui|gtk     one client"
+	@echo "  make tests           build and run the hermetic test suite"
+	@echo "  make test-live       opt-in tests against the real providers"
+	@echo "  make GIR=1 gir       $(GIR_NAMESPACE)-$(API_VERSION).gir / .typelib"
+	@echo "  make deps            rebuild the vendored dependencies"
+	@echo "  make install         install (PREFIX=$(PREFIX))"
+	@echo "  make list-packages   Fedora packages needed to build"
+	@echo "  make show-config     the selected configuration"
+	@echo "  make clean|distclean remove build trees"
+	@echo ""
+	@echo "  DEBUG=1 SANITIZE=1 V=1 TUI=auto|yes|no GTK=auto|yes|no"

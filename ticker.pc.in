@@ -1,0 +1,10 @@
+prefix=@PREFIX@
+libdir=@LIBDIR@
+includedir=@INCLUDEDIR@
+
+Name: libticker
+Description: libreticker core library: instruments, providers, ledger, portfolios, dashboards
+Version: @VERSION@
+Requires: @DEPS@
+Libs: -L${libdir} -lticker-@API_VERSION@
+Cflags: -I${includedir}/libticker-@API_VERSION@

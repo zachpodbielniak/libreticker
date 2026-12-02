@@ -1,0 +1,23 @@
+#+title: Roadmap
+#+description: Milestones and the versions they release
+
+Each milestone's completion sets the minor version below; work merged before a milestone completes is released as micros of the previous minor (see =AGENTS.md=, Versioning).
+
+| Version | Milestone                                                                                                     | Status      |
+|---------+---------------------------------------------------------------------------------------------------------------+-------------|
+| 0.0.1   | Scaffold: build, headers, error domain, docs, test harness                                                    | done        |
+| 0.1.0   | Values (exact decimals, money), instruments, market data types incl. dividends and splits, store and migrations, configuration, command system, context and events, fixture provider, CLI | in progress |
+| 0.2.0   | LQL integration, themes, widgets and dashboards, chart rendering, the GTK 4 shell showing built-in dashboards |             |
+| 0.3.0   | HTTP providers (Yahoo, Stooq, SEC EDGAR, Alpha Vantage, Finnhub, Tiingo, FMP), router and cache, dividend merge and analytics, lookup |  |
+| 0.4.0   | Accounts, ledger and lots, Fidelity and generic CSV import, reconciliation, received income                    |             |
+| 0.5.0   | Portfolios, watchlists, classifiers, screeners, the custom widget and dashboard editor                        |             |
+| 0.6.0   | Forecasting, strategies, backtests, Monte Carlo, strategy comparison                                          |             |
+| 0.7.0   | The TUI                                                                                                       |             |
+
+* Later
+- An MCP server generated from the command registry (mcp-glib).
+- A daemon owning refresh and alerts, with D-Bus transport for the same commands.
+- A cmacs subsystem linking =libticker-1.0.a=, and libreticker's LQL sources in the cmacs LQL REPL.
+- Provider plugins loaded with GModule.
+- Options and futures as new =TickerInstrument= subclasses.
+- Alerts (price, yield, allocation drift) delivered through receipt-print or podomation.

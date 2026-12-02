@@ -548,7 +548,7 @@ run_line(
 	GError      **error
 ){
 	g_auto(GStrv) words = ticker_command_line_split(line, NULL);
-	TickerCommandLine parse = { NULL, NULL };
+	TickerCommandLine parse = { NULL, NULL, NULL };
 	TickerCommandResult *result;
 
 	if (!ticker_command_line_parse(ticker_context_get_commands(fixture->context), (const gchar * const *)words,

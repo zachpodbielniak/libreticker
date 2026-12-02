@@ -43,6 +43,17 @@ libreticker history get VOO --from 2020-01-01 --to 2020-12-31 --format csv > voo
 libreticker help dividends list
 #+end_src
 
+* Help
+Commands come in groups named by their first word: =dividends list=, =dividends summary=, =dividends calendar= and =dividends ffo= are the =dividends= group. Help comes at three levels:
+
+| Typed                                                        | Shows                                                                          |
+|--------------------------------------------------------------+--------------------------------------------------------------------------------|
+| =libreticker --help=, =libreticker help=                     | the global options and every command, one line each                            |
+| =libreticker dividends=, =dividends --help=, =help dividends= | what the group is for, each of its commands with its summary and usage line, an example of each |
+| =libreticker dividends ffo --help=, =help dividends ffo=     | one command: its usage, description, every argument with its default, examples |
+
+A word after a group that is not one of its commands is an error naming the ones it has (=libreticker dividends foo=: "'dividends' has calendar, ffo, list, summary"), with exit status 2. The same help works on the TUI's =:= line (=:dividends=, =:help dividends=) and over D-Bus (=Run(['dividends'], ...)=).
+
 * Output
 Results go to stdout; warnings (such as a symbol no provider knows, while the others are shown) and errors go to stderr, so a pipeline only ever sees data.
 

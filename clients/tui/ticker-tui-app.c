@@ -502,7 +502,7 @@ ticker_tui_app_run_command(
 ){
 	g_auto(GStrv) words = NULL;
 	g_autoptr(GPtrArray) kept = NULL;
-	TickerCommandLine parse = { NULL, NULL };
+	TickerCommandLine parse = { NULL, NULL, NULL };
 	g_autoptr(GError) error = NULL;
 	gboolean confirmed = FALSE;
 	CommandRun *run;
@@ -571,9 +571,12 @@ ticker_tui_app_run_command(
 	}
 	if (parse.request == NULL) {
 		g_autofree gchar *help = parse.help_command != NULL ? ticker_command_line_help(parse.help_command) :
+			parse.help_group != NULL ?
+			ticker_command_line_group_help(ticker_context_get_commands(app->context), parse.help_group) :
 			ticker_command_line_overview(ticker_context_get_commands(app->context));
 
-		show_text(app, parse.help_command != NULL ? ticker_command_get_name(parse.help_command) : "Commands", help);
+		show_text(app, parse.help_command != NULL ? ticker_command_get_name(parse.help_command) :
+			parse.help_group != NULL ? parse.help_group : "Commands", help);
 		ticker_command_line_clear(&parse);
 		return;
 	}

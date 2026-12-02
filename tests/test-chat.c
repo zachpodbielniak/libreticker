@@ -917,7 +917,7 @@ test_delete_while_running(
 	g_autoptr(TickerChatSession) session = new_session(fixture, TICKER_CHAT_PERMISSION_READ);
 	g_autoptr(TickerCommandResult) result = NULL;
 	g_auto(GStrv) words = NULL;
-	TickerCommandLine parse = { NULL, NULL };
+	TickerCommandLine parse = { NULL, NULL, NULL };
 	TickerTestWait wait;
 	g_autofree gchar *line = g_strdup_printf("chat delete %" G_GINT64_FORMAT, session->id);
 
@@ -984,7 +984,7 @@ run_line(
 	GError      **error
 ){
 	g_auto(GStrv) words = ticker_command_line_split(line, NULL);
-	TickerCommandLine parse = { NULL, NULL };
+	TickerCommandLine parse = { NULL, NULL, NULL };
 	TickerCommandResult *result;
 
 	g_assert_nonnull(words);

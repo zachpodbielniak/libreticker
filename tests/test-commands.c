@@ -702,6 +702,88 @@ test_cli_help_text(
 	g_assert_nonnull(strstr(overview, "dividends list"));
 }
 
+/* a group's own help: "dividends", "dividends --help", "help dividends";
+ * a verb the group does not have names the ones it has */
+static void
+test_cli_group_help(
+	CommandFixture *fixture,
+	gconstpointer   data
+){
+	static const gchar *alone[] = { "dividends", NULL };
+	static const gchar *long_help[] = { "Dividends", "--help", NULL };
+	static const gchar *short_help[] = { "dividends", "-h", NULL };
+	static const gchar *help_word[] = { "help", "dividends", NULL };
+	static const gchar *bad_verb[] = { "dividends", "foo", "O", NULL };
+	static const gchar *help_bad_verb[] = { "help", "dividends", "foo", NULL };
+	static const gchar *not_group[] = { "divi", NULL };
+	static const gchar *dotted[] = { "dividends.", NULL };
+	const gchar * const *cases[] = { alone, long_help, short_help, help_word };
+	g_autoptr(GPtrArray) commands = NULL;
+	g_autoptr(GHashTable) groups = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *help = NULL;
+	TickerCommandLine parse;
+	GHashTableIter iter;
+	gpointer key;
+	guint i;
+
+	(void)data;
+	for (i = 0; i < G_N_ELEMENTS(cases); i++) {
+		g_assert_true(ticker_command_line_parse(fixture->registry, cases[i], "cli", &parse, &error));
+		g_assert_no_error(error);
+		g_assert_null(parse.request);
+		g_assert_null(parse.help_command);
+		g_assert_cmpstr(parse.help_group, ==, "dividends");
+		ticker_command_line_clear(&parse);
+		g_assert_null(parse.help_group);
+	}
+
+	/* what the help says: the purpose, every command with its usage, an
+	 * example of each, where to look next */
+	help = ticker_command_line_group_help(fixture->registry, "dividends");
+	g_assert_true(g_str_has_prefix(help, "Usage: libreticker dividends COMMAND [OPTIONS] [ARGUMENTS]\n\nDividends: "));
+	g_assert_nonnull(strstr(help, "\nCommands:\n  calendar "));
+	g_assert_nonnull(strstr(help, "\n  ffo                         REIT dividend coverage by FFO and AFFO, not EPS\n"));
+	g_assert_nonnull(strstr(help, "\n  libreticker dividends list [OPTIONS] SYMBOL\n"));
+	g_assert_nonnull(strstr(help, "\n  libreticker dividends summary [OPTIONS] SYMBOLS...\n"));
+	g_assert_nonnull(strstr(help, "\nExamples:\n  libreticker dividends calendar "));
+	g_assert_nonnull(strstr(help, "Run 'libreticker dividends COMMAND --help'"));
+	g_assert_null(ticker_command_line_group_help(fixture->registry, "nope"));
+
+	/* a verb the group lacks: the error lists the verbs it has */
+	g_assert_false(ticker_command_line_parse(fixture->registry, bad_verb, "cli", &parse, &error));
+	g_assert_cmpstr(error->message, ==, "'dividends foo O' is not a command: 'dividends' has calendar, ffo, list, "
+		"summary (see 'libreticker dividends --help')");
+	g_assert_cmpint(ticker_cli_exit_code(error), ==, TICKER_CLI_EXIT_USAGE);
+	g_clear_error(&error);
+	g_assert_false(ticker_command_line_parse(fixture->registry, help_bad_verb, "cli", &parse, &error));
+	g_assert_nonnull(strstr(error->message, "'dividends' has calendar, ffo, list, summary"));
+	g_clear_error(&error);
+
+	/* not a group: the plain error */
+	g_assert_false(ticker_command_line_parse(fixture->registry, not_group, "cli", &parse, &error));
+	g_assert_nonnull(strstr(error->message, "'divi' is not a command (see 'libreticker --help'"));
+	g_clear_error(&error);
+	g_assert_false(ticker_command_line_parse(fixture->registry, dotted, "cli", &parse, &error));
+	g_clear_error(&error);
+
+	/* every group of the real commands says what it is for */
+	commands = ticker_command_registry_list(fixture->registry);
+	groups = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+	for (i = 0; i < commands->len; i++)
+		g_hash_table_add(groups, ticker_command_dup_category(g_ptr_array_index(commands, i)));
+	g_hash_table_iter_init(&iter, groups);
+	while (g_hash_table_iter_next(&iter, &key, NULL)) {
+		g_autofree gchar *text = NULL;
+
+		if (strcmp(key, "test") == 0)
+			continue;
+		text = ticker_command_line_group_help(fixture->registry, key);
+		if (strstr(text, "]\n\nCommands:") != NULL)
+			g_error("the command group '%s' has no description in ticker-command-line.c", (const gchar *)key);
+	}
+}
+
 static void
 test_exit_codes(
 	void
@@ -936,6 +1018,7 @@ main(
 	g_test_add_func("/command/format-width", test_format_width);
 	ADD("/cli/parse", test_cli_parse);
 	ADD("/cli/help", test_cli_help_text);
+	ADD("/cli/group-help", test_cli_group_help);
 	g_test_add_func("/cli/exit-codes", test_exit_codes);
 	g_test_add_func("/docs/reference-current", test_reference_current);
 

@@ -413,6 +413,11 @@ test_command_line(
 	g_clear_pointer(&text, g_free);
 	text = frame(fixture->app, 120, 40);
 	g_assert_nonnull(strstr(text, "Usage: libreticker quote get"));
+	ticker_tui_app_run_command(fixture->app, "dividends");
+	g_assert_cmpstr(ticker_tui_app_get_page(fixture->app), ==, "result");
+	g_clear_pointer(&text, g_free);
+	text = frame(fixture->app, 120, 40);
+	g_assert_nonnull(strstr(text, "Usage: libreticker dividends COMMAND"));
 
 	/* mistakes go to the status line */
 	ticker_tui_app_run_command(fixture->app, "nonsense words");

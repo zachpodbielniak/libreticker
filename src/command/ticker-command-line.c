@@ -135,6 +135,109 @@ option_names(
 	return g_string_free(out, FALSE);
 }
 
+/* ---------------------------------------------------------------------------
+ * Groups: the first word of the commands ("dividends" of dividends.list)
+ * ------------------------------------------------------------------------- */
+
+/* what each group is for, shown above its commands */
+static const struct
+{
+	const gchar *group;
+	const gchar *about;
+} group_about[] = {
+	{ "account", "Brokerage accounts: add, change, list and close them. Their transactions come from 'import' and 'transaction'." },
+	{ "alert", "Alerts on prices, moves, yields, ex-dividend days and portfolio drift; 'alert check' runs them (libretickerd does it on a schedule)." },
+	{ "chat", "Chat with a CLI agent (Claude Code, Codex, OpenCode, ...) that can look things up and act in libreticker through its MCP server, within the session's permission." },
+	{ "command", "The command system itself: every command, its parameters and their JSON schema, as clients and agents see them." },
+	{ "config", "The configuration in effect (config.yaml), with its defaults." },
+	{ "dashboard", "Dashboards: widgets laid out on a grid, shown in the GTK and TUI clients or rendered here as text." },
+	{ "dividends", "Dividends: a symbol's payment history, what it says (growth, streaks, yield, payout ratio), the payments to expect, and for REITs the payout over FFO and AFFO instead of EPS." },
+	{ "docs", "Reference documentation generated from the commands." },
+	{ "forecast", "Forecasts of a metric (price, dividend, EPS, ...) from its history." },
+	{ "fundamentals", "Fundamental metrics of a symbol: P/E, EPS, yield, payout ratio, market cap, ..." },
+	{ "future", "Futures: the contract catalog and a contract's quote, multiplier and expiry." },
+	{ "gains", "Realized gains from the accounts' sales." },
+	{ "history", "Daily price history." },
+	{ "holdings", "What the accounts hold now, valued." },
+	{ "import", "Import broker exports (Fidelity CSV, ...) into accounts." },
+	{ "income", "Dividend and interest income received, by period." },
+	{ "lots", "Tax lots of the accounts' holdings." },
+	{ "metric", "A reported metric's history (SEC filings: EPS, revenue, net income, ...)." },
+	{ "option", "Options: chains, quotes, pricing (Black-Scholes-Merton, binomial) and implied volatility." },
+	{ "plugin", "Provider plugins: which are loaded and where they are looked for." },
+	{ "portfolio", "Portfolios: target allocations over accounts, their drift and the trades that rebalance them." },
+	{ "profile", "A symbol's profile: name, kind, exchange, sector, industry." },
+	{ "provider", "Market data providers and what each can supply." },
+	{ "query", "LQL queries over libreticker's data." },
+	{ "quote", "Latest quotes." },
+	{ "screen", "Screens: saved LQL queries that pick symbols." },
+	{ "search", "Find symbols by name or ticker." },
+	{ "splits", "Stock splits of a symbol." },
+	{ "strategy", "Investment strategies: allocations to compare, backtest and project (Monte Carlo)." },
+	{ "tag", "Tags on symbols, for selecting them in queries and screens (tag: \"reit\")." },
+	{ "theme", "Colour themes of the GTK and TUI clients." },
+	{ "transaction", "The transactions of an account: add, change and list them." },
+	{ "version", "libreticker's version." },
+	{ "watchlist", "Watchlists: named lists of symbols." },
+	{ "widget", "Widgets: an LQL query and how to show its result, the pieces of dashboards." },
+};
+
+/* the commands of @group, sorted by name; empty when it has none */
+static GPtrArray *
+group_commands(
+	TickerCommandRegistry *registry,
+	const gchar           *group
+){
+	g_autoptr(GPtrArray) all = NULL;
+	g_autofree gchar *prefix = NULL;
+	GPtrArray *found;
+	guint i;
+
+	prefix = g_strdelimit(g_strdup_printf("%s.", group), "-", '_');
+	all = ticker_command_registry_list(registry);
+	found = g_ptr_array_new_with_free_func(g_object_unref);
+	for (i = 0; i < all->len; i++)
+		if (g_str_has_prefix(ticker_command_get_name(g_ptr_array_index(all, i)), prefix))
+			g_ptr_array_add(found, g_object_ref(g_ptr_array_index(all, i)));
+	return found;
+}
+
+/* @word as a group name if commands start with it, else NULL */
+static gchar *
+find_group(
+	TickerCommandRegistry *registry,
+	const gchar           *word
+){
+	g_autoptr(GPtrArray) commands = NULL;
+	g_autofree gchar *lower = NULL;
+
+	if (word == NULL || *word == '\0' || *word == '-' || strchr(word, '.') != NULL)
+		return NULL;
+	lower = g_strdelimit(g_ascii_strdown(word, -1), "-", '_');
+	commands = group_commands(registry, lower);
+	return commands->len > 0 ? g_steal_pointer(&lower) : NULL;
+}
+
+/* the words after a group's name: "verb verb ..." for an error */
+static gchar *
+group_verbs(
+	TickerCommandRegistry *registry,
+	const gchar           *group
+){
+	g_autoptr(GPtrArray) commands = NULL;
+	GString *out;
+	guint i;
+
+	commands = group_commands(registry, group);
+	out = g_string_new(NULL);
+	for (i = 0; i < commands->len; i++) {
+		const gchar *name = ticker_command_get_name(g_ptr_array_index(commands, i));
+
+		g_string_append_printf(out, "%s%s", i > 0 ? ", " : "", name + strlen(group) + 1);
+	}
+	return g_string_free(out, FALSE);
+}
+
 /**
  * ticker_command_line_parse:
  * @registry: the commands
@@ -163,27 +266,59 @@ ticker_command_line_parse(
 
 	parse->request = NULL;
 	parse->help_command = NULL;
+	parse->help_group = NULL;
 	if (words == NULL || words[0] == NULL)
 		return TRUE;
 
-	/* "help [COMMAND WORDS]" */
+	/* "help [COMMAND WORDS]", "help GROUP" */
 	if (strcmp(words[0], "help") == 0) {
+		g_autofree gchar *group = NULL;
+
 		if (words[1] == NULL)
 			return TRUE;
 		command = ticker_command_registry_resolve_words(registry, words + 1, &consumed);
-		if (command == NULL) {
+		if (command != NULL) {
+			parse->help_command = g_object_ref(command);
+			return TRUE;
+		}
+		group = find_group(registry, words[1]);
+		if (group != NULL && words[2] == NULL) {
+			parse->help_group = g_steal_pointer(&group);
+			return TRUE;
+		}
+		if (group != NULL) {
+			g_autofree gchar *verbs = group_verbs(registry, group);
+
 			g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
-				"there is no command '%s' (see 'libreticker --help')", words[1]);
+				"'%s %s' is not a command: '%s' has %s (see 'libreticker %s --help')",
+				words[1], words[2], words[1], verbs, words[1]);
 			return FALSE;
 		}
-		parse->help_command = g_object_ref(command);
-		return TRUE;
+		g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+			"there is no command '%s' (see 'libreticker --help')", words[1]);
+		return FALSE;
 	}
 
 	command = ticker_command_registry_resolve_words(registry, words, &consumed);
 	if (command == NULL) {
 		g_autofree gchar *typed = g_strjoinv(" ", (gchar **)words);
+		g_autofree gchar *group = find_group(registry, words[0]);
 
+		/* a group alone, or asking for its help: what it has */
+		if (group != NULL && (words[1] == NULL || strcmp(words[1], "--help") == 0 ||
+		    strcmp(words[1], "-h") == 0)) {
+			parse->help_group = g_steal_pointer(&group);
+			return TRUE;
+		}
+		/* a group with a verb it does not have */
+		if (group != NULL) {
+			g_autofree gchar *verbs = group_verbs(registry, group);
+
+			g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+				"'%s' is not a command: '%s' has %s (see 'libreticker %s --help')",
+				typed, words[0], verbs, words[0]);
+			return FALSE;
+		}
 		g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
 			"'%s' is not a command (see 'libreticker --help' or 'libreticker command list')",
 			typed);
@@ -278,6 +413,7 @@ ticker_command_line_clear(
 ){
 	g_clear_pointer(&parse->request, ticker_command_request_unref);
 	g_clear_object(&parse->help_command);
+	g_clear_pointer(&parse->help_group, g_free);
 }
 
 /* a default value as help shows it, or NULL */
@@ -329,28 +465,20 @@ append_help_line(
 	g_string_append_printf(out, "  %s\n", right);
 }
 
-/**
- * ticker_command_line_help:
- * @command: a command
- *
- * Returns: (transfer full): the help of `libreticker <command> --help`
- */
-gchar *
-ticker_command_line_help(
+/* "libreticker WORDS [OPTIONS] POSITIONAL..." for @command: options first,
+ * then the positional parameters, optional ones in brackets */
+static gchar *
+command_usage(
 	TickerCommand *command
 ){
 	g_autofree gchar *words = NULL;
-	g_autoptr(GString) usage = NULL;
 	GPtrArray *params;
-	GString *out;
-	const gchar * const *examples;
+	GString *usage;
 	gboolean any_option;
 	guint i;
 
 	words = g_strdelimit(g_strdup(ticker_command_get_name(command)), ".", ' ');
 	params = ticker_command_get_params(command);
-
-	/* usage: options first, then the positional parameters */
 	usage = g_string_new(NULL);
 	g_string_append_printf(usage, "libreticker %s", words);
 	any_option = FALSE;
@@ -370,9 +498,100 @@ ticker_command_line_help(
 		g_string_append_printf(usage, (flags & TICKER_PARAM_FLAG_REQUIRED) ? " %s%s" : " [%s%s]",
 			upper, G_PARAM_SPEC_VALUE_TYPE(pspec) == G_TYPE_STRV ? "..." : "");
 	}
+	return g_string_free(usage, FALSE);
+}
+
+#define GLOBAL_OPTIONS_HELP \
+	"\nGlobal options (before the command): --format text|yaml|json|csv, --database FILE,\n" \
+	"--config FILE, --demo, --no-demo, --yes, --quiet. See 'libreticker --help'.\n"
+
+/**
+ * ticker_command_line_group_help:
+ * @registry: the commands
+ * @group: a group: the first word of its commands ("dividends")
+ *
+ * The help of `libreticker GROUP` (or `GROUP --help`, `help GROUP`): what
+ * the group is for, each of its commands with its summary and usage, an
+ * example of each, and where to look next.
+ *
+ * Returns: (transfer full) (nullable): the help, or %NULL when no command
+ *   is in @group
+ */
+gchar *
+ticker_command_line_group_help(
+	TickerCommandRegistry *registry,
+	const gchar           *group
+){
+	g_autoptr(GPtrArray) commands = NULL;
+	g_autofree gchar *words = NULL;
+	GString *out;
+	guint i;
+
+	g_return_val_if_fail(TICKER_IS_COMMAND_REGISTRY(registry), NULL);
+	g_return_val_if_fail(group != NULL, NULL);
+
+	commands = group_commands(registry, group);
+	if (commands->len == 0)
+		return NULL;
+	words = g_strdelimit(g_strdup(group), "_", '-');
+
+	/* what it is for */
+	out = g_string_new(NULL);
+	g_string_append_printf(out, "Usage: libreticker %s COMMAND [OPTIONS] [ARGUMENTS]\n", words);
+	for (i = 0; i < G_N_ELEMENTS(group_about); i++)
+		if (strcmp(group_about[i].group, group) == 0)
+			g_string_append_printf(out, "\n%s\n", group_about[i].about);
+
+	/* each command: its summary, then how it is typed */
+	g_string_append(out, "\nCommands:\n");
+	for (i = 0; i < commands->len; i++) {
+		TickerCommand *command = g_ptr_array_index(commands, i);
+
+		append_help_line(out, ticker_command_get_name(command) + strlen(group) + 1,
+			ticker_command_get_summary(command));
+	}
+	g_string_append(out, "\nUsage of each:\n");
+	for (i = 0; i < commands->len; i++) {
+		g_autofree gchar *usage = command_usage(g_ptr_array_index(commands, i));
+
+		g_string_append_printf(out, "  %s\n", usage);
+	}
+
+	/* the first example of each */
+	g_string_append(out, "\nExamples:\n");
+	for (i = 0; i < commands->len; i++) {
+		const gchar * const *examples = ticker_command_get_examples(g_ptr_array_index(commands, i));
+
+		if (examples[0] != NULL)
+			g_string_append_printf(out, "  %s\n", examples[0]);
+	}
+	g_string_append_printf(out,
+		"\nRun 'libreticker %s COMMAND --help' for a command's arguments, defaults and more examples.\n", words);
+	g_string_append(out, GLOBAL_OPTIONS_HELP);
+	return g_string_free(out, FALSE);
+}
+
+/**
+ * ticker_command_line_help:
+ * @command: a command
+ *
+ * Returns: (transfer full): the help of `libreticker <command> --help`
+ */
+gchar *
+ticker_command_line_help(
+	TickerCommand *command
+){
+	g_autofree gchar *usage = NULL;
+	GPtrArray *params;
+	GString *out;
+	const gchar * const *examples;
+	guint i;
+
+	params = ticker_command_get_params(command);
+	usage = command_usage(command);
 
 	out = g_string_new(NULL);
-	g_string_append_printf(out, "Usage: %s\n\n%s\n", usage->str, ticker_command_get_summary(command));
+	g_string_append_printf(out, "Usage: %s\n\n%s\n", usage, ticker_command_get_summary(command));
 	if (ticker_command_get_description(command) != NULL)
 		g_string_append_printf(out, "\n%s\n", ticker_command_get_description(command));
 
@@ -415,9 +634,7 @@ ticker_command_line_help(
 		for (i = 0; examples[i] != NULL; i++)
 			g_string_append_printf(out, "  %s\n", examples[i]);
 	}
-	g_string_append(out,
-		"\nGlobal options (before the command): --format text|yaml|json|csv, --database FILE,\n"
-		"--config FILE, --demo, --no-demo, --yes, --quiet. See 'libreticker --help'.\n");
+	g_string_append(out, GLOBAL_OPTIONS_HELP);
 	return g_string_free(out, FALSE);
 }
 
@@ -444,7 +661,8 @@ ticker_command_line_overview(
 		append_help_line(out, words, ticker_command_get_summary(command));
 	}
 	g_string_append(out,
-		"\nRun 'libreticker COMMAND --help' for a command's arguments and examples.\n"
+		"\nRun 'libreticker GROUP' (e.g. 'libreticker dividends') for what a group of commands does,\n"
+		"and 'libreticker COMMAND --help' for a command's arguments and examples.\n"
 		"\nExamples:\n"
 		"  libreticker quote get SCHD O KO\n"
 		"  libreticker dividends list O --from -2y\n"

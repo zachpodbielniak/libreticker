@@ -93,7 +93,7 @@ run_line(
 	GError      **error
 ){
 	g_auto(GStrv) words = ticker_command_line_split(line, NULL);
-	TickerCommandLine parse = { NULL, NULL };
+	TickerCommandLine parse = { NULL, NULL, NULL };
 	TickerCommandResult *result;
 
 	g_assert_nonnull(words);

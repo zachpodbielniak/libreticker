@@ -43,6 +43,7 @@ Any libreticker command, typed as after =libreticker= on the command line -- the
 :portfolio drift Bridge
 :strategy compare 30-30-30-10 sp500 --target-income 40000
 :help                          every command
+:dividends                     a group of commands: what each does, how to type it
 :help quote get                one command's arguments and examples
 :watchlist delete Old --yes    --yes confirms what cannot be undone
 #+end_example

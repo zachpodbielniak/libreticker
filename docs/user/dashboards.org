@@ -9,6 +9,7 @@ The same widgets run everywhere: the GTK client draws them as cards, the CLI pri
 * Built-in dashboards
 | Dashboard    | Id           | Parameters | Shows                                                                               |
 |--------------+--------------+------------+-------------------------------------------------------------------------------------|
+| Accounts     | =accounts=   | =account=  | your holdings' value, cost and gain, income received over the last year, every holding, allocation, income by month, recent activity |
 | Market       | =overview=   | =symbols=  | market pulse, a quote, today's movers, the watchlist, yields, one-year performance, sparklines |
 | Income       | =income=     | =symbols=  | trailing-twelve-month dividends, yields, dividends per share by month, the next three months (announced and projected), recent payments, each payer's record (years of increases, last cut, growth, Chowder), growth rates, dividends by year |
 | Instrument   | =instrument= | =symbol=   | one symbol: quote, valuation, two-year price, price forecast, its dividend record, dividends by year, payment history, EPS, drawdown |
@@ -21,6 +22,7 @@ The same widgets run everywhere: the GTK client draws them as cards, the CLI pri
 | Group          | Widgets                                                                       |
 |----------------+-------------------------------------------------------------------------------|
 | =market.*=     | =pulse=, =movers=, =watchlist=, =performance=, =yields=, =sparklines=         |
+| =accounts.*=   | =summary=, =income_summary=, =holdings=, =allocation=, =income_monthly=, =activity= |
 | =income.*=     | =summary=, =monthly=, =upcoming=, =calendar=, =streaks=, =growth=, =growth_rate= |
 | =instrument.*= | =quote=, =valuation=, =price=, =forecast=, =dividend_record=, =dividends=, =payments=, =eps=, =drawdown= |
 

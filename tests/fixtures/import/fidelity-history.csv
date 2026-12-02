@@ -1,0 +1,26 @@
+﻿
+
+Run Date,Account,Account Number,Action,Symbol,Description,Type,Price ($),Quantity,Commission ($),Fees ($),Accrued Interest ($),Amount ($),Cash Balance ($),Settlement Date
+12/02/2026,Individual,X12345678," YOU BOUGHT REALTY INCOME CORP (O) (Cash)",O,REALTY INCOME CORP,Cash,57.31,10,,,,-573.10,,12/03/2026
+11/28/2026,Individual,X12345678,PENDING: YOU BOUGHT SCHWAB US DIVIDEND EQUITY ETF (SCHD),SCHD,SCHWAB US DIVIDEND EQUITY ETF,Cash,27.25,5,,,,-136.25,,Processing
+11/27/2026,Individual,X12345678," REINVESTMENT REALTY INCOME CORP (O) (Cash)",O,REALTY INCOME CORP,Cash,57.02,0.471,,,,-26.86,,
+11/27/2026,Individual,X12345678," DIVIDEND RECEIVED REALTY INCOME CORP (O) (Cash)",O,REALTY INCOME CORP,Cash,,0.000,,,,26.86,,
+11/20/2026,Individual,X12345678," DIVIDEND RECEIVED FIDELITY GOVERNMENT MONEY MARKET (SPAXX) (Cash)",SPAXX,FIDELITY GOVERNMENT MONEY MARKET,Cash,,0.000,,,,3.10,,
+11/20/2026,Individual,X12345678," REINVESTMENT FIDELITY GOVERNMENT MONEY MARKET (SPAXX) (Cash)",SPAXX,FIDELITY GOVERNMENT MONEY MARKET,Cash,1.00,3.1,,,,-3.10,,
+11/15/2026,Individual,X12345678," YOU SOLD COCA-COLA CO (KO) (Cash)",KO,COCA-COLA CO,Cash,70.00,-5,0.00,0.03,,349.97,,11/18/2026
+11/14/2026,Individual,X12345678," YOU SOLD CALL (KO) COCA-COLA CO DEC 18 26 $75 (100 SHS) (Margin)"," -KO261218C75",CALL (KO) COCA-COLA CO,Margin,0.50,-1,0.65,0.02,,49.33,,11/15/2026
+10/01/2026,Individual,X12345678," DIVIDEND RECEIVED COCA-COLA CO (KO) (Cash)",KO,COCA-COLA CO,Cash,,0.000,,,,10.60,,
+10/01/2026,Individual,X12345678," DIVIDEND RECEIVED COCA-COLA CO (KO) (Cash)",KO,COCA-COLA CO,Cash,,0.000,,,,10.60,,
+09/15/2026,Individual,X12345678," FOREIGN TAX PAID ROYAL BANK OF CANADA (RY) (Cash)",RY,"ROYAL BANK, OF CANADA",Cash,,0.000,,,,-1.23,,
+08/01/2026,Individual,X12345678,"SOMETHING NEW FROM FIDELITY ""QUOTED""",,"A description
+with a line break",Cash,,0.000,,,,5.00,,
+06/10/2026,Individual,X12345678," STOCK SPLIT ACME CORP (ACME)",ACME,ACME CORP,Cash,,10,,,,0.00,,
+03/02/2026,Individual,X12345678," YOU BOUGHT ACME CORP (ACME) (Cash)",ACME,ACME CORP,Cash,100.00,10,0,0,,"-1,000.00",,03/03/2026
+02/02/2026,Individual,X12345678," YOU BOUGHT COCA-COLA CO (KO) (Cash)",KO,COCA-COLA CO,Cash,60.00,20,,,,-1200.00,,02/03/2026
+01/15/2026,Individual,X12345678,Electronic Funds Transfer Received (Cash),,No Description,Cash,,0.000,,,,5000.00,,
+01/05/2026,ROTH IRA,Y87654321," TRANSFERRED FROM VS Z12-345678-1 (SCHD) (Cash)",SCHD,SCHWAB US DIVIDEND EQUITY ETF,Cash,,40,,,,,,
+01/05/2026,ROTH IRA,Y87654321," DIVIDEND RECEIVED SCHWAB US DIVIDEND EQUITY ETF (SCHD) (Cash)",SCHD,SCHWAB US DIVIDEND EQUITY ETF,Cash,,0.000,,,,(12.50),,
+
+"The data and information in this spreadsheet is provided to you solely for your use and is not for distribution. The spreadsheet is provided for informational purposes only, and is not intended to provide advice, nor should it be construed as an offer to sell, a solicitation of an offer to buy or a recommendation for any security."
+"Brokerage services are provided by Fidelity Brokerage Services LLC (FBS), 900 Salem Street, Smithfield, RI 02917. Custody and other services provided by National Financial Services LLC (NFS). Both are Fidelity Investment companies and members SIPC, NYSE."
+"Date downloaded 12/02/2026 10:00 am"

@@ -28,5 +28,18 @@ Migration 1, the market data cache:
 | =metric_points= | symbol, metric, period_end, fiscal_period | reported metric histories                  |
 | =fetches=       | symbol, capability                     | when each kind of data was last fetched       |
 
+Migration 2, the dividend merge: =dividend_notes= (symbol, note) holds the disagreements the last merge of a symbol's dividends found. A symbol's dividends are replaced as a whole when fetched (=ticker_store_replace_dividends()=).
+
+Migration 3, accounts:
+
+| Table               | Key                          | Holds                                                     |
+|---------------------+------------------------------+-----------------------------------------------------------|
+| =accounts=          | id (name unique)             | accounts                                                  |
+| =transactions=      | id; unique (account_id, fingerprint) | every transaction; amounts as millionths          |
+| =imports=           | id                           | each import: format, file, counts                         |
+| =holdings_reported= | account_id, day, symbol      | the holdings a broker's positions export reported         |
+
+Every amount, price and quantity is an INTEGER of millionths (=TickerDecimal=). Holdings, lots, cash and income are never stored: the ledger works them out from =transactions=.
+
 * Adding a migration
 Append a new =OrmMigration= with the next version to the list in =ticker-store.c=; never edit a released one (orm-glib records each migration's checksum and refuses a changed history). A new required column needs a default or a backfill for existing rows. Test both a fresh database and one created by the previous version.

@@ -75,6 +75,8 @@ ensure_page(
 		page = GTK_WIDGET(ticker_gtk_dashboard_page_new(self->context, dashboard, self->theme));
 	} else if (strcmp(name, "widgets") == 0) {
 		page = GTK_WIDGET(ticker_gtk_gallery_page_new(self->context, self->theme));
+	} else if (strcmp(name, "import") == 0) {
+		page = ticker_gtk_import_page_new(self->context);
 	} else if (strcmp(name, "lookup") == 0) {
 		page = ticker_gtk_lookup_page_new(self->context);
 	} else if (strcmp(name, "query") == 0) {
@@ -104,6 +106,8 @@ page_title(
 		return g_strdup("Widgets");
 	if (strcmp(name, "lookup") == 0)
 		return g_strdup("Lookup");
+	if (strcmp(name, "import") == 0)
+		return g_strdup("Import");
 	if (strcmp(name, "query") == 0)
 		return g_strdup("Query");
 	return g_strdup("Appearance");
@@ -252,6 +256,8 @@ fill_sidebar(
 	add_entry(self->sidebar, "view-app-grid-symbolic", "Widgets", "widgets");
 	add_entry(self->sidebar, "system-search-symbolic", "Lookup", "lookup");
 	add_entry(self->sidebar, "utilities-terminal-symbolic", "Query", "query");
+	add_section(self->sidebar, "ACCOUNTS");
+	add_entry(self->sidebar, "document-open-symbolic", "Import", "import");
 	add_section(self->sidebar, "SETTINGS");
 	add_entry(self->sidebar, "applications-graphics-symbolic", "Appearance", "appearance");
 }
@@ -621,6 +627,7 @@ open_palette(
 	}
 	palette_add(palette, "view-app-grid-symbolic", "Widgets", "Page", "widgets");
 	palette_add(palette, "system-search-symbolic", "Lookup", "Page", "lookup");
+	palette_add(palette, "document-open-symbolic", "Import", "Page", "import");
 	palette_add(palette, "utilities-terminal-symbolic", "Query", "Page", "query");
 	palette_add(palette, "applications-graphics-symbolic", "Appearance", "Page", "appearance");
 	widgets = ticker_context_list_widgets(self->context);
@@ -936,10 +943,30 @@ ticker_gtk_window_count_loading(
 	while (g_hash_table_iter_next(&iter, &name, &page)) {
 		if (g_strcmp0(name, "lookup") == 0)
 			count += ticker_gtk_lookup_page_is_busy(page) ? 1 : 0;
+		else if (g_strcmp0(name, "import") == 0)
+			count += ticker_gtk_import_page_is_busy(page) ? 1 : 0;
 		else if (TICKER_GTK_IS_DASHBOARD_PAGE(page))
 			count += ticker_gtk_dashboard_page_count_loading(TICKER_GTK_DASHBOARD_PAGE(page));
 	}
 	return count;
+}
+
+/**
+ * ticker_gtk_window_import:
+ * @self: the window
+ * @path: a broker's export
+ *
+ * Opens the Import page showing what importing @path would do (--import).
+ */
+void
+ticker_gtk_window_import(
+	TickerGtkWindow *self,
+	const gchar     *path
+){
+	g_return_if_fail(TICKER_GTK_IS_WINDOW(self));
+
+	if (ticker_gtk_window_show_page(self, "import"))
+		ticker_gtk_import_page_open(g_hash_table_lookup(self->pages, "import"), path);
 }
 
 /**

@@ -107,6 +107,29 @@ dividend_calendar $symbols, to: "+6m"
 | summarize expected = sum(adjusted), by: {month = start_of_month(pay_date)}
 #+end_src
 
+** =accounts=
+Every account: =account= (its name), =id=, =broker=, =number= (its last four characters only), =type=, =cost_method=, =currency=, =opened=, =closed=.
+
+** =transactions=
+The transactions of an account (an argument or =account:=; every account without one), between =from= and =to=, of one =kind= if given: =id=, =date=, =account=, =kind=, =symbol=, =quantity= (+ in, - out), =price=, =amount= (+ in, - out), =fees=, =settled=, =description=.
+#+begin_src lql
+transactions "Individual", from: "2026-01-01", kind: "buy"
+| summarize invested = -sum(amount), by: symbol
+#+end_src
+
+** =holdings=
+What an account (or every account) holds, as of =as_of= (today by default), valued at the latest prices unless =value: FALSE=: =account=, =symbol=, =quantity=, =cost=, =average_cost=, =price=, =value=, =gain=, =gain_pct=, =day_change=, =weight= (percent of the value), =income=, =realized=, =first_acquired=, =basis_known=. See [[file:../user/accounts.org][accounts]].
+
+** =income=
+The income received -- dividends, interest, capital gain distributions -- with the columns of =transactions=.
+#+begin_src lql
+income from: "-1y"
+| summarize received = sum(amount), by: {month = start_of_month(date)}
+| chart bar, x: month, y: received
+#+end_src
+
+An account argument is a name, number, its last four digits or id; =""= (a dashboard's default) is every account.
+
 * Null values
 A statistic that cannot be computed is null, and a comparison with null is never true: =filter growth_5y != null= keeps nothing. Use =is_not_null(growth_5y)= or =coalesce(growth_5y, 0)=.
 

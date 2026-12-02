@@ -359,6 +359,23 @@ test_builtin_widgets_run(
 	guint i;
 
 	(void)data;
+	/* the account widgets need accounts: import the Fidelity fixture */
+	{
+		g_autofree gchar *path = ticker_test_fixture_path("import", "fidelity-history.csv", NULL);
+		g_autoptr(TickerFidelityHistoryImporter) importer = ticker_fidelity_history_importer_new();
+		g_autoptr(GBytes) data_bytes = NULL;
+		g_autoptr(TickerImportBatch) batch = NULL;
+		g_autoptr(TickerImportReport) report = NULL;
+		g_autoptr(GError) error = NULL;
+		gchar *contents;
+		gsize length;
+
+		g_assert_true(g_file_get_contents(path, &contents, &length, NULL));
+		data_bytes = g_bytes_new_take(contents, length);
+		batch = ticker_importer_parse(TICKER_IMPORTER(importer), data_bytes, &error);
+		report = ticker_ledger_import(ticker_context_get_ledger(fixture->context), batch, NULL, path, FALSE, &error);
+		g_assert_no_error(error);
+	}
 	widgets = ticker_context_list_widgets(fixture->context);
 	g_assert_cmpuint(widgets->len, >=, 19);
 	for (i = 0; i < widgets->len; i++) {
@@ -393,7 +410,7 @@ test_builtin_dashboards(
 
 	(void)data;
 	dashboards = ticker_context_list_dashboards(fixture->context);
-	g_assert_cmpuint(dashboards->len, ==, 3);
+	g_assert_cmpuint(dashboards->len, ==, 4);   /* market, accounts, income, instrument */
 	for (i = 0; i < dashboards->len; i++) {
 		TickerDashboard *dashboard = g_ptr_array_index(dashboards, i);
 

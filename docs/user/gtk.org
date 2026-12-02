@@ -52,6 +52,9 @@ Every widget, built in or yours, running with its own defaults: the place to fin
 * The Lookup page
 Type a ticker or part of a name: after a short pause every provider that can search is asked and the results merged (ticker, name, kind, exchange). Enter opens the first result, a click any of them, in the Instrument dashboard. =libreticker-gtk --search "realty income"= opens it searching.
 
+* Import
+The *Import* page (under ACCOUNTS) reads a broker's export: choose the file, optionally a format and an account, and it shows what importing would do -- rows, new transactions, ones already imported, rows left out, holdings reported, accounts to create -- with every warning. Nothing is written until Import. =libreticker-gtk --import FILE= opens it on a file. See [[file:importing.org][importing]]; the *Accounts* dashboard then shows the result.
+
 * The Query page
 An editor for LQL over libreticker's data ([[file:../reference/lql.org][the sources]]). =Ctrl+Enter= or Run runs it; a query ending in a =chart= stage is drawn, any other result is a table. A running query is cancelled when a new one starts. A widget's copied query runs here once its parameters (=$symbols=) are replaced by values.
 
@@ -64,8 +67,9 @@ The theme applies to the whole window and every chart at once and is remembered 
 * Options
 | Option                    | Effect                                                                      |
 |---------------------------+-----------------------------------------------------------------------------|
-| =--page PAGE=             | open =dashboard:ID=, =lookup=, =widgets=, =query= or =appearance= first    |
+| =--page PAGE=             | open =dashboard:ID=, =lookup=, =import=, =widgets=, =query= or =appearance= first |
 | =--search TEXT=           | open the Lookup page searching for =TEXT=                                   |
+| =--import FILE=           | open the Import page on =FILE= (what importing it would do)                |
 | =--param NAME=VALUE=      | set a parameter of the dashboard opened (repeatable)                        |
 | =--theme NAME=            | use this theme (not remembered)                                             |
 | =--database FILE=         | use this database                                                           |

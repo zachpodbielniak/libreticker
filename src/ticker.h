@@ -41,6 +41,9 @@
 #include "providers/ticker-tiingo-provider.h"
 #include "providers/ticker-fmp-provider.h"
 #include "dividend/ticker-dividends.h"
+#include "ledger/ticker-ledger-types.h"
+#include "import/ticker-importer.h"
+#include "ledger/ticker-ledger.h"
 
 #include "store/ticker-store.h"
 

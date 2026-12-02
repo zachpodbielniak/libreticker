@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: accounts.income_summary
+title: "Income received, last twelve months"
+description: "Dividends, interest and distributions paid into the account (or every account) over the last year."
+kind: stat
+size: [2, 1]
+params:
+  account:
+    default: ""
+    description: "The account (empty: every account)"
+formats:
+  received: money
+  per_month: money
+query: |
+  income $account, from: "-1y"
+  | summarize received = sum(amount), payments = count(), per_month = round(sum(amount) / 12, 2)

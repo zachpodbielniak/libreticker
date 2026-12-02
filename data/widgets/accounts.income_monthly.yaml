@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: accounts.income_monthly
+title: "Income received, by month"
+description: "What was paid into the account (or every account) each month, by security."
+kind: chart
+size: [2, 2]
+params:
+  account:
+    default: ""
+    description: "The account (empty: every account)"
+query: |
+  income $account, from: "-2y"
+  | summarize received = sum(amount), by: {month = start_of_month(date), symbol = coalesce(symbol, "cash")}
+  | sort month
+  | chart stacked_bar, x: month, y: received, by: symbol, y_label: "received"

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: accounts.holdings
+title: "Holdings"
+description: "Every holding with its cost, value at the latest price, gain, weight and the income it has paid."
+kind: table
+size: [4, 2]
+params:
+  account:
+    default: ""
+    description: "The account (empty: every account)"
+formats:
+  cost: money
+  price: money
+  value: money
+  gain: money
+  gain_pct: percent
+  weight: percent
+  income: money
+query: |
+  holdings $account
+  | fields account, symbol, quantity, cost, price, value, gain, gain_pct, weight, income
+  | sort value DESC

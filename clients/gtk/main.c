@@ -50,15 +50,18 @@ static gchar *opt_screenshot = NULL;
 static gchar *opt_size = NULL;
 static gchar **opt_params = NULL;
 static gchar *opt_search = NULL;
+static gchar *opt_import = NULL;
 
 static GOptionEntry option_entries[] = {
 	{ "version", 'V', 0, G_OPTION_ARG_NONE, &opt_version, "Print the version and exit", NULL },
 	{ "license", 0, 0, G_OPTION_ARG_NONE, &opt_license, "Print the license (AGPL-3.0-or-later) and exit", NULL },
 	{ "page", 0, 0, G_OPTION_ARG_STRING, &opt_page,
-	  "Open this page: dashboard:ID, lookup, widgets, query or appearance", "PAGE" },
+	  "Open this page: dashboard:ID, lookup, import, widgets, query or appearance", "PAGE" },
 	{ "param", 0, 0, G_OPTION_ARG_STRING_ARRAY, &opt_params,
 	  "Set a parameter of the dashboard opened (repeatable)", "NAME=VALUE" },
 	{ "search", 0, 0, G_OPTION_ARG_STRING, &opt_search, "Open the Lookup page searching for this", "TEXT" },
+	{ "import", 0, 0, G_OPTION_ARG_FILENAME, &opt_import,
+	  "Open the Import page showing what importing this file would do", "FILE" },
 	{ "theme", 0, 0, G_OPTION_ARG_STRING, &opt_theme, "Use this colour theme", "NAME" },
 	{ "database", 0, 0, G_OPTION_ARG_FILENAME, &opt_database, "Use this database", "FILE" },
 	{ "config", 0, 0, G_OPTION_ARG_FILENAME, &opt_config, "Read this configuration file", "FILE" },
@@ -211,6 +214,8 @@ on_activate(
 	gtk_window_set_focus(GTK_WINDOW(app->window), NULL);
 	if (opt_search != NULL)
 		ticker_gtk_window_lookup(app->window, opt_search);
+	if (opt_import != NULL)
+		ticker_gtk_window_import(app->window, opt_import);
 	if (opt_screenshot != NULL)
 		g_timeout_add(200, check_screenshot, app);
 }

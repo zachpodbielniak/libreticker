@@ -9,6 +9,8 @@ Each guide is added in the same change as the feature it describes; the [[file:.
 - [[file:configuration.org][Configuration]] -- config.yaml, API keys, cache lifetimes.
 - [[file:providers.org][Data providers]] -- where market data comes from; the fixture file format.
 - [[file:dividends.org][Dividends]] -- what is recorded about every payment.
+- [[file:accounts.org][Accounts, transactions and holdings]] -- what is held, its cost and value, income received, gains, reconciliation.
+- [[file:importing.org][Importing a broker's exports]] -- Fidelity's history and positions, any CSV described in YAML.
 - [[file:gtk.org][The GTK client]] -- dashboards, the widget gallery, the Query page, screenshots.
 - [[file:dashboards.org][Dashboards and widgets]] -- reading, copying and writing the LQL every card runs.
 - [[file:themes.org][Themes]] -- the built-in colour themes, writing your own, =style.css=.

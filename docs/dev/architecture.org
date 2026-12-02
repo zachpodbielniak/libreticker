@@ -37,6 +37,11 @@ Everything that decides something lives in =libticker-1.0=. A client parses its 
 - *Derived fundamentals* (=src/market/ticker-derived-fundamentals.c=): when every provider fails for fundamentals and none are cached, the service works them out from the quote, a year of prices, reported EPS and shares, and the dividend history, and caches them as from =derived=. It reads dividends directly rather than through the dividend report, which itself asks for fundamentals.
 - *The dividend module* (=src/dividend/=) is pure functions over histories -- split adjustment, schedule inference, merging, statistics (=TickerDividendStats=), projection -- and the multi-symbol reports (=ticker_dividend_stats_fetch_async()=, =ticker_dividend_calendar_fetch_async()=) that the =dividends.summary= and =dividends.calendar= commands and the =dividend_stats= and =dividend_calendar= LQL sources share.
 
+* Accounts and imports
+- *The ledger* (=src/ledger/=): =TickerLedger= stores accounts, transactions, imports and the holdings brokers report (migration 3), and is the one place they are written; it emits =::changed=, forwarded as a =DATA_CHANGED= event with detail ="ledger"=. Holdings are never stored: =ticker_lots_compute()= replays transactions into lots and positions (FIFO or average cost, splits, returns of capital, transfers), with issues instead of failures.
+- *Importers* (=src/import/=): =TickerImporter= is an interface -- =sniff()= a confidence, =parse()= a =TickerImportBatch= -- implemented by the Fidelity history and positions importers and by =TickerMappedImporter= for formats described in YAML (a catalogue like widgets, =importers/=). They read CSV through =ticker-csv.c= as text, never through a double, and never touch the store: =ticker_ledger_import()= applies a batch, idempotently by fingerprint, in one transaction (or not at all for a dry run).
+- *Rows* (=ticker-ledger-rows.c=) are shared by the commands (=account.*=, =transaction.*=, =import.*=, =holdings.list=, =lots.list=, =income.received=, =gains.realized=, =account.reconcile=) and the LQL sources (=accounts=, =transactions=, =holdings=, =income=).
+
 * The GTK client
 =clients/gtk/= is private code over the library; nothing in it decides anything:
 | File                       | Holds                                                                                     |

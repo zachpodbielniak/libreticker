@@ -1,0 +1,77 @@
+#+title: Importing a broker's exports
+#+description: Fidelity's Accounts History and Portfolio Positions, any CSV described in YAML, dry runs, idempotency and what is left out
+
+* In short
+#+begin_src sh
+libreticker import formats                                   # what can be read
+libreticker import file ~/Downloads/Accounts_History.csv --dry-run
+libreticker import file ~/Downloads/Accounts_History.csv
+libreticker import file ~/Downloads/Portfolio_Positions.csv  # for reconciliation
+libreticker import file schwab.csv --format schwab --account "Schwab IRA"
+#+end_src
+The format is recognised from the file (or given with =--format=). The accounts the file names are created when the ledger lacks them -- matched by account number, else by name -- or =--account= puts every row into one account. =--dry-run= reports what would happen and writes nothing. In the GTK client, the *Import* page does the same: choose a file, read what it would do and every warning, then Import.
+
+* Importing twice adds nothing
+Every row gets a fingerprint from its own fields (account, date, action, symbol, quantity, price, amount, settlement date) and how many identical rows came before it in the file -- so two equal dividends on one day stay two. An account never takes the same fingerprint twice: importing a file again, or an overlapping export, adds only what is new and counts the rest as duplicates. An import is one database transaction: it lands whole or not at all.
+
+* Nothing is dropped silently
+| Row                                   | What happens                                                       |
+|---------------------------------------+--------------------------------------------------------------------|
+| still processing (settlement "Processing", "Pending") | left out with a warning: import again once it settles (its fingerprint changes when it does) |
+| an option contract (=-AAPL250117C150=) | left out with a warning: options are not supported yet            |
+| an amount that cannot be read          | left out with a warning naming the line                            |
+| an activity nobody recognises          | kept as =other= (its cash counts, not its shares), with a warning  |
+| the core money market (SPAXX, FDRXX, FZFXX, SPRXX, FCASH) | cash: buying or selling it is a =sweep=; its dividends are income |
+Every warning names its line in the file.
+
+* Fidelity
+** Accounts History
+In Fidelity's web site: /Accounts & Trade > Activity & Orders/, choose the accounts (all, or one) and a period, then the download icon. The CSV has blank lines and a header row beginning =Run Date=, the activity, then disclaimers and "Date downloaded"; both the current layout (with =Account= and =Account Number= columns) and the older single-account one (=Security Description=, no account columns, imported into an account named "Fidelity" or the one =--account= gives) are read by column name.
+
+Actions are read by their text:
+| Action contains                                    | Kind                  |
+|----------------------------------------------------+-----------------------|
+| YOU BOUGHT                                         | =buy=                 |
+| YOU SOLD, REDEMPTION PAYOUT                        | =sell=                |
+| REINVESTMENT                                       | =reinvest=            |
+| DIVIDEND RECEIVED                                  | =dividend=            |
+| LONG-TERM / SHORT-TERM CAP GAIN                    | =capital-gain=        |
+| RETURN OF CAPITAL                                  | =return-of-capital=   |
+| INTEREST EARNED                                    | =interest=            |
+| FOREIGN TAX PAID, TAX WITHHELD                     | =tax=                 |
+| FEE CHARGED, ADR FEE, MARGIN INTEREST              | =fee=                 |
+| STOCK SPLIT, FORWARD SPLIT, REVERSE SPLIT          | =split=               |
+| Electronic Funds Transfer Received, CONTRIBUTION, DIRECT DEPOSIT | =deposit= |
+| Electronic Funds Transfer Paid, DISTRIBUTION, WITHDRAWAL | =withdrawal=    |
+| TRANSFERRED FROM / TO, TRANSFER OF ASSETS, JOURNALED | =transfer-in= / =transfer-out= by sign |
+| PURCHASE INTO CORE, REDEMPTION FROM CORE           | =sweep=               |
+
+** Portfolio Positions
+/Accounts & Trade > Portfolio > Positions/, then the download icon. Its holdings -- shares and cost basis, the core fund and pending activity aside -- are kept as the broker's report for the day of "Date downloaded", for =libreticker account reconcile= ([[file:accounts.org][accounts]]). A newer report of the same day replaces it.
+
+* Other brokers: a format in YAML
+A broker whose export is one table of dated rows is described in a YAML file in =~/.config/libreticker/importers/= (one with the name of a built-in format replaces it). =data/importers/schwab.yaml= is a built-in starting point:
+#+begin_src yaml
+name: schwab                       # what --format names it
+label: Charles Schwab
+header: Date                       # the header row's first field
+sniff: ["Date,Action,Symbol,Description", "Fees & Comm"]   # text a file of it holds
+date_format: "%m/%d/%Y"            # %m/%d/%Y, %Y-%m-%d, %d/%m/%Y, %m-%d-%Y, %b-%d-%Y
+account: "Schwab"                  # the account, when no column names it
+columns:                           # field -> header text; date, action, amount required
+  date: Date
+  action: Action
+  symbol: Symbol
+  description: Description
+  quantity: Quantity
+  price: Price
+  fees: "Fees & Comm"
+  amount: Amount
+  # account: Account               # a column naming each row's account
+actions:                           # first match wins: a case-insensitive substring
+  - { match: "Reinvest Shares", kind: reinvest }
+  - { match: "Qualified Dividend", kind: dividend }
+  - { match: "Buy", kind: buy }
+  - { match: "Sell", kind: sell }
+#+end_src
+The table ends at the first row whose date cannot be read (a "Total" row, a disclaimer). Shares of a =sell= or =transfer-out= leave whatever sign the file uses; amounts are taken as written (=$1,234.50=, =-12=, =(12.00)=). A description with a mistake is not loaded and =libreticker widget list= (and every list command) warns about it with its file name. Check a new description with =--dry-run= first.

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: accounts
+title: Accounts
+description: "Your accounts from their transactions: what is held, what it is worth, what it pays."
+icon: wallet-symbolic
+params:
+  account:
+    default: ""
+    description: "The account (empty: every account)"
+items:
+  - accounts.summary
+  - accounts.income_summary
+  - accounts.holdings
+  - accounts.allocation
+  - accounts.income_monthly
+  - accounts.activity

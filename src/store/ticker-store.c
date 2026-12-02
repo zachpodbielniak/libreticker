@@ -98,6 +98,33 @@ static const gchar migration_2_up[] =
 static const gchar migration_2_down[] =
 	"DROP TABLE dividend_notes;";
 
+/* 3: accounts, their transactions, imports and reported holdings */
+static const gchar migration_3_up[] =
+	"CREATE TABLE accounts ("
+	"  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, broker TEXT, number TEXT,"
+	"  type TEXT NOT NULL, currency TEXT NOT NULL, cost_method TEXT NOT NULL,"
+	"  opened INTEGER, closed INTEGER, notes TEXT, created_at INTEGER NOT NULL);"
+	"CREATE TABLE imports ("
+	"  id INTEGER PRIMARY KEY, format TEXT NOT NULL, file TEXT, imported_at INTEGER NOT NULL,"
+	"  rows INTEGER NOT NULL, added INTEGER NOT NULL, duplicates INTEGER NOT NULL,"
+	"  skipped INTEGER NOT NULL, warnings INTEGER NOT NULL);"
+	"CREATE TABLE transactions ("
+	"  id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, day INTEGER NOT NULL, settle_day INTEGER,"
+	"  kind TEXT NOT NULL, symbol TEXT, quantity INTEGER NOT NULL DEFAULT 0,"
+	"  price INTEGER NOT NULL DEFAULT 0, amount INTEGER NOT NULL DEFAULT 0,"
+	"  fees INTEGER NOT NULL DEFAULT 0, currency TEXT NOT NULL, description TEXT,"
+	"  fingerprint TEXT, import_id INTEGER, created_at INTEGER NOT NULL,"
+	"  UNIQUE (account_id, fingerprint));"
+	"CREATE INDEX transactions_by_account_day ON transactions (account_id, day);"
+	"CREATE INDEX transactions_by_symbol ON transactions (symbol);"
+	"CREATE TABLE holdings_reported ("
+	"  account_id INTEGER NOT NULL, day INTEGER NOT NULL, symbol TEXT NOT NULL,"
+	"  quantity INTEGER NOT NULL, cost INTEGER, basis_known INTEGER NOT NULL, import_id INTEGER,"
+	"  PRIMARY KEY (account_id, day, symbol));";
+
+static const gchar migration_3_down[] =
+	"DROP TABLE holdings_reported; DROP TABLE transactions; DROP TABLE imports; DROP TABLE accounts;";
+
 /*
  * migrate:
  * Applies every pending migration.
@@ -110,13 +137,14 @@ migrate(
 	g_autoptr(OrmMigrator) migrator = NULL;
 	g_autoptr(GArray) applied = NULL;
 	g_autoptr(GArray) pending = NULL;
-	OrmMigration *migrations[2];
+	OrmMigration *migrations[3];
 	GError *cause;
 	gboolean ok;
 	guint i;
 
 	migrations[0] = orm_migration_new(1, "market data cache", migration_1_up, migration_1_down);
 	migrations[1] = orm_migration_new(2, "dividend merge notes", migration_2_up, migration_2_down);
+	migrations[2] = orm_migration_new(3, "accounts and transactions", migration_3_up, migration_3_down);
 
 	cause = NULL;
 	migrator = orm_migrator_new(self->connection, (OrmMigration * const *)migrations,

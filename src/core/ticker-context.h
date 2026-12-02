@@ -22,6 +22,7 @@
 #include "../config/ticker-config.h"
 #include "../store/ticker-store.h"
 #include "../market/ticker-market-service.h"
+#include "../ledger/ticker-ledger.h"
 #include "../command/ticker-command-registry.h"
 
 G_BEGIN_DECLS
@@ -131,6 +132,22 @@ ticker_context_get_commands(
 GPtrArray *
 ticker_context_get_catalog_problems(
 	TickerContext *self
+);
+
+TickerLedger *
+ticker_context_get_ledger(
+	TickerContext *self
+);
+
+GPtrArray *
+ticker_context_list_importers(
+	TickerContext *self
+);
+
+TickerImporter *
+ticker_context_find_importer(
+	TickerContext *self,
+	const gchar   *name
 );
 
 void

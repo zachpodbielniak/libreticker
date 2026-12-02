@@ -10,6 +10,8 @@
 #include <string.h>
 #include <sys/wait.h>
 
+#include <glib/gstdio.h>
+
 #include <ticker.h>
 
 #include "support/ticker-test-support.h"
@@ -28,6 +30,10 @@ run_clear(
 	g_free(run->out);
 	g_free(run->err);
 }
+
+/* the database every run uses: a fresh one each time unless a test
+ * points it at a file */
+static const gchar *cli_database = ":memory:";
 
 /* runs libreticker with @args (NULL-terminated) and collects its output */
 static Run
@@ -50,7 +56,7 @@ cli(
 	argv = g_ptr_array_new();
 	g_ptr_array_add(argv, (gpointer)binary);
 	g_ptr_array_add(argv, (gpointer)"--database");
-	g_ptr_array_add(argv, (gpointer)":memory:");
+	g_ptr_array_add(argv, (gpointer)cli_database);
 	g_ptr_array_add(argv, (gpointer)"--demo");
 	va_start(args, first);
 	for (arg = first; arg != NULL; arg = va_arg(args, const gchar *))
@@ -227,6 +233,95 @@ test_failures(
 	}
 }
 
+
+/* importing a Fidelity export: a dry run, the import, the same file again
+ * (nothing added), holdings, income, and the delete gate */
+static void
+test_import(
+	void
+){
+	g_autofree gchar *dir = g_dir_make_tmp("ticker-cli-XXXXXX", NULL);
+	g_autofree gchar *db = g_build_filename(dir, "ledger.db", NULL);
+	g_autofree gchar *history = ticker_test_fixture_path("import", "fidelity-history.csv", NULL);
+	g_autofree gchar *positions = ticker_test_fixture_path("import", "fidelity-positions.csv", NULL);
+	Run run;
+
+	cli_database = db;
+	run = cli("--format", "csv", "import", "file", history, "--dry-run", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "dry_run,true"));
+	g_assert_nonnull(strstr(run.out, "added,16"));
+	g_assert_nonnull(strstr(run.err, "options are not supported"));
+	run_clear(&run);
+	run = cli("--format", "csv", "account", "list", NULL);
+	g_assert_cmpstr(run.out, ==, "account,id,broker,number,type,cost_method,currency,opened,closed\n");
+	run_clear(&run);
+
+	run = cli("--quiet", "--format", "csv", "import", "file", history, NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "added,16"));
+	g_assert_cmpstr(run.err, ==, "");
+	run_clear(&run);
+	run = cli("--quiet", "--format", "csv", "import", "file", history, NULL);
+	g_assert_nonnull(strstr(run.out, "added,0"));
+	g_assert_nonnull(strstr(run.out, "duplicates,16"));
+	run_clear(&run);
+
+	/* account numbers are never shown whole */
+	run = cli("--format", "csv", "account", "list", NULL);
+	g_assert_nonnull(strstr(run.out, "****5678"));
+	g_assert_null(strstr(run.out, "X12345678"));
+	run_clear(&run);
+
+	run = cli("--format", "csv", "holdings", "list", "--account", "5678", "--offline", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "Individual,KO,15,"));
+	g_assert_nonnull(strstr(run.out, "Individual,ACME,20,"));
+	run_clear(&run);
+	run = cli("--format", "csv", "income", "received", "--by", "symbol", "--from", "2026-01-01", NULL);
+	g_assert_nonnull(strstr(run.out, "KO,21.2"));
+	run_clear(&run);
+
+	/* the broker agrees once its positions are imported */
+	run = cli("--quiet", "import", "file", positions, NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("--format", "csv", "account", "reconcile", "Individual", NULL);
+	g_assert_null(strstr(run.out, "differs"));
+	run_clear(&run);
+
+	/* a purchase by hand: its cost is quantity times price, fees added */
+	run = cli("--format", "csv", "transaction", "add", "--account", "ROTH IRA", "--kind", "buy", "--symbol", "vym",
+		"--quantity", "2", "--price", "120.50", "--fees", "1", "--date", "2026-06-01", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "amount,-242"));
+	g_assert_nonnull(strstr(run.out, "symbol,VYM"));
+	run_clear(&run);
+	run = cli("transaction", "add", "--account", "ROTH IRA", "--kind", "purchase", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	run_clear(&run);
+
+	/* deleting needs --yes; an unknown account is not found */
+	run = cli("account", "delete", "Individual", NULL);
+	g_assert_cmpint(run.status, ==, 5);
+	run_clear(&run);
+	run = cli("--yes", "account", "delete", "Nope", NULL);
+	g_assert_cmpint(run.status, ==, 3);
+	run_clear(&run);
+	run = cli("--yes", "account", "delete", "Individual", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+
+	/* a file nobody reads */
+	run = cli("import", "file", db, NULL);
+	g_assert_cmpint(run.status, !=, 0);
+	run_clear(&run);
+
+	cli_database = ":memory:";
+	g_unlink(db);
+	g_rmdir(dir);
+}
+
 int
 main(
 	int    argc,
@@ -240,6 +335,7 @@ main(
 	g_test_add_func("/cli/text-on-a-pipe", test_text_on_a_pipe);
 	g_test_add_func("/cli/formats", test_formats);
 	g_test_add_func("/cli/failures", test_failures);
+	g_test_add_func("/cli/import", test_import);
 
 	return g_test_run();
 }

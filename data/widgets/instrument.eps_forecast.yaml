@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: instrument.eps_forecast
+title: "EPS forecast"
+description: "Diluted earnings per share each fiscal year, and five more years forecast with a 95% interval."
+kind: chart
+size: [2, 2]
+params:
+  symbol:
+    default: O
+    description: "The symbol to show"
+query: |
+  metrics $symbol, metric: "eps_diluted"
+  | filter period == "FY"
+  | summarize eps = last(value), by: {year = fiscal_year}
+  | forecast eps, time: year, horizon: 5, season: "none"
+  | chart x: year, y: eps, y_label: "per share"

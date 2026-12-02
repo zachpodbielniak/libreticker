@@ -465,6 +465,60 @@ test_collections(
 	}
 }
 
+
+/* strategies and forecasts on the demo market */
+static void
+test_strategies(
+	void
+){
+	Run run;
+
+	run = cli("--format", "csv", "strategy", "list", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "30-30-30-10,"));
+	run_clear(&run);
+	run = cli("--format", "csv", "strategy", "compare", "30-30-30-10", "sp500", "--from", "-5y", "--monthly", "500",
+		"--target-income", "5000", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "years_to_target"));
+	g_assert_nonnull(strstr(run.out, "\nsp500,"));
+	run_clear(&run);
+	run = cli("--format", "csv", "strategy", "backtest", "sp500", "--from", "2020-01-01", "--to", "2020-03-31",
+		"--months", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "sp500,2020-03-31,"));
+	run_clear(&run);
+	run = cli("strategy", "backtest", "sp500", "--from", "2020-01-01", "--show-query", NULL);
+	g_assert_cmpstr(run.out, ==,
+		"strategy_compare [\"sp500\"], from: \"2020-01-01\" | fields strategy, from, to, final_value, invested, cagr, "
+		"volatility, max_drawdown, income_total, income_last_year, income_yield, issues\n");
+	run_clear(&run);
+	run = cli("--format", "csv", "strategy", "project", "30-30-30-10", "--years", "3", "--paths", "50", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "\n3,"));
+	run_clear(&run);
+	run = cli("strategy", "project", "nope", NULL);
+	g_assert_cmpint(run.status, !=, 0);
+	run_clear(&run);
+	run = cli("strategy", "show", "sp500", NULL);
+	g_assert_nonnull(strstr(run.out, "selector: \"symbols:VOO\""));
+	run_clear(&run);
+	run = cli("strategy", "save", "bad", "--sleeve", "A=50%", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	run_clear(&run);
+
+	run = cli("--format", "csv", "forecast", "run", "KO", "--metric", "dividends", "--horizon", "2", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, ",forecast\n"));
+	run_clear(&run);
+	run = cli("forecast", "run", "KO", "--metric", "nonsense", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	run_clear(&run);
+	run = cli("forecast", "run", "KO", "--method", "magic", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	run_clear(&run);
+}
+
 int
 main(
 	int    argc,
@@ -480,6 +534,7 @@ main(
 	g_test_add_func("/cli/failures", test_failures);
 	g_test_add_func("/cli/import", test_import);
 	g_test_add_func("/cli/collections", test_collections);
+	g_test_add_func("/cli/strategies", test_strategies);
 
 	return g_test_run();
 }

@@ -862,7 +862,8 @@ ticker_lql_register(
 			return FALSE;
 	}
 	return ticker_lql_register_ledger(context, environment, error) &&
-	       ticker_lql_register_collections(context, environment, error);
+	       ticker_lql_register_collections(context, environment, error) &&
+	       ticker_lql_register_strategies(context, environment, error);
 }
 
 /**

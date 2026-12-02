@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: instrument.pe_forecast
+title: "P/E forecast"
+description: "The year-end price over that fiscal year's diluted EPS, and five more years forecast with a 95% interval."
+kind: chart
+size: [2, 2]
+params:
+  symbol:
+    default: O
+    description: "The symbol to show"
+query: |
+  history $symbol
+  | summarize close = last(close), by: {year = year(date)}
+  | lookup (metrics $symbol, metric: "eps_diluted" | filter period == "FY"
+           | fields year = fiscal_year, eps = value), on: year, prefix: ""
+  | filter is_not_null(eps) and eps > 0
+  | fields year, pe = close / eps
+  | forecast pe, time: year, horizon: 5, season: "none"
+  | chart x: year, y: pe, y_label: "P/E"

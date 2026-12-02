@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: strategy.drawdown
+title: "Monthly returns"
+description: "How each strategy's monthly returns spread: the wider the box, the rougher the ride."
+kind: chart
+size: [2, 2]
+params:
+  strategies:
+    default: [30-30-30-10, dividend-core, sp500]
+    description: "The strategies to compare"
+  from:
+    default: "-15y"
+    description: "The backtest starts here"
+query: |
+  backtest $strategies, from: $from
+  | filter return_pct != 0
+  | chart box, x: strategy, y: return_pct, title: "Monthly return (%)"

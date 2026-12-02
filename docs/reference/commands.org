@@ -294,6 +294,29 @@ Flags: =read-only=
 libreticker -f text docs reference > docs/reference/commands.org
 #+end_src
 
+* forecast
+
+** =forecast.run=
+Forecast a metric of a security.
+
+Continues a security's history with LQL's forecast command: the price (monthly, horizon in months), dividends per share, EPS, revenue or P/E (yearly, horizon in years). The model is chosen on held-out data unless --method names one; forecast rows carry a 95% interval (_lower, _upper). --show-query prints the query to put in a widget of your own.
+
+Flags: =read-only= =network= =long-running=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =symbol= | string | symbol | yes | yes |  | The security |
+| =metric= | choice ["price","dividends","eps","revenue","pe"] | plain |  |  | price | price, dividends, eps, revenue or pe |
+| =horizon= | integer | plain |  |  | 0 | Steps ahead (0: 12 months, or 5 years) |
+| =method= | string | plain |  |  | auto | auto, ets, arima, holt_winters, holt, holt_damped, ses, linear, drift, naive or mean |
+| =show-query= | boolean | plain |  |  | false | Print the LQL query instead of running it |
+
+#+begin_src sh
+libreticker forecast run KO --metric dividends
+libreticker forecast run SCHD --horizon 24 --method ets
+libreticker forecast run KO --metric pe --show-query
+#+end_src
+
 * fundamentals
 
 ** =fundamentals.get=
@@ -781,6 +804,146 @@ Flags: =read-only= =network=
 
 #+begin_src sh
 libreticker splits list SCHD
+#+end_src
+
+* strategy
+
+** =strategy.backtest=
+Replay strategies over history.
+
+Replays strategies month by month over real prices, dividends and splits: shares bought at month-end closes, dividends reinvested or kept as cash, cash earning its yield, contributions, rebalancing. Shows each strategy's final value, growth a year (time-weighted), volatility, deepest drawdown and income; --months shows every month instead.
+
+Flags: =read-only= =network= =long-running=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =strategies= | list | plain | yes | yes |  | The strategies |
+| =from= | string | day |  |  |  | The first day (default: when every sleeve can buy) |
+| =to= | string | day |  |  |  | The last day (default: the last price) |
+| =initial= | string | decimal |  |  |  | What goes in at the start (default: the strategy's) |
+| =monthly= | string | decimal |  |  |  | What goes in every month, negative comes out (default: the strategy's) |
+| =months= | boolean | plain |  |  | false | Every month instead of the summary |
+| =show-query= | boolean | plain |  |  | false | Print the LQL query instead of running it |
+
+#+begin_src sh
+libreticker strategy backtest 30-30-30-10 sp500 --from -10y
+libreticker strategy backtest dividend-core --months --monthly 1000
+#+end_src
+
+** =strategy.compare=
+Compare strategies.
+
+Strategies side by side over the same window: growth, volatility, drawdown, income and its yield. With --target-income, how many years until a Monte Carlo projection's median income reaches it (years_to_target) and until nine paths in ten do (years_to_target_p10). A strategy that cannot run is shown with the reason.
+
+Flags: =read-only= =network= =long-running=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =strategies= | list | plain | yes | yes |  | The strategies |
+| =from= | string | day |  |  |  | The first day (default: when every sleeve can buy) |
+| =to= | string | day |  |  |  | The last day (default: the last price) |
+| =initial= | string | decimal |  |  |  | What goes in at the start (default: the strategy's) |
+| =monthly= | string | decimal |  |  |  | What goes in every month, negative comes out (default: the strategy's) |
+| =target-income= | string | decimal |  |  |  | A yearly income to reach |
+| =years= | string | decimal |  |  |  | How far to project (default 30) |
+| =show-query= | boolean | plain |  |  | false | Print the LQL query instead of running it |
+
+#+begin_src sh
+libreticker strategy compare 30-30-30-10 dividend-core sp500 --from -15y
+libreticker strategy compare 30-30-30-10 sp500 --monthly 2000 --target-income 40000
+#+end_src
+
+** =strategy.delete=
+Delete a strategy of your own.
+
+Sets your strategy's file aside (renamed to .yaml.deleted). Built-in strategies cannot be deleted.
+
+Flags: =mutates= =destructive=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =strategy= | string | plain | yes | yes |  | The strategy |
+
+#+begin_src sh
+libreticker --yes strategy delete mine
+#+end_src
+
+** =strategy.list=
+List the strategies.
+
+Every strategy -- data/strategies and ~/.config/libreticker/strategies -- with its sleeves, rebalancing, reinvestment and money in.
+
+Flags: =read-only=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =show-query= | boolean | plain |  |  | false | Print the LQL query instead of running it |
+
+#+begin_src sh
+libreticker strategy list
+#+end_src
+
+** =strategy.project=
+Project a strategy forward.
+
+A Monte Carlo projection: paths drawn from the strategy's own monthly returns over its backtest, with contributions; each year's 10th, 50th and 90th percentile of value and income, what was put in, and the share of paths that ran out. The same seed gives the same projection.
+
+Flags: =read-only= =network= =long-running=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =strategy= | string | plain | yes | yes |  | The strategy |
+| =from= | string | day |  |  |  | The backtest drawn from starts here |
+| =years= | string | decimal |  |  |  | How many years (default 30) |
+| =paths= | string | decimal |  |  |  | How many paths (default 1000) |
+| =seed= | string | decimal |  |  |  | The random seed (default 42) |
+| =start= | string | decimal |  |  |  | What the paths start with (default: the strategy's initial) |
+| =monthly= | string | decimal |  |  |  | What goes in every month (default: the strategy's) |
+| =show-query= | boolean | plain |  |  | false | Print the LQL query instead of running it |
+
+#+begin_src sh
+libreticker strategy project 30-30-30-10 --years 20 --monthly 1500
+#+end_src
+
+** =strategy.save=
+Save a strategy of your own.
+
+Saves a strategy in ~/.config/libreticker/strategies: a new one (--sleeve, repeatable), a copy of another (--from), or your own changed (what is not given stays). A sleeve is NAME=WEIGHT:SELECTOR, optionally @HOLD,HOLD for what a backtest buys. Saving over a built-in needs --replace.
+
+Flags: =mutates=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =strategy= | string | plain | yes | yes |  | Its name |
+| =from= | string | plain |  |  |  | Start from this strategy |
+| =sleeve= | list | plain |  |  |  | A sleeve (repeatable; replaces them) |
+| =label= | string | plain |  |  |  | A one-line description |
+| =rebalance= | string | plain |  |  |  | never, monthly, quarterly, annual or band |
+| =band= | string | decimal |  |  |  | Drift allowed before a band rebalance, percent points |
+| =drip= | string | plain |  |  |  | Reinvest dividends: yes or no |
+| =initial= | string | decimal |  |  |  | What goes in at the start (default: the strategy's) |
+| =monthly= | string | decimal |  |  |  | What goes in every month, negative comes out (default: the strategy's) |
+| =cash-yield= | string | decimal |  |  |  | What cash earns a year, percent |
+| =replace= | boolean | plain |  |  | false | Replace a strategy of that name |
+
+#+begin_src sh
+libreticker strategy save mine --sleeve "Growers=60%:tag:dividend_grower@KO,PEP,JNJ" --sleeve "Funds=40%:symbols:SCHD,VIG" --monthly 1000
+libreticker strategy save bridge --from 30-30-30-10 --monthly 2000
+#+end_src
+
+** =strategy.show=
+Show a strategy.
+
+Prints a strategy as its YAML file, to copy and change.
+
+Flags: =read-only=
+
+| Argument | Type | Kind | Required | Positional | Default | Description |
+|-
+| =strategy= | string | plain | yes | yes |  | The strategy |
+
+#+begin_src sh
+libreticker strategy show 30-30-30-10
 #+end_src
 
 * tag

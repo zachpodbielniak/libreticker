@@ -30,6 +30,15 @@ ticker_lql_register_collections(
 	GError         **error
 );
 
+/* strategies, backtest, strategy_compare and projection
+ * (ticker-lql-strategy.c) */
+gboolean
+ticker_lql_register_strategies(
+	TickerContext   *context,
+	LqlEnvironment  *environment,
+	GError         **error
+);
+
 /* the symbols a market source's tag:, watchlist:, portfolio: and held:
  * parameters choose; *symbols is NULL when none of them is given */
 gboolean

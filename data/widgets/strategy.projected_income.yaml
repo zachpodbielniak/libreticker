@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: strategy.projected_income
+title: "Projected income"
+description: "The yearly income the projection's paths produce: the 10th, 50th and 90th percentile."
+kind: chart
+size: [2, 2]
+params:
+  strategy:
+    default: 30-30-30-10
+    description: "The strategy to project"
+  years:
+    default: 30
+    description: "How many years ahead"
+query: |
+  projection $strategy, years: $years
+  | fields year, low = round(income_p10, 0), median = round(income_p50, 0), high = round(income_p90, 0)
+  | chart area, x: year, y: [low, median, high], y_label: "income a year"

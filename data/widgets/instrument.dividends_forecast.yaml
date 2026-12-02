@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+id: instrument.dividends_forecast
+title: "Dividend forecast"
+description: "Regular dividends per share each complete year, split-adjusted, and five more years forecast with a 95% interval."
+kind: chart
+size: [2, 2]
+params:
+  symbol:
+    default: O
+    description: "The symbol to show"
+query: |
+  dividends $symbol
+  | filter kind == "regular" and year(ex_date) < year(now())
+  | summarize paid = sum(adjusted), by: {year = year(ex_date)}
+  | forecast paid, time: year, horizon: 5, season: "none"
+  | chart x: year, y: paid, y_label: "per share"

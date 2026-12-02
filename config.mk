@@ -93,6 +93,7 @@ DEPS_LIB := glib-2.0 gobject-2.0 gio-2.0 libsoup-3.0 json-glib-1.0 yaml-0.1 sqli
 DEPS_TOOLS := libxml-2.0 libzstd liblzma
 DEPS_TUI := ncursesw
 DEPS_GTK := gtk4 libadwaita-1
+DEPS_MCP := mcp-glib-1.0
 
 HAVE_BZIP2_PC := $(shell $(PKG_CONFIG) --exists bzip2 && echo yes)
 ifeq ($(HAVE_BZIP2_PC),yes)
@@ -110,6 +111,10 @@ GTK ?= auto
 ifeq ($(GTK),auto)
     GTK := $(if $(shell $(PKG_CONFIG) --exists $(DEPS_GTK) && echo yes),yes,no)
 endif
+MCP ?= auto
+ifeq ($(MCP),auto)
+    MCP := $(if $(shell $(PKG_CONFIG) --exists $(DEPS_MCP) && echo yes),yes,no)
+endif
 
 define check_dep
 $(if $(shell $(PKG_CONFIG) --exists $(1) && echo yes),,$(error Missing pkg-config module '$(1)'; see docs/dev/building.org for the Fedora package))
@@ -126,6 +131,10 @@ LDFLAGS_DEPS := $(shell $(PKG_CONFIG) --libs $(DEPS_LIB) 2>/dev/null) -lm
 ifeq ($(TUI),yes)
     CFLAGS_TUI_DEPS  := $(shell $(PKG_CONFIG) --cflags $(DEPS_TUI) $(DEPS_TOOLS) 2>/dev/null)
     LDFLAGS_TUI_DEPS := $(shell $(PKG_CONFIG) --libs $(DEPS_TUI) $(DEPS_TOOLS) 2>/dev/null) $(LDFLAGS_BZIP2)
+endif
+ifeq ($(MCP),yes)
+    CFLAGS_MCP_DEPS  := $(shell $(PKG_CONFIG) --cflags $(DEPS_MCP) 2>/dev/null)
+    LDFLAGS_MCP_DEPS := $(shell $(PKG_CONFIG) --libs $(DEPS_MCP) 2>/dev/null)
 endif
 ifeq ($(GTK),yes)
     CFLAGS_GTK_DEPS  := $(shell $(PKG_CONFIG) --cflags $(DEPS_GTK) $(DEPS_TOOLS) 2>/dev/null)

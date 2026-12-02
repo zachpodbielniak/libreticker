@@ -40,6 +40,10 @@ CLI_LIB_OBJS := $(filter-out $(OBJDIR)/clients/cli/main.o,$(CLI_OBJS))
 TUI_SRCS := $(sort $(wildcard clients/tui/*.c))
 TUI_OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(TUI_SRCS))
 
+MCP_SRCS := $(sort $(wildcard clients/mcp/*.c))
+MCP_OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(MCP_SRCS))
+MCP_LIB_OBJS := $(filter-out $(OBJDIR)/clients/mcp/main.o,$(MCP_OBJS))
+
 GTK_SRCS := $(sort $(wildcard clients/gtk/*.c))
 GTK_OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(GTK_SRCS))
 GTK_LIB_OBJS := $(filter-out $(OBJDIR)/clients/gtk/main.o,$(GTK_OBJS))
@@ -51,6 +55,9 @@ endif
 ifeq ($(GTK_SRCS),)
     GTK := no
 endif
+ifeq ($(MCP_SRCS),)
+    MCP := no
+endif
 
 # Tests: tests/test-*.c each become a binary. test-gtk-* link the GTK
 # client objects and are only built with GTK=yes; test-tui-* likewise.
@@ -60,6 +67,9 @@ ifneq ($(GTK),yes)
 endif
 ifneq ($(TUI),yes)
     TEST_SRCS := $(filter-out tests/test-tui-%,$(TEST_SRCS))
+endif
+ifneq ($(MCP),yes)
+    TEST_SRCS := $(filter-out tests/test-mcp%,$(TEST_SRCS))
 endif
 TEST_BINS := $(patsubst tests/%.c,$(OUTDIR)/tests/%,$(TEST_SRCS))
 TEST_SUPPORT_SRCS := $(sort $(wildcard tests/support/*.c))
@@ -71,6 +81,7 @@ PC_FILE    := $(OUTDIR)/$(PC_NAME).pc
 CLI_BIN    := $(OUTDIR)/libreticker
 TUI_BIN    := $(OUTDIR)/libreticker-tui
 GTK_BIN    := $(OUTDIR)/libreticker-gtk
+MCP_BIN    := $(OUTDIR)/libreticker-mcp
 
 DEP_LIBS := $(YAML_GLIB_LIB) $(ORM_GLIB_LIB) $(LQL_LIB)
 
@@ -79,10 +90,11 @@ DEP_LIBS := $(YAML_GLIB_LIB) $(ORM_GLIB_LIB) $(LQL_LIB)
 HOST_LINK := $(LIB_OBJS) $(LIB_RES_OBJ) \
              -Wl,--whole-archive $(YAML_GLIB_LIB) $(ORM_GLIB_LIB) $(LQL_LIB) -Wl,--no-whole-archive
 
-CLIENTS := cli $(if $(filter yes,$(TUI)),tui) $(if $(filter yes,$(GTK)),gtk)
-CLIENT_BINS := $(CLI_BIN) $(if $(filter yes,$(TUI)),$(TUI_BIN)) $(if $(filter yes,$(GTK)),$(GTK_BIN))
+CLIENTS := cli $(if $(filter yes,$(TUI)),tui) $(if $(filter yes,$(GTK)),gtk) $(if $(filter yes,$(MCP)),mcp)
+CLIENT_BINS := $(CLI_BIN) $(if $(filter yes,$(TUI)),$(TUI_BIN)) $(if $(filter yes,$(GTK)),$(GTK_BIN)) \
+               $(if $(filter yes,$(MCP)),$(MCP_BIN))
 
-.PHONY: all lib cli tui gtk deps gir tests test test-live screenshots install uninstall \
+.PHONY: all lib cli tui gtk mcp deps gir tests test test-live screenshots install uninstall \
         clean distclean help list-packages show-config docs-reference
 
 all: lib $(CLIENTS)
@@ -91,6 +103,7 @@ lib: $(STATIC_LIB) $(SHARED_LIB) $(PC_FILE)
 cli: $(CLI_BIN)
 tui: $(TUI_BIN)
 gtk: $(GTK_BIN)
+mcp: $(MCP_BIN)
 deps: dep-yaml-glib dep-orm-glib dep-lql
 
 include rules.mk
@@ -98,6 +111,6 @@ include rules.mk
 # keep intermediate objects (test objects are built by pattern rules)
 .SECONDARY:
 
--include $(LIB_OBJS:.o=.d) $(CLI_OBJS:.o=.d) $(TUI_OBJS:.o=.d) $(GTK_OBJS:.o=.d) \
+-include $(LIB_OBJS:.o=.d) $(CLI_OBJS:.o=.d) $(TUI_OBJS:.o=.d) $(GTK_OBJS:.o=.d) $(MCP_OBJS:.o=.d) \
          $(TEST_SUPPORT_OBJS:.o=.d) \
          $(patsubst %,$(OBJDIR)/tests/%.d,$(basename $(notdir $(TEST_SRCS))))

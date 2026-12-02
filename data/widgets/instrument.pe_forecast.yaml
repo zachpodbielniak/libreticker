@@ -1,13 +1,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 id: instrument.pe_forecast
 title: "P/E forecast"
-description: "The year-end price over that fiscal year's diluted EPS, and five more years forecast with a 95% interval."
+description: "The year-end price over that fiscal year's diluted EPS, and five more years forecast with an interval of your choice (two standard deviations by default). Forecast on a log scale, so it stays above zero."
 kind: chart
 size: [2, 2]
 params:
   symbol:
     default: O
     description: "The symbol to show"
+  interval:
+    default: 95.45
+    description: "The forecast's interval: how sure the band is that the true value lies inside it"
+    choices:
+      - { value: 68.27, label: "1 std dev (68%)" }
+      - { value: 80, label: "80%" }
+      - { value: 95.45, label: "2 std dev (95%)" }
+      - { value: 99.73, label: "3 std dev (99.7%)" }
 query: |
   history $symbol
   | summarize close = last(close), by: {year = year(date)}
@@ -15,5 +23,5 @@ query: |
            | fields year = fiscal_year, eps = value), on: year, prefix: ""
   | filter is_not_null(eps) and eps > 0
   | fields year, pe = close / eps
-  | forecast pe, time: year, horizon: 5, season: "none"
+  | forecast pe, time: year, horizon: 5, season: "none", transform: "log", level: [50, $interval]
   | chart x: year, y: pe, y_label: "P/E"

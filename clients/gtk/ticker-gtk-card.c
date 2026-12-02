@@ -338,6 +338,8 @@ struct _TickerGtkCard
 	TickerDashboard *dashboard;
 	gint             item;
 	LqlRecord       *overrides;
+	LqlRecord       *picked;     /* values chosen in the card's drop-downs */
+	GHashTable      *choosers;   /* parameter name -> its GtkDropDown */
 	TickerTheme     *theme;
 	GCancellable    *cancellable;
 	LqlTable        *table;      /* the last result */
@@ -481,15 +483,167 @@ ticker_gtk_card_refresh(
 		ticker_command_request_set_text(request, "dashboard", self->dashboard->id);
 		ticker_command_request_set_int(request, "item", self->item);
 	}
+	/* the page's parameters, then what the card's drop-downs chose (the
+	 * card's own choice wins over the page's) */
 	for (i = 0; self->overrides != NULL && i < lql_record_get_n_fields(self->overrides); i++) {
-		g_autofree gchar *value = param_text(lql_record_get_field_value(self->overrides, i));
-		g_autofree gchar *param = g_strdup_printf("%s=%s", lql_record_get_field_name(self->overrides, i), value);
+		const gchar *name = lql_record_get_field_name(self->overrides, i);
+		g_autofree gchar *value = NULL;
+		g_autofree gchar *param = NULL;
+
+		if (lql_record_get(self->picked, name) != NULL)
+			continue;
+		value = param_text(lql_record_get_field_value(self->overrides, i));
+		param = g_strdup_printf("%s=%s", name, value);
+		ticker_command_request_append_text(request, "param", param);
+	}
+	for (i = 0; i < lql_record_get_n_fields(self->picked); i++) {
+		g_autofree gchar *value = param_text(lql_record_get_field_value(self->picked, i));
+		g_autofree gchar *param = g_strdup_printf("%s=%s", lql_record_get_field_name(self->picked, i), value);
 
 		ticker_command_request_append_text(request, "param", param);
 	}
 	set_loading(self, TRUE);
 	gtk_label_set_text(GTK_LABEL(self->subtitle), "loading…");
 	ticker_context_invoke_async(self->context, request, self->cancellable, run_done, g_object_ref(self));
+}
+
+/* ---------------------------------------------------------------------------
+ * Parameters with choices: a drop-down in the header
+ * ------------------------------------------------------------------------- */
+
+/* @value as a number: a number, or text that is one ("95.45") */
+static gboolean
+value_number(
+	LqlValue *value,
+	gdouble  *out
+){
+	g_autofree gchar *text = NULL;
+	gchar *end;
+
+	if (lql_value_get_number(value, out))
+		return TRUE;
+	if (lql_value_get_value_type(value) != LQL_VALUE_TYPE_STRING)
+		return FALSE;
+	text = g_strstrip(g_strdup(lql_value_get_string(value)));
+	*out = g_ascii_strtod(text, &end);
+	return *text != '\0' && *end == '\0';
+}
+
+/* whether two parameter values say the same: as numbers when both are
+ * (95.45 and "95.45"), else as text */
+static gboolean
+same_value(
+	LqlValue *a,
+	LqlValue *b
+){
+	g_autofree gchar *x = NULL;
+	g_autofree gchar *y = NULL;
+	gdouble p;
+	gdouble q;
+
+	if (a == NULL || b == NULL)
+		return FALSE;
+	if (value_number(a, &p) && value_number(b, &q))
+		return p == q;
+	x = lql_value_to_string(a);
+	y = lql_value_to_string(b);
+	return g_strcmp0(x, y) == 0;
+}
+
+/**
+ * ticker_gtk_choice_index:
+ * @choices: a parameter's choices (an array of records with "value")
+ * @value: (nullable): a value
+ *
+ * Returns: the place of the choice whose value is @value (as numbers when
+ *   both are), or %GTK_INVALID_LIST_POSITION
+ */
+guint
+ticker_gtk_choice_index(
+	LqlValue *choices,
+	LqlValue *value
+){
+	GPtrArray *items;
+	guint i;
+
+	if (choices == NULL || value == NULL || lql_value_get_value_type(choices) != LQL_VALUE_TYPE_ARRAY)
+		return GTK_INVALID_LIST_POSITION;
+	items = lql_value_get_array(choices);
+	for (i = 0; i < items->len; i++)
+		if (same_value(value, lql_record_get(lql_value_get_record(g_ptr_array_index(items, i)), "value")))
+			return i;
+	return GTK_INVALID_LIST_POSITION;
+}
+
+/* a choice picked: the card runs again with it */
+static void
+on_choice_selected(
+	GObject    *object,
+	GParamSpec *pspec,
+	gpointer    user_data
+){
+	TickerGtkCard *self = user_data;
+	LqlValue *choices;
+	LqlRecord *choice;
+	const gchar *name;
+	guint selected;
+
+	(void)pspec;
+	name = g_object_get_data(object, "ticker-param");
+	choices = lql_record_get(self->widget->param_choices, name);
+	selected = gtk_drop_down_get_selected(GTK_DROP_DOWN(object));
+	if (choices == NULL || selected >= lql_value_get_array(choices)->len)
+		return;
+	choice = lql_value_get_record(g_ptr_array_index(lql_value_get_array(choices), selected));
+	if (same_value(lql_record_get(self->picked, name), lql_record_get(choice, "value")))
+		return;
+	lql_record_set(self->picked, name, lql_record_get(choice, "value"));
+	ticker_gtk_card_refresh(self);
+}
+
+/* one drop-down per parameter of the widget that lists choices, showing
+ * the value in effect (the page's, else the widget's default) */
+static void
+add_choice_dropdowns(
+	TickerGtkCard *self,
+	GtkWidget     *header
+){
+	guint i;
+
+	for (i = 0; self->widget->param_choices != NULL && i < lql_record_get_n_fields(self->widget->param_choices);
+	     i++) {
+		const gchar *name = lql_record_get_field_name(self->widget->param_choices, i);
+		GPtrArray *items = lql_value_get_array(lql_record_get_field_value(self->widget->param_choices, i));
+		g_autoptr(GtkStringList) labels = gtk_string_list_new(NULL);
+		LqlValue *current;
+		LqlValue *doc;
+		GtkWidget *dropdown;
+		guint selected;
+		guint j;
+
+		current = self->overrides != NULL ? lql_record_get(self->overrides, name) : NULL;
+		if (current == NULL)
+			current = lql_record_get(self->widget->params, name);
+		selected = ticker_gtk_choice_index(lql_record_get_field_value(self->widget->param_choices, i), current);
+		for (j = 0; j < items->len; j++) {
+			LqlRecord *choice = lql_value_get_record(g_ptr_array_index(items, j));
+
+			gtk_string_list_append(labels, lql_value_get_string(lql_record_get(choice, "label")));
+		}
+		dropdown = gtk_drop_down_new(G_LIST_MODEL(g_steal_pointer(&labels)), NULL);
+		if (selected != GTK_INVALID_LIST_POSITION)
+			gtk_drop_down_set_selected(GTK_DROP_DOWN(dropdown), selected);
+		g_object_set_data_full(G_OBJECT(dropdown), "ticker-param", g_strdup(name), g_free);
+		doc = lql_record_get(self->widget->param_docs, name);
+		gtk_widget_set_tooltip_text(dropdown, doc != NULL ? lql_value_get_string(doc) : name);
+		gtk_widget_set_valign(dropdown, GTK_ALIGN_START);
+		gtk_widget_add_css_class(dropdown, "flat");
+		gtk_widget_add_css_class(dropdown, "ticker-card-choice");
+		gtk_accessible_update_property(GTK_ACCESSIBLE(dropdown), GTK_ACCESSIBLE_PROPERTY_LABEL, name, -1);
+		g_signal_connect(dropdown, "notify::selected", G_CALLBACK(on_choice_selected), self);
+		g_hash_table_insert(self->choosers, g_strdup(name), dropdown);
+		gtk_box_append(GTK_BOX(header), dropdown);
+	}
 }
 
 /* ---------------------------------------------------------------------------
@@ -633,6 +787,8 @@ ticker_gtk_card_dispose(
 	g_clear_pointer(&self->widget, ticker_widget_unref);
 	g_clear_pointer(&self->dashboard, ticker_dashboard_unref);
 	g_clear_pointer(&self->overrides, lql_record_unref);
+	g_clear_pointer(&self->picked, lql_record_unref);
+	g_clear_pointer(&self->choosers, g_hash_table_unref);
 	g_clear_pointer(&self->theme, ticker_theme_unref);
 	g_clear_pointer(&self->table, lql_table_unref);
 
@@ -685,6 +841,8 @@ ticker_gtk_card_new(
 	self->dashboard = dashboard != NULL ? ticker_dashboard_ref(dashboard) : NULL;
 	self->item = item;
 	self->overrides = overrides != NULL ? lql_record_ref(overrides) : NULL;
+	self->picked = lql_record_new();
+	self->choosers = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 	if (widget->description != NULL)
 		gtk_widget_set_tooltip_text(GTK_WIDGET(self), widget->description);
 
@@ -705,6 +863,7 @@ ticker_gtk_card_new(
 	self->spinner = adw_spinner_new();
 	gtk_widget_set_visible(self->spinner, FALSE);
 	gtk_box_append(GTK_BOX(header), self->spinner);
+	add_choice_dropdowns(self, header);
 
 	menu = g_menu_new();
 	g_menu_append(menu, "Show LQL", "card.show-query");
@@ -744,8 +903,33 @@ ticker_gtk_card_set_overrides(
 	TickerGtkCard *self,
 	LqlRecord     *overrides
 ){
+	guint i;
+
 	g_return_if_fail(TICKER_GTK_IS_CARD(self));
 
+	/* a parameter the page changes takes over from the card's own pick
+	 * (the page sends every edited parameter each time; only one whose
+	 * value moved counts), and the card's drop-down shows it */
+	for (i = 0; overrides != NULL && i < lql_record_get_n_fields(overrides); i++) {
+		const gchar *name = lql_record_get_field_name(overrides, i);
+		LqlValue *value = lql_record_get_field_value(overrides, i);
+		LqlValue *before = self->overrides != NULL ? lql_record_get(self->overrides, name) : NULL;
+		GtkWidget *dropdown = g_hash_table_lookup(self->choosers, name);
+		guint place;
+
+		if (before != NULL && same_value(before, value))
+			continue;
+		if (lql_record_get(self->picked, name) != NULL)
+			lql_record_set(self->picked, name, value);
+		if (dropdown == NULL)
+			continue;
+		place = ticker_gtk_choice_index(lql_record_get(self->widget->param_choices, name), value);
+		if (place != GTK_INVALID_LIST_POSITION && place != gtk_drop_down_get_selected(GTK_DROP_DOWN(dropdown))) {
+			g_signal_handlers_block_by_func(dropdown, on_choice_selected, self);
+			gtk_drop_down_set_selected(GTK_DROP_DOWN(dropdown), place);
+			g_signal_handlers_unblock_by_func(dropdown, on_choice_selected, self);
+		}
+	}
 	if (overrides != NULL)
 		lql_record_ref(overrides);
 	g_clear_pointer(&self->overrides, lql_record_unref);

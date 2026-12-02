@@ -430,6 +430,118 @@ test_project(
 	g_assert_cmpuint(window->len, ==, 0);
 }
 
+/* the kind of the payment on @ex in @dividends */
+static TickerDividendKind
+kind_on(
+	GPtrArray   *dividends,
+	const gchar *ex
+){
+	guint i;
+
+	for (i = 0; i < dividends->len; i++)
+		if (((TickerDividend *)g_ptr_array_index(dividends, i))->ex_day == day(ex))
+			return ((TickerDividend *)g_ptr_array_index(dividends, i))->kind;
+	g_error("no payment on %s", ex);
+	return TICKER_DIVIDEND_KIND_REGULAR;
+}
+
+/* spin-offs a provider calls regular dividends become special; real
+ * changes of schedule and size stay regular */
+static void
+test_mark_specials(
+	void
+){
+	g_autoptr(GPtrArray) altria = history();
+	g_autoptr(GPtrArray) annual = history();
+	g_autoptr(GPtrArray) first = history();
+	g_autoptr(GPtrArray) lone = history();
+	g_autoptr(GPtrArray) twice = history();
+	g_autoptr(GPtrArray) zeros = history();
+	g_autoptr(GPtrArray) cut = history();
+	const gchar *ex[] = { "2006-06-13", "2006-09-13", "2006-12-22", "2007-03-13", "2007-04-02", "2007-06-13",
+		"2007-09-12", "2007-12-21", "2008-03-17", "2008-03-31", "2008-06-11", "2008-09-11", NULL };
+	const gchar *amount[] = { "0.80", "0.86", "0.86", "0.86", "21.909", "0.69",
+		"0.75", "0.75", "0.75", "51.06", "0.29", "0.32", NULL };
+	guint i;
+
+	/* Altria: Kraft (2007) and Philip Morris International (2008) among
+	 * quarterly payments of about $0.80; the 2008 cut to $0.29 stays regular */
+	for (i = 0; ex[i] != NULL; i++)
+		g_ptr_array_add(altria, dividend(ex[i], amount[i], TICKER_DIVIDEND_KIND_REGULAR,
+			TICKER_DIVIDEND_FREQUENCY_QUARTERLY, "yahoo"));
+	g_assert_cmpuint(ticker_dividends_mark_specials(altria), ==, 2);
+	g_assert_cmpint(kind_on(altria, "2007-04-02"), ==, TICKER_DIVIDEND_KIND_SPECIAL);
+	g_assert_cmpint(kind_on(altria, "2008-03-31"), ==, TICKER_DIVIDEND_KIND_SPECIAL);
+	g_assert_cmpint(((TickerDividend *)g_ptr_array_index(altria, 4))->frequency, ==,
+		TICKER_DIVIDEND_FREQUENCY_UNKNOWN);
+	g_assert_cmpint(kind_on(altria, "2008-06-11"), ==, TICKER_DIVIDEND_KIND_REGULAR);
+	g_assert_cmpint(kind_on(altria, "2007-03-13"), ==, TICKER_DIVIDEND_KIND_REGULAR);
+	/* marking again finds nothing more */
+	g_assert_cmpuint(ticker_dividends_mark_specials(altria), ==, 0);
+
+	/* monthly $0.10, then annual $1.20: a change of schedule, not a special */
+	for (i = 1; i <= 6; i++) {
+		g_autofree gchar *when = g_strdup_printf("2020-%02u-15", i);
+
+		g_ptr_array_add(annual, dividend(when, "0.10", TICKER_DIVIDEND_KIND_REGULAR,
+			TICKER_DIVIDEND_FREQUENCY_MONTHLY, NULL));
+	}
+	g_ptr_array_add(annual, dividend("2021-06-15", "1.20", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_ANNUAL, NULL));
+	g_ptr_array_add(annual, dividend("2022-06-15", "1.25", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_ANNUAL, NULL));
+	g_assert_cmpuint(ticker_dividends_mark_specials(annual), ==, 0);
+
+	/* an outlier first or last is judged against the one side it has */
+	g_ptr_array_add(first, dividend("2019-03-15", "9.00", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_QUARTERLY, NULL));
+	g_ptr_array_add(first, dividend("2019-06-15", "0.50", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_QUARTERLY, NULL));
+	g_ptr_array_add(first, dividend("2019-09-15", "0.50", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_QUARTERLY, NULL));
+	g_ptr_array_add(first, dividend("2019-12-15", "4.00", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_QUARTERLY, NULL));
+	g_assert_cmpuint(ticker_dividends_mark_specials(first), ==, 2);
+	g_assert_cmpint(kind_on(first, "2019-03-15"), ==, TICKER_DIVIDEND_KIND_SPECIAL);
+	g_assert_cmpint(kind_on(first, "2019-12-15"), ==, TICKER_DIVIDEND_KIND_SPECIAL);
+
+	/* a lone payment has nothing to compare with; an empty history is fine */
+	g_ptr_array_add(lone, dividend("2019-03-15", "50.00", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_UNKNOWN, NULL));
+	g_assert_cmpuint(ticker_dividends_mark_specials(lone), ==, 0);
+	g_ptr_array_set_size(lone, 0);
+	g_assert_cmpuint(ticker_dividends_mark_specials(lone), ==, 0);
+
+	/* two outliers in a row are both found (each judged on the history as
+	 * it came, the median of the rest outvoting the other) */
+	for (i = 1; i <= 9; i++) {
+		g_autofree gchar *when = g_strdup_printf("2018-%02u-15", i);
+
+		g_ptr_array_add(twice, dividend(when, i == 5 || i == 6 ? "10.00" : "0.20", TICKER_DIVIDEND_KIND_REGULAR,
+			TICKER_DIVIDEND_FREQUENCY_MONTHLY, NULL));
+	}
+	g_assert_cmpuint(ticker_dividends_mark_specials(twice), ==, 2);
+
+	/* zero neighbours never make a payment special; specials already
+	 * marked are not counted as neighbours */
+	g_ptr_array_add(zeros, dividend("2018-03-15", "0", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_QUARTERLY, NULL));
+	g_ptr_array_add(zeros, dividend("2018-06-15", "1.00", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_QUARTERLY, NULL));
+	g_ptr_array_add(zeros, dividend("2018-09-15", "0", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_QUARTERLY, NULL));
+	g_assert_cmpuint(ticker_dividends_mark_specials(zeros), ==, 0);
+
+	/* a payment exactly five times its neighbours is not more than five */
+	g_ptr_array_add(cut, dividend("2018-03-15", "1.00", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_QUARTERLY, NULL));
+	g_ptr_array_add(cut, dividend("2018-06-15", "5.00", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_QUARTERLY, NULL));
+	g_ptr_array_add(cut, dividend("2018-09-15", "1.00", TICKER_DIVIDEND_KIND_REGULAR,
+		TICKER_DIVIDEND_FREQUENCY_QUARTERLY, NULL));
+	g_assert_cmpuint(ticker_dividends_mark_specials(cut), ==, 0);
+}
+
 /* FFO and AFFO from their inputs, and what is missing */
 static void
 test_ffo_compute(
@@ -530,5 +642,6 @@ main(
 	g_test_add_func("/dividends/annual-totals", test_annual_totals);
 	g_test_add_func("/dividends/project", test_project);
 	g_test_add_func("/dividends/ffo", test_ffo_compute);
+	g_test_add_func("/dividends/mark-specials", test_mark_specials);
 	return g_test_run();
 }

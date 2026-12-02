@@ -13,12 +13,14 @@ libreticker forecast run KO --metric eps --show-query     # the LQL, to put in a
 | =--metric=  | The series                                                      | Steps  | Default horizon |
 |-------------+-----------------------------------------------------------------+--------+-----------------|
 | =price=     | month-end closes of the last five years (fitted on logs)        | months | 12              |
-| =dividends= | regular dividends per share each complete year, split-adjusted  | years  | 5               |
+| =dividends= | regular dividends per share each complete year, split-adjusted (fitted on logs) | years | 5 |
 | =eps=       | diluted earnings per share each fiscal year                     | years  | 5               |
 | =revenue=   | revenue each fiscal year                                        | years  | 5               |
-| =pe=        | the year-end price over that fiscal year's diluted EPS (years with positive EPS) | years | 5 |
+| =pe=        | the year-end price over that fiscal year's diluted EPS (years with positive EPS; fitted on logs) | years | 5 |
 
-The data comes from the [[file:providers.org][providers]] like everything else: SEC EDGAR or a keyed API for EPS and revenue, the dividend record for dividends.
+The data comes from the [[file:providers.org][providers]] like everything else: SEC EDGAR or a keyed API for EPS and revenue, the dividend record for dividends. Spin-offs and other one-off distributions a provider calls regular are left out of the dividends ([[file:dividends.org::*Specials a provider calls regular][dividends]]): Altria's Kraft and Philip Morris International spin-offs would otherwise read as dividends of $21.91 and $51.06 a share.
+
+"Fitted on logs" means the model sees the logarithm of the series and the forecast and its interval are turned back: they cannot go below zero, and a band is wider above the line than below it, as it should be for a price or a dividend. EPS and revenue can be negative, so they are fitted as they are.
 
 * How
 A forecast is an LQL query: the series, then LQL's =forecast= command. With =--method auto= (the default) LQL compares several models on the held-out end of the series and keeps the best; =--method= names one instead: =ets=, =arima=, =holt_winters=, =holt=, =holt_damped=, =ses=, =linear=, =drift=, =naive=, =mean=. How each works and when to trust it is in LQL's documentation (=deps/libre-query-language/docs/language/forecasting-methods.org=).
@@ -33,7 +35,27 @@ Every actual row comes first, then the forecast rows:
 | =<metric>_method= | the model fitted             | the model fitted                         |
 | =_kind=           | =actual=                     | =forecast=                               |
 
+On the dashboards the interval is yours to choose (below); the =forecast= command always gives 95%.
+
 A forecast continues the past; it knows nothing of a coming cut, an acquisition or a recession. Read the interval more than the line: a wide one says the history is too short or too rough to say much.
 
 * On dashboards
 The *Instrument* dashboard shows the price forecast, the dividend forecast, the EPS forecast and the P/E forecast for its =symbol=; each is a widget whose LQL can be copied and changed ([[file:dashboards.org][dashboards]]).
+
+** The interval
+Each forecast widget, and the Instrument dashboard, has an =interval= parameter: how sure the shaded band is that the true value will fall inside it. The choices:
+
+| Choice            | =interval= | Means                                                                 |
+|-------------------+------------+-----------------------------------------------------------------------|
+| 1 std dev (68%)   | 68.27      | one standard deviation either side: right about two times in three   |
+| 80%               | 80         | the usual planning band: wrong one time in five                       |
+| 2 std dev (95%)   | 95.45      | two standard deviations (the default)                                 |
+| 3 std dev (99.7%) | 99.73      | three standard deviations: almost everything the model can imagine    |
+
+In the GTK client, the Instrument dashboard's bar has an *interval* drop-down that sets all four forecasts at once, and each forecast card has its own drop-down in its header, so one card can differ. Changing the bar's interval again sets every card to it. Any other coverage works by typing it: =--param interval=90=. The legend names the band ("68.27% interval"). In the TUI: =:param interval 80=. On the command line:
+#+begin_src sh
+libreticker widget run instrument.dividends_forecast --param symbol=MO --param interval=68.27
+libreticker dashboard run instrument --param symbol=O --param interval=99.73
+#+end_src
+
+The widgets ask LQL's =forecast= for two levels, 50% and the chosen one (=level: [50, $interval]=), because LQL names the columns by their level only when there are several: the result carries =paid_lower_50= / =paid_upper_50= as well as =paid_lower_95_45= / =paid_upper_95_45=, and the chart shades the widest.

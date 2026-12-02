@@ -148,6 +148,17 @@ compare_int(
 	return *(const gint *)a - *(const gint *)b;
 }
 
+static gint
+compare_double(
+	gconstpointer a,
+	gconstpointer b
+){
+	gdouble x = *(const gdouble *)a;
+	gdouble y = *(const gdouble *)b;
+
+	return x < y ? -1 : x > y ? 1 : 0;
+}
+
 /**
  * ticker_dividends_infer_frequency:
  * @dividends: (element-type TickerDividend): dividends, changed in place
@@ -201,6 +212,108 @@ ticker_dividends_infer_frequency(
 		/* the lower median: two gaps of 30 and 90 (a change) read as monthly */
 		dividend->frequency = frequency_of_gap(gaps[(n - 1) / 2]);
 	}
+}
+
+/* the median amount of up to @want regular payments of @regular from
+ * index @from stepping by @step (-1: earlier, +1: later); NaN when none */
+static gdouble
+neighbour_median(
+	GPtrArray *regular,
+	gint       from,
+	gint       step,
+	guint      want
+){
+	gdouble amounts[TICKER_DIVIDEND_OUTLIER_NEIGHBOURS];
+	guint n;
+	gint j;
+
+	n = 0;
+	for (j = from; j >= 0 && j < (gint)regular->len && n < MIN(want, TICKER_DIVIDEND_OUTLIER_NEIGHBOURS); j += step)
+		amounts[n++] = ticker_decimal_to_double(&((TickerDividend *)g_ptr_array_index(regular, j))->amount);
+	if (n == 0)
+		return NAN;
+	qsort(amounts, (gsize)n, sizeof amounts[0], compare_double);
+	return n % 2 == 1 ? amounts[n / 2] : (amounts[n / 2 - 1] + amounts[n / 2]) / 2.0;
+}
+
+/**
+ * ticker_dividends_mark_specials:
+ * @dividends: (element-type TickerDividend): dividends, changed in place
+ *
+ * Marks as %TICKER_DIVIDEND_KIND_SPECIAL every "regular" payment far
+ * larger than the regular payments around it: more than
+ * %TICKER_DIVIDEND_OUTLIER_FACTOR times the median of up to
+ * %TICKER_DIVIDEND_OUTLIER_NEIGHBOURS regular payments before it, and
+ * more than that times the median of those after it (when there are
+ * any). Providers list a spin-off's value or a one-off return of capital
+ * as a dividend -- Altria's distributions of Kraft (2007, $21.91 a share)
+ * and Philip Morris International (2008, $51.06) next to a regular $0.86
+ * -- and counted as regular they swamp every yearly total, growth rate and
+ * forecast. Asking both sides keeps a real change of schedule regular:
+ * after a switch from monthly to annual payments, the payments after the
+ * first annual one are as large as it. A payment at either end of the
+ * history, with neighbours on one side only, must also be that many times
+ * its nearest neighbour.
+ *
+ * Returns: how many payments were marked
+ */
+guint
+ticker_dividends_mark_specials(
+	GPtrArray *dividends
+){
+	g_autoptr(GPtrArray) regular = NULL;
+	g_autoptr(GPtrArray) marked = NULL;
+	guint i;
+
+	g_return_val_if_fail(dividends != NULL, 0);
+
+	regular = g_ptr_array_new();
+	for (i = 0; i < dividends->len; i++) {
+		TickerDividend *dividend = g_ptr_array_index(dividends, i);
+
+		if (dividend->kind == TICKER_DIVIDEND_KIND_REGULAR)
+			g_ptr_array_add(regular, dividend);
+	}
+	g_ptr_array_sort_values(regular, (GCompareFunc)ticker_dividend_compare);
+
+	/* judged against the history as it came, then marked: one outlier does
+	 * not hide behind another */
+	marked = g_ptr_array_new();
+	for (i = 0; i < regular->len; i++) {
+		TickerDividend *dividend = g_ptr_array_index(regular, i);
+		gdouble amount;
+		gdouble before;
+		gdouble after;
+
+		amount = ticker_decimal_to_double(&dividend->amount);
+		before = neighbour_median(regular, (gint)i - 1, -1, TICKER_DIVIDEND_OUTLIER_NEIGHBOURS);
+		after = neighbour_median(regular, (gint)i + 1, 1, TICKER_DIVIDEND_OUTLIER_NEIGHBOURS);
+		/* a lone payment, or one with nothing to compare against, stays */
+		if (!isfinite(before) && !isfinite(after))
+			continue;
+		if (isfinite(before) && !(before > 0 && amount > TICKER_DIVIDEND_OUTLIER_FACTOR * before))
+			continue;
+		if (isfinite(after) && !(after > 0 && amount > TICKER_DIVIDEND_OUTLIER_FACTOR * after))
+			continue;
+		/* at either end of the history, the nearest payment must agree: the
+		 * last of a new, larger schedule is judged mostly against the old one */
+		if (!isfinite(before) || !isfinite(after)) {
+			gdouble nearest;
+
+			nearest = neighbour_median(regular, isfinite(before) ? (gint)i - 1 : (gint)i + 1,
+				isfinite(before) ? -1 : 1, 1);
+			if (!(amount > TICKER_DIVIDEND_OUTLIER_FACTOR * nearest))
+				continue;
+		}
+		g_ptr_array_add(marked, dividend);
+	}
+	for (i = 0; i < marked->len; i++) {
+		TickerDividend *dividend = g_ptr_array_index(marked, i);
+
+		dividend->kind = TICKER_DIVIDEND_KIND_SPECIAL;
+		dividend->frequency = TICKER_DIVIDEND_FREQUENCY_UNKNOWN;
+	}
+	return marked->len;
 }
 
 /* ---------------------------------------------------------------------------

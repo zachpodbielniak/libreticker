@@ -75,6 +75,13 @@ params:
   symbols:
     default: [O, MAIN, KO]          # a list, a string, a number or a boolean
     description: "The payers to follow"
+  months:
+    default: 24
+    description: "How far back"
+    choices:                        # optional: offered as a drop-down
+      - { value: 12, label: "1 year" }
+      - { value: 24, label: "2 years" }
+      - 60                          # a bare value is its own label
 formats:                            # how fields are shown (optional)
   income: money
 query: |
@@ -150,7 +157,7 @@ On the command line and in the GTK entries a value is typed the way the =lql= pr
 
 So the Income dashboard's =symbols= reaches every widget that has a =symbols= parameter, while an item can still pin its own list.
 
-In the GTK client every dashboard parameter has an entry under the title; a list is written comma-separated (=O, MAIN, KO=). Press Enter to run every card again with it. From the command line:
+In the GTK client every dashboard parameter has an entry under the title; a list is written comma-separated (=O, MAIN, KO=). Press Enter to run every card again with it. A parameter that lists =choices= gets a drop-down instead, on the dashboard's bar (for a dashboard parameter) and in the header of every card whose widget lists them, so one card can differ from the rest; changing the bar's value again sets every card to it. Choices are what the drop-downs offer, not a limit: any value still works with =--param=, =:param= or =widget run=. The forecast widgets use this for their interval ([[file:forecasting.org::*The interval][forecasting]]). From the command line:
 #+begin_src sh
 libreticker dashboard run instrument --param symbol=VICI
 libreticker widget run income.monthly --param 'symbols=["O", "STAG"]'

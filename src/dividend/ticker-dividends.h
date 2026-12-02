@@ -38,6 +38,27 @@ ticker_dividends_apply_splits(
 	GError    **error
 );
 
+/**
+ * TICKER_DIVIDEND_OUTLIER_FACTOR:
+ *
+ * How many times the regular payments around it a "regular" payment must
+ * be to count as special (see ticker_dividends_mark_specials()).
+ */
+#define TICKER_DIVIDEND_OUTLIER_FACTOR (5.0)
+
+/**
+ * TICKER_DIVIDEND_OUTLIER_NEIGHBOURS:
+ *
+ * How many regular payments on each side ticker_dividends_mark_specials()
+ * compares a payment with.
+ */
+#define TICKER_DIVIDEND_OUTLIER_NEIGHBOURS (4)
+
+guint
+ticker_dividends_mark_specials(
+	GPtrArray *dividends
+);
+
 void
 ticker_dividends_infer_frequency(
 	GPtrArray *dividends

@@ -1,16 +1,24 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 id: instrument.eps_forecast
 title: "EPS forecast"
-description: "Diluted earnings per share each fiscal year, and five more years forecast with a 95% interval."
+description: "Diluted earnings per share each fiscal year, and five more years forecast with an interval of your choice (two standard deviations by default)."
 kind: chart
 size: [2, 2]
 params:
   symbol:
     default: O
     description: "The symbol to show"
+  interval:
+    default: 95.45
+    description: "The forecast's interval: how sure the band is that the true value lies inside it"
+    choices:
+      - { value: 68.27, label: "1 std dev (68%)" }
+      - { value: 80, label: "80%" }
+      - { value: 95.45, label: "2 std dev (95%)" }
+      - { value: 99.73, label: "3 std dev (99.7%)" }
 query: |
   metrics $symbol, metric: "eps_diluted"
   | filter period == "FY"
   | summarize eps = last(value), by: {year = fiscal_year}
-  | forecast eps, time: year, horizon: 5, season: "none"
+  | forecast eps, time: year, horizon: 5, season: "none", level: [50, $interval]
   | chart x: year, y: eps, y_label: "per share"

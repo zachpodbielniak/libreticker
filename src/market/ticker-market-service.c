@@ -283,7 +283,9 @@ dividends_save(
 	gpointer      data,
 	GError      **error
 ){
-	/* a provider sends the whole history: it replaces what was stored */
+	/* a provider sends the whole history: it replaces what was stored,
+	 * with spin-offs and other outliers it calls regular marked special */
+	ticker_dividends_mark_specials(data);
 	return ticker_store_replace_dividends(store, job->symbol, data, error);
 }
 
@@ -293,7 +295,26 @@ dividends_load(
 	Job          *job,
 	GError      **error
 ){
-	return ticker_store_get_dividends(store, job->symbol, job->from, job->to, error);
+	g_autoptr(GPtrArray) all = NULL;
+	GPtrArray *window;
+	guint i;
+
+	/* the whole history, so a payment is judged against its neighbours
+	 * even at the window's edge (and a history cached before the marking
+	 * existed is marked too), then the window asked for */
+	all = ticker_store_get_dividends(store, job->symbol, TICKER_DAY_NONE, TICKER_DAY_NONE, error);
+	if (all == NULL)
+		return NULL;
+	ticker_dividends_mark_specials(all);
+	window = g_ptr_array_new_with_free_func((GDestroyNotify)ticker_dividend_unref);
+	for (i = 0; i < all->len; i++) {
+		TickerDividend *dividend = g_ptr_array_index(all, i);
+
+		if ((job->from == TICKER_DAY_NONE || dividend->ex_day >= job->from) &&
+		    (job->to == TICKER_DAY_NONE || dividend->ex_day <= job->to))
+			g_ptr_array_add(window, ticker_dividend_ref(dividend));
+	}
+	return window;
 }
 
 /* --- splits --- */
@@ -631,6 +652,7 @@ finish_merge(
 
 	job = g_task_get_task_data(task);
 	error = NULL;
+	ticker_dividends_mark_specials(job->merged);
 	if (!ticker_store_replace_dividends(job->self->store, job->symbol, job->merged, &error) ||
 	    !ticker_store_put_dividend_notes(job->self->store, job->symbol, job->notes, &error) ||
 	    !ticker_store_note_fetch(job->self->store, job->log_key, job->ops->capability, job->merged_from->str,

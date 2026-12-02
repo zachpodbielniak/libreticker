@@ -140,6 +140,29 @@ test_sources(
 	g_assert_cmpuint(lql_table_get_n_rows(table), ==, 1);
 	g_clear_pointer(&table, lql_table_unref);
 
+	/* a metric history keeps the periods ending inside from..to */
+	table = query(fixture, "metrics \"KO\", metric: \"eps_diluted\" | summarize n = count()", NULL, &error);
+	g_assert_no_error(error);
+	{
+		gint64 all = lql_value_get_int(lql_record_get(lql_table_get_row(table, 0), "n"));
+		guint i;
+
+		g_clear_pointer(&table, lql_table_unref);
+		table = query(fixture, "metrics \"KO\", metric: \"eps_diluted\", from: \"2020-01-01\", to: \"2022-12-31\"",
+			NULL, &error);
+		g_assert_no_error(error);
+		g_assert_cmpuint(lql_table_get_n_rows(table), >, 0);
+		g_assert_cmpint((gint64)lql_table_get_n_rows(table), <, all);
+		for (i = 0; i < lql_table_get_n_rows(table); i++) {
+			TickerDay day = ticker_day_from_unix_usec(lql_value_get_timestamp(
+				lql_record_get(lql_table_get_row(table, i), "period_end")));
+
+			g_assert_cmpint(day, >=, ticker_day_parse("2020-01-01", NULL));
+			g_assert_cmpint(day, <=, ticker_day_parse("2022-12-31", NULL));
+		}
+	}
+	g_clear_pointer(&table, lql_table_unref);
+
 	/* a query with no rows still has its columns */
 	table = query(fixture, "dividends \"^GSPC\"", NULL, &error);
 	g_assert_no_error(error);
@@ -190,7 +213,10 @@ test_value_from_text(
 		{ "42", LQL_VALUE_TYPE_INT }, { "-1.5", LQL_VALUE_TYPE_DOUBLE },
 		{ "TRUE", LQL_VALUE_TYPE_BOOLEAN }, { "2026-01-02", LQL_VALUE_TYPE_TIMESTAMP },
 		{ "SCHD", LQL_VALUE_TYPE_STRING }, { "O,MAIN", LQL_VALUE_TYPE_ARRAY },
-		{ "2026-13-45", LQL_VALUE_TYPE_STRING }, { "", LQL_VALUE_TYPE_STRING }
+		{ "2026-13-45", LQL_VALUE_TYPE_STRING }, { "", LQL_VALUE_TYPE_STRING },
+		{ "[O]", LQL_VALUE_TYPE_ARRAY }, { "[]", LQL_VALUE_TYPE_ARRAY },
+		{ "\"42\"", LQL_VALUE_TYPE_STRING }, { "'O,MAIN'", LQL_VALUE_TYPE_STRING },
+		{ "\"", LQL_VALUE_TYPE_STRING }, { "[", LQL_VALUE_TYPE_STRING }
 	};
 	guint i;
 
@@ -198,6 +224,24 @@ test_value_from_text(
 		g_autoptr(LqlValue) value = ticker_lql_value_from_text(cases[i].text);
 
 		g_assert_cmpint(lql_value_get_value_type(value), ==, cases[i].type);
+	}
+
+	/* a pasted LQL/YAML list: brackets and quotes go, the items keep their types */
+	{
+		g_autoptr(LqlValue) list = ticker_lql_value_from_text("[\"O\", 'MAIN' , 3, ]");
+		GPtrArray *items = lql_value_get_array(list);
+
+		g_assert_cmpuint(items->len, ==, 3);
+		g_assert_cmpstr(lql_value_get_string(g_ptr_array_index(items, 0)), ==, "O");
+		g_assert_cmpstr(lql_value_get_string(g_ptr_array_index(items, 1)), ==, "MAIN");
+		g_assert_cmpint(lql_value_get_value_type(g_ptr_array_index(items, 2)), ==, LQL_VALUE_TYPE_INT);
+	}
+	{
+		g_autoptr(LqlValue) empty = ticker_lql_value_from_text("[ ]");
+		g_autoptr(LqlValue) quoted = ticker_lql_value_from_text("\"42\"");
+
+		g_assert_cmpuint(lql_value_get_array(empty)->len, ==, 0);
+		g_assert_cmpstr(lql_value_get_string(quoted), ==, "42");
 	}
 }
 
@@ -251,6 +295,25 @@ test_themes(
 
 	problems = ticker_context_get_catalog_problems(fixture->context);
 	g_assert_cmpuint(problems->len, ==, 2);
+
+	/* the list commands carry every broken file as a warning */
+	{
+		g_autoptr(TickerCommandRequest) request = ticker_command_request_new("theme.list");
+		g_autoptr(TickerCommandResult) result = NULL;
+		g_autoptr(GError) error = NULL;
+		const gchar * const *warnings;
+		gboolean named;
+
+		result = ticker_context_invoke_sync(fixture->context, request, NULL, &error);
+		g_assert_no_error(error);
+		warnings = ticker_command_result_get_warnings(result);
+		g_assert_cmpuint(g_strv_length((gchar **)warnings), ==, 2);
+		named = FALSE;
+		for (i = 0; warnings[i] != NULL; i++)
+			if (strstr(warnings[i], "broken") != NULL)
+				named = TRUE;
+		g_assert_true(named);
+	}
 }
 
 /* ---------------------------------------------------------------------------

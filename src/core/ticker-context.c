@@ -309,12 +309,31 @@ ticker_context_emit_event(
 	g_signal_emit(self, signals[SIGNAL_EVENT], 0, event);
 }
 
+/* the registry's answer, handed on as the context's own */
+static void
+invoke_done(
+	GObject      *source,
+	GAsyncResult *result,
+	gpointer      user_data
+){
+	GTask *task = user_data;
+	TickerCommandResult *answer;
+	GError *error = NULL;
+
+	answer = ticker_command_registry_invoke_finish(TICKER_COMMAND_REGISTRY(source), result, &error);
+	if (answer == NULL)
+		g_task_return_error(task, error);
+	else
+		g_task_return_pointer(task, answer, (GDestroyNotify)ticker_command_result_unref);
+	g_object_unref(task);
+}
+
 /**
  * ticker_context_invoke_async:
  * @self: a context
  * @request: what to run
  * @cancellable: (nullable): a cancellable
- * @callback: called with the result
+ * @callback: called with the result; its source object is @self
  * @user_data: data for @callback
  *
  * Runs a command through the registry.
@@ -327,10 +346,13 @@ ticker_context_invoke_async(
 	GAsyncReadyCallback   callback,
 	gpointer              user_data
 ){
+	GTask *task;
+
 	g_return_if_fail(TICKER_IS_CONTEXT(self));
 
-	ticker_command_registry_invoke_async(self->commands, self, request, cancellable, callback,
-		user_data);
+	task = g_task_new(self, cancellable, callback, user_data);
+	g_task_set_source_tag(task, ticker_context_invoke_async);
+	ticker_command_registry_invoke_async(self->commands, self, request, cancellable, invoke_done, task);
 }
 
 /**
@@ -347,9 +369,9 @@ ticker_context_invoke_finish(
 	GAsyncResult   *result,
 	GError        **error
 ){
-	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
+	g_return_val_if_fail(g_task_is_valid(result, self), NULL);
 
-	return ticker_command_registry_invoke_finish(self->commands, result, error);
+	return g_task_propagate_pointer(G_TASK(result), error);
 }
 
 static void
@@ -526,20 +548,21 @@ ticker_context_get_theme(
 
 /**
  * ticker_context_get_catalog_problems:
- * @context: a context
+ * @self: a context
  *
  * Why theme, widget or dashboard files could not be loaded, one message
- * each, for clients to show.
+ * each, for clients to show. Only the catalogues loaded so far are
+ * covered: they load on first use.
  *
  * Returns: (transfer none) (element-type utf8): the messages
  */
 GPtrArray *
 ticker_context_get_catalog_problems(
-	TickerContext *context
+	TickerContext *self
 ){
-	g_return_val_if_fail(TICKER_IS_CONTEXT(context), NULL);
+	g_return_val_if_fail(TICKER_IS_CONTEXT(self), NULL);
 
-	return context->problems;
+	return self->problems;
 }
 
 /* the widget catalogue, loaded once */

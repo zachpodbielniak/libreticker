@@ -73,14 +73,24 @@ describe_params(
  * widget.list / widget.show
  * ------------------------------------------------------------------------- */
 
+/* every catalogue file that failed to load (a theme, widget or dashboard
+ * of the user's), as warnings: a broken file is never dropped silently */
 static void
 add_catalog_warnings(
 	TickerCommandResult *result,
 	TickerContext       *context
 ){
+	g_autoptr(GPtrArray) themes = NULL;
+	g_autoptr(GPtrArray) widgets = NULL;
+	g_autoptr(GPtrArray) dashboards = NULL;
 	GPtrArray *problems;
 	guint i;
 
+	/* the catalogues load on first use: load all three, so every
+	 * problem is known whichever list is asked for */
+	themes = ticker_context_list_themes(context);
+	widgets = ticker_context_list_widgets(context);
+	dashboards = ticker_context_list_dashboards(context);
 	problems = ticker_context_get_catalog_problems(context);
 	for (i = 0; i < problems->len; i++)
 		ticker_command_result_add_warning(result, g_ptr_array_index(problems, i));
@@ -562,6 +572,7 @@ theme_list_run(
 	g_autoptr(GPtrArray) themes = NULL;
 	g_autoptr(LqlTable) table = NULL;
 	g_autoptr(TickerTheme) current = NULL;
+	TickerCommandResult *result;
 	TickerContext *context;
 	guint i;
 
@@ -587,7 +598,9 @@ theme_list_run(
 		lql_record_take(row, "source", lql_value_new_string(theme->builtin ? "built-in" : "user"));
 		lql_table_add_row(table, row);
 	}
-	ticker_command_invocation_return_result(invocation, ticker_command_result_new_table(table));
+	result = ticker_command_result_new_table(table);
+	add_catalog_warnings(result, context);
+	ticker_command_invocation_return_result(invocation, result);
 }
 
 static void

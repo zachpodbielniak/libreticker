@@ -145,7 +145,7 @@ source_get_parameters(
 
 	kind = TICKER_MARKET_SOURCE(source)->kind;
 	params = g_ptr_array_new_with_free_func((GDestroyNotify)lql_column_unref);
-	if (kind == SOURCE_HISTORY || kind == SOURCE_DIVIDENDS) {
+	if (kind == SOURCE_HISTORY || kind == SOURCE_DIVIDENDS || kind == SOURCE_METRICS) {
 		g_ptr_array_add(params, lql_column_new("from", LQL_VALUE_TYPE_STRING,
 			"First date: YYYY-MM-DD, or an offset such as \"-5y\""));
 		g_ptr_array_add(params, lql_column_new("to", LQL_VALUE_TYPE_STRING, "Last date"));
@@ -433,9 +433,17 @@ metric_done(
 	series = ticker_market_service_metric_finish(TICKER_MARKET_SERVICE(source), result, &error);
 	if (series == NULL && symbol_failed(task, error))
 		return;
-	for (i = 0; series != NULL && i < ticker_metric_series_get_n_points(series); i++)
-		lql_table_take_row(job->table, ticker_rows_metric(series,
-			ticker_metric_series_get_point(series, i), TRUE));
+	/* the service returns the whole reported history: keep the periods
+	 * that end inside from..to */
+	for (i = 0; series != NULL && i < ticker_metric_series_get_n_points(series); i++) {
+		const TickerMetricPoint *point = ticker_metric_series_get_point(series, i);
+
+		if (job->from != TICKER_DAY_NONE && point->period_end < job->from)
+			continue;
+		if (job->to != TICKER_DAY_NONE && point->period_end > job->to)
+			continue;
+		lql_table_take_row(job->table, ticker_rows_metric(series, point, TRUE));
+	}
 	fetch_next(task);
 }
 
@@ -732,7 +740,10 @@ ticker_lql_register(
  *
  * Types @text the way the lql program types a parameter: an integer, a
  * number, TRUE or FALSE, an ISO date (a timestamp at midnight UTC), a
- * comma-separated list of those (an array), otherwise a string.
+ * comma-separated list of those (an array), otherwise a string. A list
+ * may also be written in brackets, as LQL and YAML write it ("[O, MAIN]",
+ * "[\"O\"]" and "[]" are arrays even with one element or none), and a
+ * value in double or single quotes is a string as it stands ("\"42\"").
  *
  * Returns: (transfer full): the value
  */
@@ -744,9 +755,28 @@ ticker_lql_value_from_text(
 	gdouble number;
 	gchar *end;
 	TickerDay day;
+	gsize length;
 
 	g_return_val_if_fail(text != NULL, NULL);
 
+	length = strlen(text);
+	/* a quoted string is taken literally, without the quotes */
+	if (length >= 2 && (text[0] == '"' || text[0] == '\'') && text[length - 1] == text[0])
+		return lql_value_new_string_take(g_strndup(text + 1, length - 2));
+	/* a bracketed list is an array whatever its length */
+	if (length >= 2 && text[0] == '[' && text[length - 1] == ']') {
+		g_autofree gchar *inner = g_strndup(text + 1, length - 2);
+		g_auto(GStrv) parts = g_strsplit(inner, ",", -1);
+		g_autoptr(GPtrArray) items = g_ptr_array_new_with_free_func((GDestroyNotify)lql_value_unref);
+		guint i;
+
+		for (i = 0; parts[i] != NULL; i++) {
+			g_strstrip(parts[i]);
+			if (*parts[i] != '\0')
+				g_ptr_array_add(items, ticker_lql_value_from_text(parts[i]));
+		}
+		return lql_value_new_array(items);
+	}
 	if (strchr(text, ',') != NULL) {
 		g_auto(GStrv) parts = g_strsplit(text, ",", -1);
 		g_autoptr(GPtrArray) items = g_ptr_array_new_with_free_func((GDestroyNotify)lql_value_unref);

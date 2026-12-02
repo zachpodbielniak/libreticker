@@ -242,6 +242,10 @@ main(
 	warnings = ticker_command_result_get_warnings(result);
 	for (i = 0; !opt_quiet && warnings[i] != NULL; i++)
 		g_printerr("warning: %s\n", warnings[i]);
+	/* text (a query, a rendered dashboard) goes out as it is, piped or
+	 * not, unless a format was asked for: `widget show --query | ...` */
+	if (opt_format == NULL && ticker_command_result_get_shape(result) == TICKER_RESULT_SHAPE_TEXT)
+		format = TICKER_OUTPUT_FORMAT_TEXT;
 	output = ticker_command_result_format(result, format);
 	fputs(output, stdout);
 	return TICKER_CLI_EXIT_OK;

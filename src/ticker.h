@@ -19,6 +19,15 @@
 #include "ticker-types.h"
 #include "ticker-error.h"
 
+#include "value/ticker-day.h"
+#include "value/ticker-decimal.h"
+#include "value/ticker-money.h"
+
+#include "instrument/ticker-instrument.h"
+#include "instrument/ticker-instruments.h"
+
+#include "market/ticker-market.h"
+
 #undef TICKER_INSIDE
 
 #endif /* TICKER_H */

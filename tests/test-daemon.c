@@ -490,6 +490,22 @@ test_service(
 	g_assert_error(call.error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT);
 	remote_clear(&call);
 
+	/* text fitted to the caller's terminal: "text:WIDTH" */
+	remote(client, &call, "quote get KO O", FALSE, "text:40");
+	g_assert_no_error(call.error);
+	g_assert_true(g_str_has_prefix(call.output, "──"));
+	g_assert_nonnull(strstr(call.output, "\nsymbol          KO\n"));
+	remote_clear(&call);
+	remote(client, &call, "quote get KO", FALSE, "text:wide");
+	g_assert_error(call.error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT);
+	remote_clear(&call);
+	remote(client, &call, "quote get KO", FALSE, "json:80");
+	g_assert_error(call.error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT);
+	remote_clear(&call);
+	remote(client, &call, "quote get KO", FALSE, "text:0");
+	g_assert_error(call.error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT);
+	remote_clear(&call);
+
 	/* writes; the confirm gate holds; the events come out as signals */
 	remote(client, &call, "watchlist add Mine KO", FALSE, NULL);
 	g_assert_no_error(call.error);

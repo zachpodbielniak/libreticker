@@ -14,7 +14,8 @@
 
 /*
  * root_of:
- * Takes a reference to the parser's first document root.
+ * Takes a reference to the parser's first document root; a null node for
+ * an empty document.
  */
 static YamlNode *
 root_of(
@@ -24,11 +25,13 @@ root_of(
 ){
 	YamlNode *root;
 
+	(void)origin;
+	(void)error;
+	/* an empty document (nothing, or only comments) is a null node, so
+	 * each caller decides whether empty means "defaults" or "broken" */
 	root = yaml_parser_get_root(parser);
-	if (root == NULL) {
-		g_set_error(error, TICKER_ERROR, TICKER_ERROR_PARSE, "%s: the document is empty", origin);
-		return NULL;
-	}
+	if (root == NULL)
+		return yaml_node_new_null();
 	return yaml_node_ref(root);
 }
 

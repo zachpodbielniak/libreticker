@@ -35,6 +35,10 @@
 
 #include "store/ticker-store.h"
 
+#include "config/ticker-config.h"
+
+#include "market/ticker-market-service.h"
+
 #undef TICKER_INSIDE
 
 #endif /* TICKER_H */

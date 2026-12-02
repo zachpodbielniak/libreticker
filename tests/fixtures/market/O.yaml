@@ -1,0 +1,37 @@
+# Realty Income: monthly dividends, a quote section, metrics.
+name: Realty Income Corporation
+kind: equity
+exchange: NYSE
+currency: USD
+sector: Real Estate
+industry: REIT - Retail
+cik: "0000726728"
+quote:
+  price: "57.31"
+  previous_close: "57.02"
+  open: "57.05"
+  high: "57.60"
+  low: "56.90"
+  volume: 3400000
+bars:
+  - 2026-11-24,56.10,56.50,55.90,56.40,56.40,2900000
+  - 2026-11-25,56.40,56.90,56.20,56.75,56.75,3100000
+  - 2026-11-26,56.75,57.10,56.60,57.02,57.02,2800000
+  - { date: 2026-11-27, open: "57.05", high: "57.60", low: "56.90", close: "57.31", volume: 3400000 }
+dividends:
+  - { ex: 2026-08-29, pay: 2026-09-15, declared: 2026-08-12, record: 2026-08-29, amount: "0.2690", frequency: monthly }
+  - { ex: 2026-09-30, pay: 2026-10-15, declared: 2026-09-11, record: 2026-09-30, amount: "0.2690", frequency: monthly }
+  - { ex: 2026-10-31, pay: 2026-11-14, declared: 2026-10-14, amount: "0.2695", frequency: monthly }
+  - { ex: 2026-07-31, pay: 2026-08-14, amount: "0.2690", frequency: monthly }
+  - { ex: 2025-12-15, amount: "0.0500", kind: special }
+fundamentals:
+  as_of: 2026-11-27
+  pe_ttm: 52.1
+  dividend_yield: 0.0564
+  payout_ratio: 0.76
+metrics:
+  eps_diluted:
+    unit: USD/shares
+    points:
+      - { end: 2024-12-31, period: FY, year: 2024, value: 1.02 }
+      - { end: 2025-12-31, period: FY, year: 2025, value: 1.04, filed: 2026-02-24 }

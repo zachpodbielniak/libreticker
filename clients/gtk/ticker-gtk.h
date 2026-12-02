@@ -145,6 +145,22 @@ ticker_gtk_query_page_new(
 	TickerTheme   *theme
 );
 
+GtkWidget *
+ticker_gtk_lookup_page_new(
+	TickerContext *context
+);
+
+void
+ticker_gtk_lookup_page_search(
+	GtkWidget   *page,
+	const gchar *text
+);
+
+gboolean
+ticker_gtk_lookup_page_is_busy(
+	GtkWidget *page
+);
+
 /* ---------------------------------------------------------------------------
  * The window
  * ------------------------------------------------------------------------- */
@@ -192,6 +208,12 @@ ticker_gtk_window_set_page_param(
 	TickerGtkWindow *self,
 	const gchar     *name,
 	const gchar     *value
+);
+
+void
+ticker_gtk_window_lookup(
+	TickerGtkWindow *self,
+	const gchar     *text
 );
 
 /* ---------------------------------------------------------------------------

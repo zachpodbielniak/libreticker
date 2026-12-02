@@ -86,7 +86,7 @@ $(LQL_LIB): $(LQL_SOURCES)
 LQL_TOOLS_SOURCES := $(wildcard $(LQL_DIR)/tools/common/*.[ch] $(LQL_DIR)/tools/common/*/*.[ch] \
                                 $(LQL_DIR)/tools/lql/*.[ch])
 $(LQL_TOOLS): $(LQL_LIB) $(LQL_TOOLS_SOURCES) | $(YAML_GLIB_LIB)
-	$(Q)$(LQL_MAKE) TUI=$(TUI) $(LQL_TOOLS)
+	$(Q)$(LQL_MAKE) TUI=$(TUI) $(patsubst $(LQL_DIR)/%,%,$(LQL_TOOLS))
 
 # ---------------------------------------------------------------------------
 # Objects
@@ -216,7 +216,8 @@ tests: $(TEST_BINS) $(CLIENT_BINS)
 	for t in $(TEST_BINS); do \
 		if HOME=$$home XDG_CONFIG_HOME=$$home/config XDG_DATA_HOME=$$home/data \
 		   XDG_CACHE_HOME=$$home/cache TICKER_TEST_LIVE=0 GSETTINGS_BACKEND=memory \
-		   TICKER_CLI=$(CURDIR)/$(CLI_BIN) \
+		   LSAN_OPTIONS=suppressions=$(CURDIR)/tests/lsan.supp:print_suppressions=0 \
+		   TICKER_CLI=$(CURDIR)/$(CLI_BIN) $(if $(filter yes,$(GTK)),TICKER_GTK=$(CURDIR)/$(GTK_BIN)) \
 		   $$t $(TEST_ARGS) > $$t.log 2>&1; then \
 			pass=$$((pass + 1)); echo "  PASS    $$(basename $$t)"; \
 		else \

@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Charles Schwab's "Transactions" CSV export (Accounts > History > Export).
+# A starting point: compare with your own export, copy this file to
+# ~/.config/libreticker/importers/schwab.yaml and adjust what differs.
+name: schwab
+label: Charles Schwab
+header: Date
+sniff: ["Date,Action,Symbol,Description", "Fees & Comm"]
+date_format: "%m/%d/%Y"
+account: "Schwab"
+columns:
+  date: Date
+  action: Action
+  symbol: Symbol
+  description: Description
+  quantity: Quantity
+  price: Price
+  fees: "Fees & Comm"
+  amount: Amount
+actions:
+  - { match: "Reinvest Shares", kind: reinvest }
+  - { match: "Reinvest Dividend", kind: dividend }
+  - { match: "Qualified Dividend", kind: dividend }
+  - { match: "Non-Qualified Div", kind: dividend }
+  - { match: "Cash Dividend", kind: dividend }
+  - { match: "Special Dividend", kind: dividend }
+  - { match: "Pr Yr", kind: dividend }
+  - { match: "Long Term Cap Gain", kind: capital-gain }
+  - { match: "Short Term Cap Gain", kind: capital-gain }
+  - { match: "Return Of Capital", kind: return-of-capital }
+  - { match: "Bank Interest", kind: interest }
+  - { match: "Credit Interest", kind: interest }
+  - { match: "Foreign Tax", kind: tax }
+  - { match: "NRA Tax", kind: tax }
+  - { match: "ADR Mgmt Fee", kind: fee }
+  - { match: "Service Fee", kind: fee }
+  - { match: "Stock Split", kind: split }
+  - { match: "Buy", kind: buy }
+  - { match: "Sell", kind: sell }
+  - { match: "MoneyLink Deposit", kind: deposit }
+  - { match: "MoneyLink Transfer", kind: deposit }
+  - { match: "Wire Funds Received", kind: deposit }
+  - { match: "Wire Funds", kind: withdrawal }
+  - { match: "Journal", kind: transfer-in }
+  - { match: "Security Transfer", kind: transfer-in }

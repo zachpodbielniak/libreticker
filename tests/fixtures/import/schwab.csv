@@ -1,0 +1,6 @@
+"Transactions  for account Individual ...567 as of 12/02/2026 10:00:00 ET"
+"Date","Action","Symbol","Description","Quantity","Price","Fees & Comm","Amount"
+"11/28/2026","Qualified Dividend","SCHD","SCHWAB US DIVIDEND EQUITY ETF","","","","$12.40"
+"11/20/2026","Buy","SCHD","SCHWAB US DIVIDEND EQUITY ETF","10","$27.20","$0.00","-$272.00"
+"11/01/2026","Mystery Thing","","WHAT","","","","$1.00"
+"Transactions Total","","","","","","","-$258.60"

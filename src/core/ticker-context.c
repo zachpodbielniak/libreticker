@@ -189,6 +189,29 @@ demo_anchor(
 	return day;
 }
 
+/*
+ * add_http_provider:
+ * Registers a web API provider with what the configuration says about
+ * it: its key (secrets.yaml or LIBRETICKER_<NAME>_KEY) and the
+ * User-Agent (SEC EDGAR needs a contact in it). Yahoo keeps its own
+ * User-Agent: it turns away ones that do not look like a browser's.
+ */
+static void
+add_http_provider(
+	TickerContext *self,
+	gpointer       provider     /* (transfer full) */
+){
+	g_autofree gchar *key = NULL;
+
+	key = ticker_config_dup_secret(self->config, ticker_provider_get_name(provider));
+	if (key != NULL)
+		ticker_http_provider_set_api_key(provider, key);
+	if (!TICKER_IS_YAHOO_PROVIDER(provider))
+		ticker_http_provider_set_user_agent(provider, ticker_config_get_user_agent(self->config));
+	ticker_market_service_add_provider(self->market, provider);
+	g_object_unref(provider);
+}
+
 /**
  * ticker_context_new:
  * @config: (nullable): a configuration; %NULL reads the default one
@@ -223,6 +246,13 @@ ticker_context_new(
 	fixture = ticker_fixture_provider_new(ticker_config_get_fixture_directory(self->config));
 	ticker_market_service_add_provider(self->market, TICKER_PROVIDER(demo));
 	ticker_market_service_add_provider(self->market, TICKER_PROVIDER(fixture));
+	add_http_provider(self, ticker_yahoo_provider_new());
+	add_http_provider(self, ticker_stooq_provider_new());
+	add_http_provider(self, ticker_sec_provider_new());
+	add_http_provider(self, ticker_fmp_provider_new());
+	add_http_provider(self, ticker_alpha_vantage_provider_new());
+	add_http_provider(self, ticker_tiingo_provider_new());
+	add_http_provider(self, ticker_finnhub_provider_new());
 	self->updated_handler = g_signal_connect(self->market, "updated",
 		G_CALLBACK(on_market_updated), self);
 

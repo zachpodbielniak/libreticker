@@ -1,0 +1,42 @@
+{
+ "explains": [],
+ "count": 3,
+ "quotes": [
+  {
+   "exchange": "PCX",
+   "shortname": "Vanguard High Dividend Yield E",
+   "quoteType": "ETF",
+   "symbol": "VYM",
+   "index": "quotes",
+   "score": 20231,
+   "typeDisp": "ETF",
+   "longname": "Vanguard High Dividend Yield Index Fund ETF Shares",
+   "exchDisp": "NYSEArca",
+   "isYahooFinance": true
+  },
+  {
+   "exchange": "NYQ",
+   "shortname": "Berkshire Hathaway Inc. New",
+   "quoteType": "EQUITY",
+   "symbol": "BRK-B",
+   "score": 20100,
+   "exchDisp": "NYSE"
+  },
+  {
+   "exchange": "NAS",
+   "shortname": "Vanguard Total Stock Market Index",
+   "quoteType": "MUTUALFUND",
+   "symbol": "VTSAX",
+   "score": 19000,
+   "exchDisp": "Nasdaq"
+  },
+  {
+   "exchange": "CCC",
+   "shortname": "Bitcoin USD",
+   "quoteType": "CRYPTOCURRENCY",
+   "symbol": "BTC-USD",
+   "score": 100
+  }
+ ],
+ "news": []
+}

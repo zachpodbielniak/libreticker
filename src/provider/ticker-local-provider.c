@@ -577,6 +577,15 @@ local_search_finish(
  * %TICKER_ERROR_UNSUPPORTED when the subclass has none, matching the
  * capabilities local_get_capabilities() derives from the same lookups.
  */
+static gboolean
+local_is_synthetic(
+	TickerProvider *provider
+){
+	TickerLocalProviderClass *klass = TICKER_LOCAL_PROVIDER_GET_CLASS(provider);
+
+	return klass->is_synthetic != NULL && klass->is_synthetic(TICKER_LOCAL_PROVIDER(provider));
+}
+
 static void
 ticker_local_provider_iface_init(
 	TickerProviderInterface *iface
@@ -584,6 +593,7 @@ ticker_local_provider_iface_init(
 	iface->get_name = local_get_name;
 	iface->get_label = local_get_label;
 	iface->get_capabilities = local_get_capabilities;
+	iface->is_synthetic = local_is_synthetic;
 	iface->fetch_quotes_async = local_fetch_quotes_async;
 	iface->fetch_quotes_finish = local_fetch_quotes_finish;
 	iface->fetch_history_async = local_fetch_history_async;

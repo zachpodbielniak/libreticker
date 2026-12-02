@@ -1,0 +1,41 @@
+[
+ {
+  "symbol": "KO",
+  "date": "2024-11-29",
+  "recordDate": "2024-11-29",
+  "paymentDate": "2024-12-16",
+  "declarationDate": "2024-10-17",
+  "adjDividend": 0.485,
+  "dividend": 0.485,
+  "yield": 3.05,
+  "frequency": "Quarterly"
+ },
+ {
+  "symbol": "KO",
+  "date": "2024-09-13",
+  "recordDate": "2024-09-13",
+  "paymentDate": "2024-10-01",
+  "declarationDate": "2024-07-18",
+  "adjDividend": 0.485,
+  "dividend": 0.485,
+  "yield": 3.0,
+  "frequency": "Quarterly"
+ },
+ {
+  "symbol": "KO",
+  "date": "2024-06-14",
+  "recordDate": "",
+  "paymentDate": "",
+  "declarationDate": "",
+  "adjDividend": 0.485,
+  "dividend": 0.485,
+  "frequency": ""
+ },
+ {
+  "symbol": "KO",
+  "date": "2024-03-14",
+  "adjDividend": 0.485,
+  "dividend": "0.4850",
+  "frequency": "Quarterly"
+ }
+]

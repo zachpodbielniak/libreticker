@@ -85,6 +85,8 @@ G_DECLARE_INTERFACE(TickerProvider, ticker_provider, TICKER, PROVIDER, GObject)
  * @fetch_profile_finish: finish it: a #TickerProfile
  * @search_async: search symbols and names
  * @search_finish: finish it: a #GPtrArray of #TickerSearchHit
+ * @is_synthetic: whether the data is made up (the demo market); optional,
+ *   %FALSE by default. Synthetic data is never merged with real data.
  *
  * The provider interface. Leave a pair unset for anything the provider
  * cannot fetch, and leave its capability out of get_capabilities().
@@ -244,8 +246,13 @@ struct _TickerProviderInterface
 		GError         **error
 	);
 
+	gboolean
+	(*is_synthetic)(
+		TickerProvider *self
+	);
+
 	/*< private >*/
-	gpointer padding[8];
+	gpointer padding[7];
 };
 
 const gchar *
@@ -260,6 +267,11 @@ ticker_provider_get_label(
 
 TickerProviderCapability
 ticker_provider_get_capabilities(
+	TickerProvider *self
+);
+
+gboolean
+ticker_provider_is_synthetic(
 	TickerProvider *self
 );
 

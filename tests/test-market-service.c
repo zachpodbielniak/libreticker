@@ -281,7 +281,26 @@ test_config_defaults(
 	config = ticker_config_load("/nonexistent/libreticker/config.yaml", &error);
 	g_assert_no_error(error);
 	g_assert_cmpstr(ticker_config_get_base_currency(config), ==, "USD");
-	g_assert_true(ticker_config_get_demo(config));
+	/* real providers by default: yahoo first, keyed ones only with a key */
+	g_assert_false(ticker_config_get_demo(config));
+	order = ticker_config_get_provider_order(config, TICKER_PROVIDER_CAPABILITY_QUOTE);
+	g_assert_cmpstr(order[0], ==, "yahoo");
+	g_assert_false(g_strv_contains((const gchar * const *)order, "demo"));
+	g_assert_false(g_strv_contains((const gchar * const *)order, "fmp"));
+	g_assert_true(g_strv_contains((const gchar * const *)order, "sec"));
+	g_assert_cmpstr(order[g_strv_length(order) - 1], ==, "fixture");
+	g_clear_pointer(&order, g_strfreev);
+
+	/* a key brings its provider in, before the keyless stooq and sec */
+	g_setenv("LIBRETICKER_FMP_KEY", "k", TRUE);
+	order = ticker_config_get_provider_order(config, TICKER_PROVIDER_CAPABILITY_DIVIDENDS);
+	g_unsetenv("LIBRETICKER_FMP_KEY");
+	g_assert_cmpstr(order[0], ==, "yahoo");
+	g_assert_cmpstr(order[1], ==, "fmp");
+	g_clear_pointer(&order, g_strfreev);
+
+	/* demo on: the demo market first */
+	ticker_config_set_demo(config, TRUE);
 	order = ticker_config_get_provider_order(config, TICKER_PROVIDER_CAPABILITY_QUOTE);
 	g_assert_cmpstr(order[0], ==, "demo");
 	g_assert_cmpint(ticker_config_get_cache_ttl(config, TICKER_PROVIDER_CAPABILITY_QUOTE), ==, 60);

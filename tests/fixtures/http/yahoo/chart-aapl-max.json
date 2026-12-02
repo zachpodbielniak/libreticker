@@ -1,0 +1,94 @@
+{
+ "chart": {
+  "result": [
+   {
+    "meta": {
+     "currency": "USD",
+     "symbol": "AAPL",
+     "exchangeName": "NYQ",
+     "fullExchangeName": "NasdaqGS",
+     "instrumentType": "EQUITY",
+     "regularMarketTime": 1732654800,
+     "regularMarketPrice": 63.90999984741211,
+     "regularMarketDayHigh": 64.12000274658203,
+     "regularMarketDayLow": 63.380001068115234,
+     "regularMarketVolume": 10871234,
+     "longName": "Apple Inc.",
+     "shortName": "Coca-Cola Company (The)",
+     "chartPreviousClose": 63.5,
+     "previousClose": 63.5
+    },
+    "timestamp": [
+     1577889000
+    ],
+    "events": {
+     "dividends": {
+      "1581085800": {
+       "amount": 0.1925,
+       "date": 1581085800
+      },
+      "1588948200": {
+       "amount": 0.205,
+       "date": 1588948200
+      },
+      "1596810600": {
+       "amount": 0.205,
+       "date": 1596810600
+      },
+      "1604673000": {
+       "amount": 0.205,
+       "date": 1604673000
+      },
+      "1612535400": {
+       "amount": 0.205,
+       "date": 1612535400
+      }
+     },
+     "splits": {
+      "1598884200": {
+       "date": 1598884200,
+       "numerator": 4,
+       "denominator": 1,
+       "splitRatio": "4:1"
+      },
+      "1402324200": {
+       "date": 1402324200,
+       "numerator": 7,
+       "denominator": 1,
+       "splitRatio": "7:1"
+      }
+     }
+    },
+    "indicators": {
+     "quote": [
+      {
+       "open": [
+        1
+       ],
+       "high": [
+        1
+       ],
+       "low": [
+        1
+       ],
+       "close": [
+        1
+       ],
+       "volume": [
+        1
+       ]
+      }
+     ],
+     "adjclose": [
+      {
+       "adjclose": [
+        1
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "error": null
+ }
+}

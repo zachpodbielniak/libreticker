@@ -1,0 +1,19 @@
+[
+ {
+  "symbol": "KO",
+  "name": "Coca-Cola Company",
+  "price": 63.91,
+  "changePercentage": 0.6457,
+  "change": 0.41,
+  "volume": 10871234,
+  "dayLow": 63.38,
+  "dayHigh": 64.12,
+  "yearHigh": 73.53,
+  "yearLow": 57.93,
+  "marketCap": 275326200000,
+  "exchange": "NYSE",
+  "open": 63.6,
+  "previousClose": 63.5,
+  "timestamp": 1732654800
+ }
+]

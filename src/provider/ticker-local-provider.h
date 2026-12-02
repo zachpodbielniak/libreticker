@@ -38,6 +38,7 @@ G_DECLARE_DERIVABLE_TYPE(TickerLocalProvider, ticker_local_provider, TICKER, LOC
  * @lookup_metric: the reported history of a metric
  * @lookup_profile: a profile
  * @search: symbols and names matching a query, best first
+ * @is_synthetic: whether the data is made up; %NULL means real data
  *
  * Leave a lookup %NULL when the subclass has no such data.
  */
@@ -109,8 +110,13 @@ struct _TickerLocalProviderClass
 		GError              **error
 	);
 
+	gboolean
+	(*is_synthetic)(
+		TickerLocalProvider *self
+	);
+
 	/*< private >*/
-	gpointer padding[8];
+	gpointer padding[7];
 };
 
 const gchar *

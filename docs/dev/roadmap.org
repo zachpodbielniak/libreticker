@@ -14,10 +14,9 @@ Each milestone's completion sets the minor version below; work merged before a m
 | 0.6.0   | Forecasting, strategies, backtests, Monte Carlo, strategy comparison                                          | done        |
 | 0.7.0   | The TUI                                                                                                       | done        |
 | 0.8.0   | The MCP server: every command as a tool (=libreticker-mcp=, mcp-glib)                                         | done        |
+| 0.9.0   | Alerts (price, move, yield, ex-dividend, drift; notify commands) and the daemon (=libretickerd=, D-Bus, schedule) | done   |
 
 * Later
-- A daemon owning refresh and alerts, with D-Bus transport for the same commands.
 - A cmacs subsystem linking =libticker-1.0.a=, and libreticker's LQL sources in the cmacs LQL REPL.
 - Provider plugins loaded with GModule.
 - Options and futures as new =TickerInstrument= subclasses.
-- Alerts (price, yield, allocation drift) delivered through receipt-print or podomation.

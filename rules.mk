@@ -108,6 +108,11 @@ $(OBJDIR)/clients/tui/%.o: clients/tui/%.c $(VERSION_H) | $(DEP_LIBS) $(LQL_TOOL
 	$(Q)$(CC) $(CFLAGS) $(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS)) $(CFLAGS_TUI_DEPS) \
 	    -Iclients/tui -c $< -o $@
 
+$(OBJDIR)/clients/daemon/%.o: clients/daemon/%.c $(VERSION_H) | $(DEP_LIBS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(CFLAGS) -Iclients/daemon -c $< -o $@
+
 $(OBJDIR)/clients/mcp/%.o: clients/mcp/%.c $(VERSION_H) | $(DEP_LIBS)
 	@$(MKDIR_P) $(dir $@)
 	@echo "  CC      $<"
@@ -156,6 +161,10 @@ $(CLI_BIN): $(CLI_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS)
 $(TUI_BIN): $(TUI_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
 	@echo "  LD      $@"
 	$(Q)$(CC) -o $@ $(TUI_OBJS) $(LQL_TOOLS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_TUI_DEPS) $(LDFLAGS_DEPS)
+
+$(DAEMON_BIN): $(DAEMON_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS)
+	@echo "  LD      $@"
+	$(Q)$(CC) -o $@ $(DAEMON_OBJS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_DEPS)
 
 $(MCP_BIN): $(MCP_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS)
 	@echo "  LD      $@"
@@ -242,7 +251,7 @@ tests: $(TEST_BINS) $(CLIENT_BINS)
 		if HOME=$$home XDG_CONFIG_HOME=$$home/config XDG_DATA_HOME=$$home/data \
 		   XDG_CACHE_HOME=$$home/cache TICKER_TEST_LIVE=0 GSETTINGS_BACKEND=memory LIBRETICKER_NO_NETWORK=1 \
 		   LSAN_OPTIONS=suppressions=$(CURDIR)/tests/lsan.supp:print_suppressions=0 \
-		   TICKER_CLI=$(CURDIR)/$(CLI_BIN) $(if $(filter yes,$(GTK)),TICKER_GTK=$(CURDIR)/$(GTK_BIN)) \
+		   TICKER_CLI=$(CURDIR)/$(CLI_BIN) TICKER_DAEMON=$(CURDIR)/$(DAEMON_BIN) $(if $(filter yes,$(GTK)),TICKER_GTK=$(CURDIR)/$(GTK_BIN)) \
 		   $(if $(filter yes,$(TUI)),TICKER_TUI=$(CURDIR)/$(TUI_BIN)) \
 		   $(if $(filter yes,$(MCP)),TICKER_MCP=$(CURDIR)/$(MCP_BIN)) \
 		   $$run $$t $(TEST_ARGS) > $$t.log 2>&1; then \
@@ -360,6 +369,10 @@ install: all
 	cd src && for h in $(patsubst src/%,%,$(GIR_HDRS)); do \
 		$(INSTALL) -D -m 644 $$h $(DESTDIR)$(INCLUDEDIR)/$(LIB_NAME)/$$h; done
 	$(INSTALL) -m 644 $(VERSION_H) $(DESTDIR)$(INCLUDEDIR)/$(LIB_NAME)/
+	sed 's|@BINDIR@|$(BINDIR)|g' data/systemd/libretickerd.service.in | \
+		$(INSTALL) -D -m 644 /dev/stdin $(DESTDIR)$(PREFIX)/lib/systemd/user/libretickerd.service
+	sed 's|@BINDIR@|$(BINDIR)|g' data/dbus/org.libreticker.Ticker1.service.in | \
+		$(INSTALL) -D -m 644 /dev/stdin $(DESTDIR)$(DATADIR)/dbus-1/services/org.libreticker.Ticker1.service
 	cd docs && find . -name '*.org' -exec $(INSTALL) -D -m 644 {} $(DESTDIR)$(DATADIR)/doc/libreticker/{} \;
 	@if [ -f $(TYPELIB_FILE) ]; then \
 		$(INSTALL) -D -m 644 $(GIR_FILE) $(DESTDIR)$(GIRDIR)/$(notdir $(GIR_FILE)); \
@@ -367,7 +380,10 @@ install: all
 	fi
 
 uninstall:
-	rm -f $(DESTDIR)$(BINDIR)/libreticker $(DESTDIR)$(BINDIR)/libreticker-tui $(DESTDIR)$(BINDIR)/libreticker-gtk
+	rm -f $(DESTDIR)$(BINDIR)/libreticker $(DESTDIR)$(BINDIR)/libreticker-tui $(DESTDIR)$(BINDIR)/libreticker-gtk \
+	    $(DESTDIR)$(BINDIR)/libreticker-mcp $(DESTDIR)$(BINDIR)/libretickerd
+	rm -f $(DESTDIR)$(PREFIX)/lib/systemd/user/libretickerd.service \
+	    $(DESTDIR)$(DATADIR)/dbus-1/services/org.libreticker.Ticker1.service
 	rm -f $(DESTDIR)$(LIBDIR)/$(LIB_NAME).a $(DESTDIR)$(LIBDIR)/$(LIB_NAME).so*
 	rm -f $(DESTDIR)$(PKGCONFIGDIR)/$(PC_NAME).pc
 	rm -rf $(DESTDIR)$(INCLUDEDIR)/$(LIB_NAME) $(DESTDIR)$(DATADIR)/doc/libreticker

@@ -1,0 +1,59 @@
+#+title: The daemon
+#+description: libretickerd: commands on the session bus, scheduled refreshes and alert checks
+
+* In short
+=libretickerd= keeps libreticker running: it owns =org.libreticker.Ticker1= on the session bus and runs any command sent there, refreshes the quotes of everything you follow, and checks your [[file:alerts.org][alerts]], running their notify commands.
+#+begin_src sh
+systemctl --user enable --now libretickerd     # installed with make install
+libreticker --remote quote get KO               # run by the daemon
+libreticker --remote --yes alert delete o-cheap
+libretickerd --once                             # one round, for cron or a systemd timer
+#+end_src
+
+* The schedule
+| Option                       | Default | Effect                                                        |
+|------------------------------+---------+---------------------------------------------------------------|
+| =--refresh-interval SECONDS= |     900 | fetch fresh quotes for every followed symbol; 0: never        |
+| =--alert-interval SECONDS=   |     300 | check the alerts; 0: never                                    |
+| =--no-notify=                |         | do not run the alerts' notify commands                        |
+
+On start it does one round at once -- refresh, then alerts -- and then each on its own interval. A run still going when its timer comes round again is not doubled.
+
+/Followed/ symbols are those on any watchlist, any an account has traded, and any an alert watches. A refresh skips the cache (=TICKER_FETCH_REFRESH=); a failure (offline, rate limited) is logged and the alerts check what is cached.
+
+=--once= does one round without the bus and prints each alert that fired (=name: message=), for a systemd timer or cron instead of a resident daemon.
+
+* On the bus
+| Member                                                  | What it does                                                 |
+|---------------------------------------------------------+--------------------------------------------------------------|
+| =Run(as words, b confirmed, s format) → (s output, as warnings)= | a command as typed after =libreticker=, formatted as =text=, =yaml=, =json= or =csv= (empty: text) |
+| =ListCommands() → (as names)=                           | every command's name                                         |
+| =Event(s kind, s symbol, s detail)= (signal)            | every event: =market-updated=, =data-changed=, =config-changed=, =alert-fired= |
+| =Version= (property)                                    | the daemon's version                                         |
+
+Object path =/org/libreticker/Ticker1=, interface =org.libreticker.Ticker1=. A failed command is a D-Bus error named =org.libreticker.Ticker1.Error.<Code>= (=NotFound=, =InvalidArgument=, =ConfirmationRequired=, ...) carrying its message; =ticker_dbus_run_sync()= turns it back into the =TICKER_ERROR= code, so =libreticker --remote= exits with the same [[file:cli.org][status]] as a local run. =Run= with =confirmed= false refuses a destructive command, as the CLI does without =--yes=. Help works too: =Run(['help', 'quote.get'], ...)=.
+#+begin_src sh
+gdbus call --session -d org.libreticker.Ticker1 -o /org/libreticker/Ticker1 \
+    -m org.libreticker.Ticker1.Run "['alert', 'list']" false json
+gdbus monitor --session -d org.libreticker.Ticker1      # the events, as they happen
+#+end_src
+
+* Options
+| Option                               | Effect                                                       |
+|--------------------------------------+--------------------------------------------------------------|
+| =--database FILE=, =--config FILE=   | as for the CLI ([[file:configuration.org][configuration]])          |
+| =--demo=, =--no-demo=                | serve the synthetic demo market, or not                      |
+| =--replace=                          | take the bus name over from a running daemon                 |
+| =--version=, =--license=, =-h=       | the version, the license, help with examples                 |
+
+| Exit status | Meaning                                                    |
+|-------------+------------------------------------------------------------|
+|           0 | stopped (SIGTERM, SIGINT) or replaced                      |
+|           2 | bad usage                                                  |
+|           3 | no session bus, or another =libretickerd= owns the name    |
+|           6 | the configuration or the database is unusable              |
+
+The daemon logs to standard error (the journal, under systemd).
+
+* Installed files
+=make install= puts a systemd user unit (=lib/systemd/user/libretickerd.service=, =Type=dbus=) and a D-Bus activation file (=share/dbus-1/services/org.libreticker.Ticker1.service=) under =PREFIX=, so the first =libreticker --remote= can also start the daemon on demand.

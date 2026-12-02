@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# libretickerd: refreshes the followed quotes, checks the alerts and offers
+# libreticker's commands on the session bus (org.libreticker.Ticker1).
+#   systemctl --user enable --now libretickerd
+[Unit]
+Description=libreticker daemon (quotes, alerts, commands over D-Bus)
+After=network-online.target
+
+[Service]
+Type=dbus
+BusName=org.libreticker.Ticker1
+ExecStart=@BINDIR@/libretickerd
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.libreticker.Ticker1
+Exec=@BINDIR@/libretickerd
+SystemdService=libretickerd.service

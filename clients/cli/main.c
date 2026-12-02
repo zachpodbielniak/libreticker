@@ -41,6 +41,7 @@ static gboolean opt_yes = FALSE;
 static gboolean opt_quiet = FALSE;
 static gboolean opt_demo = FALSE;
 static gboolean opt_no_demo = FALSE;
+static gboolean opt_remote = FALSE;
 static gchar *opt_format = NULL;
 static gchar *opt_database = NULL;
 static gchar *opt_config = NULL;
@@ -65,6 +66,8 @@ static GOptionEntry option_entries[] = {
 	  "Confirm a command that deletes or overwrites data", NULL },
 	{ "quiet", 'q', 0, G_OPTION_ARG_NONE, &opt_quiet,
 	  "Do not print warnings", NULL },
+	{ "remote", 'r', 0, G_OPTION_ARG_NONE, &opt_remote,
+	  "Run the command in libretickerd, over the session bus", NULL },
 	{ NULL, 0, 0, G_OPTION_ARG_NONE, NULL, NULL, NULL }
 };
 
@@ -133,6 +136,47 @@ fail(
 ){
 	g_printerr("libreticker: %s\n", error->message);
 	return ticker_cli_exit_code(error);
+}
+
+/*
+ * run_remote:
+ * Sends the command words to libretickerd (ticker_dbus_run_sync()) and
+ * prints what it answers, as a local run would; the daemon's own
+ * configuration and database apply.
+ */
+static gint
+run_remote(
+	const gchar * const  *words,
+	TickerOutputFormat    format,
+	GError              **error
+){
+	g_autoptr(GDBusConnection) bus = NULL;
+	g_autofree gchar *output = NULL;
+	g_auto(GStrv) warnings = NULL;
+	GEnumClass *formats;
+	guint i;
+
+	if (opt_database != NULL || opt_config != NULL || opt_demo || opt_no_demo) {
+		g_set_error_literal(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+			"--remote runs on the daemon's configuration: --database, --config, --demo and --no-demo do not apply");
+		return fail(*error);
+	}
+	bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, error);
+	if (bus == NULL)
+		return fail(*error);
+	formats = g_type_class_ref(TICKER_TYPE_OUTPUT_FORMAT);
+	output = ticker_dbus_run_sync(bus, words, opt_yes, g_enum_get_value(formats, (gint)format)->value_nick,
+		&warnings, NULL, error);
+	g_type_class_unref(formats);
+	if (output == NULL) {
+		if ((*error)->domain != TICKER_ERROR)
+			g_prefix_error(error, "is libretickerd running? ");
+		return fail(*error);
+	}
+	for (i = 0; !opt_quiet && warnings != NULL && warnings[i] != NULL; i++)
+		g_printerr("warning: %s\n", warnings[i]);
+	fputs(output, stdout);
+	return TICKER_CLI_EXIT_OK;
 }
 
 int
@@ -212,6 +256,12 @@ main(
 
 		fputs(help, stdout);
 		return TICKER_CLI_EXIT_OK;
+	}
+
+	/* --remote: the daemon runs it, on its own database */
+	if (opt_remote) {
+		ticker_command_line_clear(&parse);
+		return run_remote((const gchar * const *)words->pdata, format, &error);
 	}
 
 	/* configuration, then the context, then the command */

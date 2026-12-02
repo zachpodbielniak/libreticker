@@ -32,6 +32,11 @@ tools/headless.sh env TICKER_GTK=$PWD/build/release/libreticker-gtk build/releas
 * The MCP server
 =test-mcp= checks the tools built from the registry (names, schemas, hints, =confirm= on destructive ones) and the argument conversion in process, then starts the built =libreticker-mcp= (=TICKER_MCP=) and speaks to it over stdio with mcp-glib's own client, as an AI client would: the handshake, the tool list, quotes and a query as JSON, a write, a destructive call refused and confirmed, and mistakes answered as tool errors.
 
+* Alerts and the daemon
+=test-alerts= stores and validates rules, checks each kind against the demo market (and what must not fire), the once-a-day rule, forcing, disabling, drift on a model portfolio, notify commands (their arguments and environment, and commands that cannot run), and the alert commands.
+
+=test-daemon= covers the scheduler (the followed symbols, a refresh, a round, the timers, stopping with work in flight), the D-Bus service in process (=Run= in every format, help, errors mapped back to =TICKER_ERROR=, the confirm gate, events as signals, =ListCommands=, =Version=), and the built =libretickerd= (=TICKER_DAEMON=) with =libreticker --remote=: =--once=, the options, exit statuses, one daemon to a bus, SIGTERM. Every bus is a private one from =GTestDBus= (=dbus-daemon=); the user's session bus is never touched.
+
 * Sanitizers
 =make SANITIZE=1 tests= builds everything with AddressSanitizer and UBSan into =build/<type>-sanitize/= and runs the suite with =LSAN_OPTIONS= pointing at =tests/lsan.supp=. That file suppresses only process-lifetime caches of system libraries (fontconfig's pattern and character-set caches, Mesa's EGL display state), each by the library function that allocates, never by a libreticker function, so a leak in our code still fails even when a GTK or pango call sits on its stack. Add to it only with the same rule.
 

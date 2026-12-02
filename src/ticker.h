@@ -50,6 +50,8 @@
 #include "strategy/ticker-strategy.h"
 #include "forecast/ticker-forecast.h"
 #include "alert/ticker-alerts.h"
+#include "service/ticker-scheduler.h"
+#include "service/ticker-dbus.h"
 
 #include "store/ticker-store.h"
 

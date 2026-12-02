@@ -29,6 +29,8 @@ A checkout without its submodules can fetch them with =git submodule update --in
 
 For =libreticker-mcp=: mcp-glib (=mcp-glib-1.0=; built into the Immutablue images from source, no Fedora package); without it the MCP server is not built (=MCP=auto=).
 
+For =test-daemon=: =dbus-daemon= (package =dbus-daemon=), which =GTestDBus= starts for each private bus.
+
 For the GTK tests and =make screenshots=: =gowl= (the headless compositor =tools/headless.sh= runs; part of the Immutablue images) and =dbus-run-session= (=dbus-daemon=). Without gowl the GTK rendering tests skip; they never open windows on the desktop.
 
 Plus the toolchain: =gcc make pkgconf-pkg-config=.

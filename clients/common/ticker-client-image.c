@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * ticker-cli-chart.c - a result's chart as an SVG or PNG image.
+ * ticker-client-image.c - a result's chart, or a dashboard, as an SVG or
+ * PNG image: the CLI's --format svg|png and the TUI's :export.
  *
  * A command's table can carry an LQL chart (a widget's or query's
  * `| chart` stage, a forecast). The chart model (liblql-tools) resolves
@@ -12,15 +13,16 @@
  * dashboard.run's result carries every widget's rows (panels); those
  * are laid out as the GTK client's dashboard page, as cards.
  *
- * Built only with CHARTS=yes (cairo and librsvg found); without it the
+ * Shared by the clients that draw images (clients/common/). Built with
+ * images only with CHARTS=yes (cairo and librsvg found); without it the
  * functions say what is missing.
  */
 
 #include <string.h>
 
-#include "ticker-cli-chart.h"
+#include "ticker-client-image.h"
 
-#ifdef TICKER_CLI_CHARTS
+#ifdef TICKER_CLIENT_IMAGES
 #include <cairo.h>
 #include <librsvg/rsvg.h>
 
@@ -29,44 +31,85 @@
 #endif
 
 /**
- * ticker_cli_chart_format_from_string:
+ * ticker_client_image_format_from_string:
  * @text: "svg" or "png"
  * @format: (out): the image format
  *
  * Returns: %TRUE when @text names an image format
  */
 gboolean
-ticker_cli_chart_format_from_string(
+ticker_client_image_format_from_string(
 	const gchar          *text,
-	TickerCliChartFormat *format
+	TickerClientImageFormat *format
 ){
 	if (text == NULL)
 		return FALSE;
 	if (g_ascii_strcasecmp(text, "svg") == 0) {
-		*format = TICKER_CLI_CHART_SVG;
+		*format = TICKER_CLIENT_IMAGE_SVG;
 		return TRUE;
 	}
 	if (g_ascii_strcasecmp(text, "png") == 0) {
-		*format = TICKER_CLI_CHART_PNG;
+		*format = TICKER_CLIENT_IMAGE_PNG;
 		return TRUE;
 	}
 	return FALSE;
 }
 
 /**
- * ticker_cli_chart_parse_size:
+ * ticker_client_image_available:
+ * @error: return location for why there are no images
+ *
+ * Returns: %TRUE when this build draws images (CHARTS=yes); otherwise
+ *   %FALSE with a %TICKER_ERROR_UNSUPPORTED naming the packages
+ */
+gboolean
+ticker_client_image_available(
+	GError **error
+){
+#ifdef TICKER_CLIENT_IMAGES
+	(void)error;
+	return TRUE;
+#else
+	g_set_error_literal(error, TICKER_ERROR, TICKER_ERROR_UNSUPPORTED,
+		"this libreticker was built without charts (CHARTS=no): build it with cairo-devel and librsvg2-devel");
+	return FALSE;
+#endif
+}
+
+/**
+ * ticker_client_image_format_from_path:
+ * @path: a file name
+ * @format: (out): the image format its extension names
+ *
+ * Returns: %TRUE when @path ends in ".svg" or ".png" (any case)
+ */
+gboolean
+ticker_client_image_format_from_path(
+	const gchar             *path,
+	TickerClientImageFormat *format
+){
+	const gchar *dot;
+
+	dot = path != NULL ? strrchr(path, '.') : NULL;
+	if (dot == NULL || strchr(dot, '/') != NULL)
+		return FALSE;
+	return ticker_client_image_format_from_string(dot + 1, format);
+}
+
+/**
+ * ticker_client_image_parse_size:
  * @text: "WIDTHxHEIGHT", e.g. "1200x675"
  * @width: (out): the width in pixels
  * @height: (out): the height in pixels
  * @error: return location for why @text is not a size
  *
- * Each side is between TICKER_CLI_CHART_MIN_SIDE and
- * TICKER_CLI_CHART_MAX_SIDE pixels.
+ * Each side is between TICKER_CLIENT_IMAGE_MIN_SIDE and
+ * TICKER_CLIENT_IMAGE_MAX_SIDE pixels.
  *
  * Returns: %TRUE when @text is a size
  */
 gboolean
-ticker_cli_chart_parse_size(
+ticker_client_image_parse_size(
 	const gchar  *text,
 	guint        *width,
 	guint        *height,
@@ -79,11 +122,11 @@ ticker_cli_chart_parse_size(
 	/* two decimal numbers around one 'x' */
 	sides = g_strsplit(text != NULL ? text : "", "x", -1);
 	if (g_strv_length(sides) != 2 ||
-	    !g_ascii_string_to_unsigned(sides[0], 10, TICKER_CLI_CHART_MIN_SIDE, TICKER_CLI_CHART_MAX_SIDE, &w, NULL) ||
-	    !g_ascii_string_to_unsigned(sides[1], 10, TICKER_CLI_CHART_MIN_SIDE, TICKER_CLI_CHART_MAX_SIDE, &h, NULL)) {
+	    !g_ascii_string_to_unsigned(sides[0], 10, TICKER_CLIENT_IMAGE_MIN_SIDE, TICKER_CLIENT_IMAGE_MAX_SIDE, &w, NULL) ||
+	    !g_ascii_string_to_unsigned(sides[1], 10, TICKER_CLIENT_IMAGE_MIN_SIDE, TICKER_CLIENT_IMAGE_MAX_SIDE, &h, NULL)) {
 		g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
 			"--size is WIDTHxHEIGHT, each %u to %u pixels (e.g. 1200x675), not '%s'",
-			TICKER_CLI_CHART_MIN_SIDE, TICKER_CLI_CHART_MAX_SIDE, text != NULL ? text : "");
+			TICKER_CLIENT_IMAGE_MIN_SIDE, TICKER_CLIENT_IMAGE_MAX_SIDE, text != NULL ? text : "");
 		return FALSE;
 	}
 	*width = (guint)w;
@@ -91,7 +134,7 @@ ticker_cli_chart_parse_size(
 	return TRUE;
 }
 
-#ifdef TICKER_CLI_CHARTS
+#ifdef TICKER_CLIENT_IMAGES
 
 /* cairo's PNG writer appends each piece to a byte array */
 static cairo_status_t
@@ -778,10 +821,10 @@ dash_render(
 	return g_string_free(g_steal_pointer(&svg), FALSE);
 }
 
-#endif /* TICKER_CLI_CHARTS */
+#endif /* TICKER_CLIENT_IMAGES */
 
 /**
- * ticker_cli_chart_render:
+ * ticker_client_image_render:
  * @result: a command's result
  * @format: SVG or PNG
  * @width: the image's width in pixels, or 0 for the default (960 for a
@@ -802,15 +845,15 @@ dash_render(
  * Returns: (transfer full): the image's bytes, or %NULL
  */
 GBytes *
-ticker_cli_chart_render(
+ticker_client_image_render(
 	TickerCommandResult   *result,
-	TickerCliChartFormat   format,
+	TickerClientImageFormat   format,
 	guint                  width,
 	guint                  height,
 	TickerTheme           *theme,
 	GError               **error
 ){
-#ifdef TICKER_CLI_CHARTS
+#ifdef TICKER_CLIENT_IMAGES
 	g_autoptr(LqlChartModel) model = NULL;
 	g_autoptr(LqlChartTheme) chart_theme = NULL;
 	g_autofree gchar *svg = NULL;
@@ -826,14 +869,14 @@ ticker_cli_chart_render(
 
 		width = width != 0 ? width : DASH_DEFAULT_WIDTH;
 		svg = dash_render(ticker_command_result_get_title(result), panels, width, height, theme, &drawn_height);
-		if (format == TICKER_CLI_CHART_PNG)
+		if (format == TICKER_CLIENT_IMAGE_PNG)
 			return svg_to_png(svg, width, drawn_height, error);
 		length = strlen(svg);
 		return g_bytes_new_take(g_steal_pointer(&svg), length);
 	}
 	if (width == 0 || height == 0) {
-		width = TICKER_CLI_CHART_DEFAULT_WIDTH;
-		height = TICKER_CLI_CHART_DEFAULT_HEIGHT;
+		width = TICKER_CLIENT_IMAGE_DEFAULT_WIDTH;
+		height = TICKER_CLIENT_IMAGE_DEFAULT_HEIGHT;
 	}
 
 	/* only a table with a chart stage has something to draw */
@@ -859,7 +902,7 @@ ticker_cli_chart_render(
 		g_set_error_literal(error, TICKER_ERROR, TICKER_ERROR_FAILED, "the chart drew nothing");
 		return NULL;
 	}
-	if (format == TICKER_CLI_CHART_PNG)
+	if (format == TICKER_CLIENT_IMAGE_PNG)
 		return svg_to_png(svg, width, height, error);
 	length = strlen(svg);
 	return g_bytes_new_take(g_steal_pointer(&svg), length);

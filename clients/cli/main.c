@@ -17,7 +17,7 @@
 #include <unistd.h>
 
 #include "ticker-cli.h"
-#include "ticker-cli-chart.h"
+#include "ticker-client-image.h"
 
 #define LIBRETICKER_LICENSE_TEXT \
 	"libreticker - track stocks, dividends, accounts and portfolios\n" \
@@ -133,11 +133,11 @@ static gboolean
 choose_format(
 	TickerOutputFormat    *format,
 	gboolean              *image,
-	TickerCliChartFormat  *chart,
+	TickerClientImageFormat  *chart,
 	GError               **error
 ){
 	*image = FALSE;
-	if (opt_format != NULL && ticker_cli_chart_format_from_string(opt_format, chart)) {
+	if (opt_format != NULL && ticker_client_image_format_from_string(opt_format, chart)) {
 		*image = TRUE;
 		*format = TICKER_OUTPUT_FORMAT_TEXT;
 		return TRUE;
@@ -262,7 +262,7 @@ static gint
 write_chart(
 	TickerContext         *context,
 	TickerCommandResult   *result,
-	TickerCliChartFormat   chart,
+	TickerClientImageFormat   chart,
 	guint                  width,
 	guint                  height,
 	GError               **error
@@ -281,7 +281,7 @@ write_chart(
 		}
 	} else
 		theme = ticker_context_get_theme(context);
-	image = ticker_cli_chart_render(result, chart, width, height, theme, error);
+	image = ticker_client_image_render(result, chart, width, height, theme, error);
 	if (image == NULL)
 		return fail(*error);
 	data = g_bytes_get_data(image, &length);
@@ -307,7 +307,7 @@ main(
 	g_autofree gchar *output = NULL;
 	TickerCommandLine parse;
 	TickerOutputFormat format;
-	TickerCliChartFormat chart;
+	TickerClientImageFormat chart;
 	gboolean image;
 	guint width;
 	guint height;
@@ -363,10 +363,10 @@ main(
 			"--size and --theme are for charts: give --format svg or --format png");
 		return fail(error);
 	}
-	if (opt_size != NULL && !ticker_cli_chart_parse_size(opt_size, &width, &height, &error))
+	if (opt_size != NULL && !ticker_client_image_parse_size(opt_size, &width, &height, &error))
 		return fail(error);
 	/* a PNG is binary: never onto a terminal */
-	if (image && chart == TICKER_CLI_CHART_PNG && opt_output == NULL && isatty(STDOUT_FILENO)) {
+	if (image && chart == TICKER_CLIENT_IMAGE_PNG && opt_output == NULL && isatty(STDOUT_FILENO)) {
 		g_set_error_literal(&error, G_OPTION_ERROR, G_OPTION_ERROR_BAD_VALUE,
 			"a PNG does not go to a terminal: give --output FILE or redirect standard output");
 		return fail(error);

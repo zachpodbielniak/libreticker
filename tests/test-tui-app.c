@@ -498,6 +498,146 @@ test_query_page(
 	g_assert_cmpstr(ticker_tui_app_get_page(fixture->app), ==, "dashboard:overview");
 }
 
+/* the size in a PNG file's IHDR chunk */
+static void
+png_file_size(
+	const gchar *path,
+	guint       *width,
+	guint       *height
+){
+	g_autofree guint8 *data = NULL;
+	gsize length;
+
+	g_assert_true(g_file_get_contents(path, (gchar **)&data, &length, NULL));
+	g_assert_cmpuint(length, >, 24);
+	g_assert_cmpmem(data, 8, "\x89PNG\r\n\x1a\n", 8);
+	*width = ((guint)data[16] << 24) | ((guint)data[17] << 16) | ((guint)data[18] << 8) | data[19];
+	*height = ((guint)data[20] << 24) | ((guint)data[21] << 16) | ((guint)data[22] << 8) | data[23];
+}
+
+/* runs ':export ARGS', FILE being NAME in the fixture's directory */
+static void
+export(
+	Fixture     *fixture,
+	const gchar *name,
+	const gchar *options
+){
+	g_autofree gchar *path = g_build_filename(fixture->dir, name, NULL);
+	g_autofree gchar *line = g_strdup_printf("export '%s' %s", path, options != NULL ? options : "");
+
+	ticker_tui_app_run_command(fixture->app, line);
+}
+
+/* ':export': what is shown, as PNG or SVG */
+static void
+test_export(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autofree gchar *png = g_build_filename(fixture->dir, "shown.png", NULL);
+	g_autofree gchar *svg = g_build_filename(fixture->dir, "shown.svg", NULL);
+	g_autofree gchar *text = NULL;
+	guint width;
+	guint height;
+
+	(void)data;
+	/* cards still loading are not drawn half done */
+	export(fixture, "shown.png", NULL);
+	if (strstr(ticker_tui_app_get_status(fixture->app), "built without charts") != NULL) {
+		g_test_skip("built with CHARTS=no");
+		return;
+	}
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "still loading"));
+	g_assert_false(g_file_test(png, G_FILE_TEST_EXISTS));
+	settle(fixture->app);
+
+	/* the dashboard from its loaded cards: 1600 wide by default */
+	export(fixture, "shown.png", NULL);
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "wrote "));
+	png_file_size(png, &width, &height);
+	g_assert_cmpuint(width, ==, 1600);
+	g_assert_cmpuint(height, >, 500);
+	/* --size and --theme, both spellings; the theme is the one shown by default */
+	export(fixture, "shown.png", "--size 1000x1400");
+	png_file_size(png, &width, &height);
+	g_assert_cmpuint(width, ==, 1000);
+	g_assert_cmpuint(height, ==, 1400);
+	ticker_tui_app_run_command(fixture->app, "theme catppuccin-latte");
+	export(fixture, "shown.svg", NULL);
+	g_assert_true(g_file_get_contents(svg, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, ">Market</text>"));
+	g_assert_nonnull(strstr(text, "#eff1f5"));
+	g_clear_pointer(&text, g_free);
+	export(fixture, "shown.svg", "--theme=nord");
+	g_assert_true(g_file_get_contents(svg, &text, NULL, NULL));
+	g_assert_null(strstr(text, "#eff1f5"));
+	g_clear_pointer(&text, g_free);
+
+	/* a zoomed card alone */
+	ticker_tui_app_key(fixture->app, TICKER_TUI_KEY_ENTER);
+	export(fixture, "shown.svg", NULL);
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "wrote "));
+	g_assert_true(g_file_get_contents(svg, &text, NULL, NULL));
+	g_assert_null(strstr(text, ">Market</text>"));
+	g_clear_pointer(&text, g_free);
+	ticker_tui_app_key(fixture->app, TICKER_TUI_KEY_ESCAPE);
+
+	/* mistakes say what export takes, and write nothing */
+	ticker_tui_app_run_command(fixture->app, "export");
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), ".png or .svg"));
+	export(fixture, "shown.txt", NULL);
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), ".png or .svg"));
+	export(fixture, "a.png", "b.png");
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "one FILE"));
+	export(fixture, "a.png", "--size 10x10");
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "--size"));
+	export(fixture, "a.png", "--size");
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "export takes"));
+	export(fixture, "a.png", "--sizes 800x600");
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "export takes"));
+	export(fixture, "a.png", "--theme no-such-theme");
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "no theme 'no-such-theme'"));
+	ticker_tui_app_run_command(fixture->app, "export /nonexistent-dir/x.png");
+	g_assert_nonnull(ticker_tui_app_get_status(fixture->app));
+	g_assert_null(strstr(ticker_tui_app_get_status(fixture->app), "wrote"));
+
+	/* the Query page's chart, once run */
+	keys(fixture->app, "/");
+	ticker_tui_app_key(fixture->app, TICKER_TUI_KEY_END);
+	ticker_tui_app_key(fixture->app, TICKER_TUI_KEY_CTRL_U);
+	export(fixture, "q.svg", NULL);
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "run the query first"));
+	keys(fixture->app, "history \"KO\", from: \"-1y\" | chart line, x: date, y: close");
+	ticker_tui_app_key(fixture->app, TICKER_TUI_KEY_ENTER);
+	settle(fixture->app);
+	export(fixture, "shown.svg", NULL);
+	g_assert_true(g_file_get_contents(svg, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "lql-chart"));
+	g_clear_pointer(&text, g_free);
+	ticker_tui_app_key(fixture->app, TICKER_TUI_KEY_ESCAPE);
+
+	/* a ':' answer: a dashboard run draws, a table without a chart says so */
+	ticker_tui_app_run_command(fixture->app, "dashboard run income");
+	settle(fixture->app);
+	g_assert_cmpstr(ticker_tui_app_get_page(fixture->app), ==, "result");
+	export(fixture, "shown.png", NULL);
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "wrote "));
+	png_file_size(png, &width, &height);
+	g_assert_cmpuint(width, ==, 1600);
+	ticker_tui_app_run_command(fixture->app, "quote get KO");
+	settle(fixture->app);
+	export(fixture, "shown.png", NULL);
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "no chart"));
+
+	/* pages with nothing to draw */
+	ticker_tui_app_run_command(fixture->app, "page help");
+	export(fixture, "shown.png", NULL);
+	g_assert_nonnull(strstr(ticker_tui_app_get_status(fixture->app), "nothing to export"));
+
+	g_assert_cmpint(g_remove(png), ==, 0);
+	g_assert_cmpint(g_remove(svg), ==, 0);
+}
+
 /* every page at tiny, odd and huge sizes, in Unicode and ASCII */
 static void
 test_sizes(
@@ -811,6 +951,7 @@ main(
 	ADD("/tui/cards", test_cards);
 	ADD("/tui/command-line", test_command_line);
 	ADD("/tui/query-page", test_query_page);
+	ADD("/tui/export", test_export);
 	ADD("/tui/sizes", test_sizes);
 	ADD("/tui/late-answers", test_late_answers);
 	g_test_add_func("/tui/binary", test_binary);

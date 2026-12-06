@@ -10,6 +10,10 @@
  *   result         what the last ':' command answered
  *   help           the keys and the ':' commands
  *
+ * ':export FILE.png|svg' draws what is shown as an image with the CLI's
+ * renderer (clients/common/): a dashboard from the cards already loaded,
+ * a zoomed card, the Query page's chart, or a ':' command's answer.
+ *
  * Everything the TUI does is a command or a query, as in every client:
  * cards run their widget (ticker_widget_run_async()), ':' lines are parsed
  * by the library's command line (ticker_command_line_parse()) and invoked
@@ -21,6 +25,7 @@
 #include <string.h>
 
 #include "ticker-tui.h"
+#include "ticker-client-image.h"
 
 #define SIDEBAR_WIDTH (24)
 
@@ -486,13 +491,183 @@ show_text(
 	ticker_tui_app_show_page(app, "result");
 }
 
+/* ---------------------------------------------------------------------------
+ * :export
+ * ------------------------------------------------------------------------- */
+
+/* the panel of a loaded card, placed as its dashboard item says */
+static TickerDashboardPanel *
+card_panel(
+	TickerTuiApp *app,
+	Card         *card
+){
+	TickerDashboardItem *item;
+
+	item = card->item >= 0 ? ticker_dashboard_get_item(app->dashboard, (guint)card->item) : NULL;
+	return ticker_dashboard_panel_new(card->widget->id, card->widget, item, card->table, card->error);
+}
+
+/*
+ * shown_result:
+ * What the shown page has to draw, as a command result the image renderer
+ * takes: a dashboard's cards as panels (as `dashboard run` gives them),
+ * a zoomed chart card's table, the Query page's table, the last ':'
+ * answer. NULL, with the reason in @error, when there is nothing yet.
+ */
+static TickerCommandResult *
+shown_result(
+	TickerTuiApp  *app,
+	GError       **error
+){
+	guint i;
+
+	if (app->page != NULL && g_str_has_prefix(app->page, "dashboard:") && app->dashboard != NULL) {
+		g_autoptr(TickerCommandResult) result = NULL;
+
+		if (ticker_tui_app_count_loading(app) > 0) {
+			g_set_error_literal(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+				"the cards are still loading: export when they are done");
+			return NULL;
+		}
+		/* a zoomed card: its chart as the chart, anything else as a
+		 * dashboard of one card */
+		if (app->zoom && app->focus < app->cards->len) {
+			Card *card = g_ptr_array_index(app->cards, app->focus);
+			g_autoptr(TickerDashboardPanel) panel = NULL;
+
+			if (card->table != NULL && lql_table_get_chart(card->table) != NULL)
+				return ticker_command_result_new_table(card->table);
+			result = ticker_command_result_new_text(card->widget->title);
+			ticker_command_result_set_title(result, card->widget->title);
+			panel = card_panel(app, card);
+			ticker_command_result_add_panel(result, panel);
+			return g_steal_pointer(&result);
+		}
+		result = ticker_command_result_new_text(app->dashboard->title);
+		ticker_command_result_set_title(result, app->dashboard->title);
+		for (i = 0; i < app->cards->len; i++) {
+			g_autoptr(TickerDashboardPanel) panel = card_panel(app, g_ptr_array_index(app->cards, i));
+
+			ticker_command_result_add_panel(result, panel);
+		}
+		return g_steal_pointer(&result);
+	}
+	if (g_strcmp0(app->page, "query") == 0) {
+		if (app->query_table == NULL) {
+			g_set_error_literal(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+				"run the query first (Enter), then export its chart");
+			return NULL;
+		}
+		return ticker_command_result_new_table(app->query_table);
+	}
+	if (g_strcmp0(app->page, "result") == 0 && app->result != NULL)
+		return ticker_command_result_ref(app->result);
+	g_set_error_literal(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
+		"nothing to export here: open a dashboard, a chart on the Query page or a ':' command's answer");
+	return NULL;
+}
+
+/*
+ * export_image:
+ * ':export FILE [--size WxH] [--theme THEME]': FILE's extension (.png,
+ * .svg) is the format; "~/" is the home directory. The theme is the one
+ * shown unless --theme names another; the size the renderer's default
+ * (960x540 a chart, 1600 wide a dashboard) unless --size gives one.
+ */
+static void
+export_image(
+	TickerTuiApp       *app,
+	const gchar * const *words
+){
+	g_autoptr(TickerCommandResult) result = NULL;
+	g_autoptr(TickerTheme) theme = NULL;
+	g_autoptr(GBytes) image = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *path = NULL;
+	const gchar *file = NULL;
+	const gchar *size = NULL;
+	const gchar *theme_name = NULL;
+	TickerClientImageFormat format;
+	gconstpointer data;
+	gsize length;
+	guint width = 0;
+	guint height = 0;
+	guint i;
+
+	if (!ticker_client_image_available(&error)) {
+		set_status(app, TICKER_TUI_STYLE_LOSS, "%s", error->message);
+		return;
+	}
+
+	/* FILE and the options, as "--name VALUE" or "--name=VALUE" */
+	for (i = 1; words[i] != NULL; i++) {
+		const gchar **target = NULL;
+		const gchar *value = NULL;
+
+		if (g_str_has_prefix(words[i], "--size"))
+			target = &size;
+		else if (g_str_has_prefix(words[i], "--theme"))
+			target = &theme_name;
+		if (target != NULL) {
+			const gchar *rest = words[i] + (target == &size ? 6 : 7);
+
+			if (rest[0] == '=')
+				value = rest + 1;
+			else if (rest[0] == '\0' && words[i + 1] != NULL)
+				value = words[++i];
+			if (value == NULL || (rest[0] != '\0' && rest[0] != '=')) {
+				set_status(app, TICKER_TUI_STYLE_LOSS, "export takes FILE [--size WxH] [--theme THEME]");
+				return;
+			}
+			*target = value;
+		} else if (file == NULL)
+			file = words[i];
+		else {
+			set_status(app, TICKER_TUI_STYLE_LOSS, "export takes one FILE, not '%s' too", words[i]);
+			return;
+		}
+	}
+	if (file == NULL || !ticker_client_image_format_from_path(file, &format)) {
+		set_status(app, TICKER_TUI_STYLE_LOSS, "export takes a FILE ending in .png or .svg");
+		return;
+	}
+	if (size != NULL && !ticker_client_image_parse_size(size, &width, &height, &error)) {
+		set_status(app, TICKER_TUI_STYLE_LOSS, "%s", error->message);
+		return;
+	}
+	if (theme_name != NULL) {
+		theme = ticker_context_lookup_theme(app->context, theme_name);
+		if (theme == NULL) {
+			set_status(app, TICKER_TUI_STYLE_LOSS, "there is no theme '%s' (theme list)", theme_name);
+			return;
+		}
+	} else if (app->theme != NULL)
+		theme = ticker_theme_ref(app->theme);
+
+	/* draw what is shown, then write it whole */
+	result = shown_result(app, &error);
+	if (result != NULL)
+		image = ticker_client_image_render(result, format, width, height, theme, &error);
+	if (image == NULL) {
+		set_status(app, TICKER_TUI_STYLE_LOSS, "%s", error->message);
+		return;
+	}
+	path = g_str_has_prefix(file, "~/") ? g_build_filename(g_get_home_dir(), file + 2, NULL) : g_strdup(file);
+	data = g_bytes_get_data(image, &length);
+	if (!g_file_set_contents(path, data, (gssize)length, &error)) {
+		set_status(app, TICKER_TUI_STYLE_LOSS, "%s", error->message);
+		return;
+	}
+	set_status(app, TICKER_TUI_STYLE_GAIN, "wrote %s", path);
+}
+
 /**
  * ticker_tui_app_run_command:
  * @app: the app
  * @line: what was typed after ':'
  *
  * Runs a ':' line: the TUI's own commands (q, page, param, theme,
- * refresh, help), else any libreticker command ("quote get KO"); "--yes"
+ * refresh, export, help), else any libreticker command ("quote get KO"); "--yes"
  * anywhere confirms a destructive one.
  */
 void
@@ -546,6 +721,10 @@ ticker_tui_app_run_command(
 	}
 	if (g_strcmp0(words[0], "refresh") == 0) {
 		refresh(app);
+		return;
+	}
+	if (g_strcmp0(words[0], "export") == 0) {
+		export_image(app, (const gchar * const *)words);
 		return;
 	}
 	/* ':chat model opus' and the like act on the chat page's session */
@@ -1261,6 +1440,7 @@ static const gchar * const help_lines[] = {
 	"  :param symbol=KO            set a dashboard parameter (lists comma-separated)",
 	"  :theme nord                 switch theme",
 	"  :refresh, :q                run the cards again, quit",
+	"  :export income.png          what is shown as PNG or SVG (--size WxH, --theme T)",
 	"  :quote get KO O             any libreticker command, as on the command line",
 	"  :help, :help quote get      every command, one command's arguments",
 	"  :watchlist delete X --yes   --yes confirms what cannot be undone",

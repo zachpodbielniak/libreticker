@@ -9,7 +9,7 @@
 PROJECT_NAME  := libreticker
 VERSION_MAJOR := 0
 VERSION_MINOR := 12
-VERSION_MICRO := 8
+VERSION_MICRO := 9
 VERSION       := $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO)
 API_VERSION   := 1.0
 LIB_NAME      := libticker-$(API_VERSION)
@@ -117,8 +117,9 @@ GTK ?= auto
 ifeq ($(GTK),auto)
     GTK := $(if $(shell $(PKG_CONFIG) --exists $(DEPS_GTK) && echo yes),yes,no)
 endif
-# CLI charts (--format svg|png): LQL's SVG renderer (liblql-tools) and
-# librsvg on cairo for PNG; auto when cairo and librsvg are found
+# Images (the CLI's --format svg|png, the TUI's :export): LQL's SVG
+# renderer (liblql-tools) and librsvg on cairo for PNG; auto when cairo
+# and librsvg are found
 DEPS_CHART := cairo librsvg-2.0
 CHARTS ?= auto
 ifeq ($(CHARTS),auto)
@@ -148,8 +149,8 @@ ifeq ($(GTK),yes)
     LDFLAGS_GTK_DEPS := $(shell $(PKG_CONFIG) --libs $(DEPS_GTK) $(DEPS_TOOLS) 2>/dev/null) $(LDFLAGS_BZIP2)
 endif
 ifeq ($(CHARTS),yes)
-    CFLAGS_CLI_DEPS  := -DTICKER_CLI_CHARTS $(patsubst -I%,-isystem %,$(shell $(PKG_CONFIG) --cflags $(DEPS_CHART) $(DEPS_TOOLS) 2>/dev/null))
-    LDFLAGS_CLI_DEPS := $(shell $(PKG_CONFIG) --libs $(DEPS_CHART) $(DEPS_TOOLS) 2>/dev/null) $(LDFLAGS_BZIP2)
+    CFLAGS_IMAGE_DEPS  := -DTICKER_CLIENT_IMAGES $(patsubst -I%,-isystem %,$(shell $(PKG_CONFIG) --cflags $(DEPS_CHART) $(DEPS_TOOLS) 2>/dev/null))
+    LDFLAGS_IMAGE_DEPS := $(shell $(PKG_CONFIG) --libs $(DEPS_CHART) $(DEPS_TOOLS) 2>/dev/null) $(LDFLAGS_BZIP2)
 endif
 
 # ---------------------------------------------------------------------------
@@ -167,7 +168,7 @@ LQL_LIB    := $(LQL_OUT)/liblql-1.0.a
 LQL_TOOLS  := $(LQL_OUT)/liblql-tools.a
 CFLAGS_LQL := -I$(LQL_DIR)/src -I$(LQL_OUT)/include
 CFLAGS_LQL_TOOLS := -I$(LQL_DIR)/tools/common -I$(LQL_DIR)/tools/lql
-CLI_LQL_TOOLS    := $(if $(filter yes,$(CHARTS)),$(LQL_TOOLS))
+IMAGE_LQL_TOOLS  := $(if $(filter yes,$(CHARTS)),$(LQL_TOOLS))
 
 YAML_GLIB_DIR    := $(DEPS_DIR)/yaml-glib
 YAML_GLIB_LIB    := $(YAML_GLIB_DIR)/build/$(BUILD_TYPE)/libyaml-glib-1.0.a

@@ -90,7 +90,8 @@ FEDORA_PACKAGES := gcc make pkgconf-pkg-config glib2-devel libsoup3-devel \
                    json-glib-devel libyaml-devel sqlite-devel ncurses-devel \
                    gtk4-devel libadwaita-devel libxml2-devel libzstd-devel \
                    xz-devel bzip2-devel gobject-introspection-devel dbus-daemon \
-                   libdex-devel gstreamer1-devel gstreamer1-plugins-base-devel cmark-devel
+                   libdex-devel gstreamer1-devel gstreamer1-plugins-base-devel cmark-devel \
+                   cairo-devel librsvg2-devel
 
 # the chat (ai-glib, vendored) adds gio-unix, libdex, libxml2 and gstreamer;
 # cmark renders the agent's markdown
@@ -116,6 +117,13 @@ GTK ?= auto
 ifeq ($(GTK),auto)
     GTK := $(if $(shell $(PKG_CONFIG) --exists $(DEPS_GTK) && echo yes),yes,no)
 endif
+# CLI charts (--format svg|png): LQL's SVG renderer (liblql-tools) and
+# librsvg on cairo for PNG; auto when cairo and librsvg are found
+DEPS_CHART := cairo librsvg-2.0
+CHARTS ?= auto
+ifeq ($(CHARTS),auto)
+    CHARTS := $(if $(shell $(PKG_CONFIG) --exists $(DEPS_CHART) $(DEPS_TOOLS) && echo yes),yes,no)
+endif
 # the MCP server is always built: mcp-glib is vendored (deps/mcp-glib)
 MCP := yes
 
@@ -139,6 +147,10 @@ ifeq ($(GTK),yes)
     CFLAGS_GTK_DEPS  := $(shell $(PKG_CONFIG) --cflags $(DEPS_GTK) $(DEPS_TOOLS) 2>/dev/null)
     LDFLAGS_GTK_DEPS := $(shell $(PKG_CONFIG) --libs $(DEPS_GTK) $(DEPS_TOOLS) 2>/dev/null) $(LDFLAGS_BZIP2)
 endif
+ifeq ($(CHARTS),yes)
+    CFLAGS_CLI_DEPS  := -DTICKER_CLI_CHARTS $(patsubst -I%,-isystem %,$(shell $(PKG_CONFIG) --cflags $(DEPS_CHART) $(DEPS_TOOLS) 2>/dev/null))
+    LDFLAGS_CLI_DEPS := $(shell $(PKG_CONFIG) --libs $(DEPS_CHART) $(DEPS_TOOLS) 2>/dev/null) $(LDFLAGS_BZIP2)
+endif
 
 # ---------------------------------------------------------------------------
 # Vendored dependencies (git submodules, statically linked)
@@ -155,6 +167,7 @@ LQL_LIB    := $(LQL_OUT)/liblql-1.0.a
 LQL_TOOLS  := $(LQL_OUT)/liblql-tools.a
 CFLAGS_LQL := -I$(LQL_DIR)/src -I$(LQL_OUT)/include
 CFLAGS_LQL_TOOLS := -I$(LQL_DIR)/tools/common -I$(LQL_DIR)/tools/lql
+CLI_LQL_TOOLS    := $(if $(filter yes,$(CHARTS)),$(LQL_TOOLS))
 
 YAML_GLIB_DIR    := $(DEPS_DIR)/yaml-glib
 YAML_GLIB_LIB    := $(YAML_GLIB_DIR)/build/$(BUILD_TYPE)/libyaml-glib-1.0.a

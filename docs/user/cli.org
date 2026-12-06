@@ -16,7 +16,10 @@ Global options come *before* the command.
 | =-h=, =--help=             | The global help and the list of commands                                |
 | =-V=, =--version=          | The version and the git commit it was built from                        |
 | =--license=                | The license: AGPL-3.0-or-later                                          |
-| =-f=, =--format FORMAT=    | =text=, =yaml=, =json= or =csv= (default: text on a terminal, YAML otherwise) |
+| =-f=, =--format FORMAT=    | =text=, =yaml=, =json= or =csv= (default: text on a terminal, YAML otherwise); =svg= or =png= draws the result's chart ([[*Charts as images][below]]) |
+| =-o=, =--output FILE=      | Write the output to FILE (replaced whole) instead of stdout; any format  |
+| =--size WxH=               | A chart's size in pixels, each side 100 to 8000 (default =960x540=; =svg=, =png= only) |
+| =--theme THEME=            | A chart's colours (default: the configured theme; =libreticker theme list=; =svg=, =png= only) |
 | =--database FILE=          | Use this database (=:memory:= for a throwaway one)                       |
 | =--config FILE=            | Read this configuration instead of =~/.config/libreticker/config.yaml=   |
 | =--demo=, =--no-demo=      | Serve the synthetic demo market first, or not                           |
@@ -80,6 +83,22 @@ A command whose result is text -- a widget's query (=widget show --query=), a da
 libreticker widget show income.monthly --query > my-income.lql
 libreticker query run "$(libreticker widget show market.movers --query)" --param symbols=KO,PEP
 #+end_src
+
+* Charts as images
+Every chart the GTK client draws can be drawn here as an image: =--format svg= or =--format png=. A result has a chart when its table ends in LQL's =chart= stage: a chart widget (=widget run=), a forecast (=forecast run=), or a query of your own ending in =| chart ...= (=query run=).
+#+begin_src sh
+libreticker -f png -o ko.png forecast run KO --interval 80                  # price, its forecast, an 80% band
+libreticker -f png -o income.png --size 1600x900 widget run income.monthly
+libreticker -f svg --theme catppuccin-latte widget run instrument.dividends --param symbol=VICI > vici.svg
+libreticker -f png query run 'history "O", from: "-1y" | chart x: date, y: close' > o.png
+#+end_src
+
+- The image is LQL's SVG chart renderer's -- the same one the GTK client uses for heatmaps, box plots and small multiples -- in the theme's colours on its background. PNG is that SVG rasterized with librsvg onto a cairo surface, exactly =--size= pixels.
+- A PNG is never written to a terminal: give =--output= or redirect stdout (exit status 2 otherwise). An SVG is text and may go anywhere.
+- A result without a chart (=account list=, =quote get=) is refused with exit status 2 and a message naming where charts come from; an unknown =--theme= is exit status 3.
+- =--size= and =--theme= without =svg= or =png= are refused; so is =--remote= with them: the image is drawn by this program from the result, and the daemon answers with text.
+- A dashboard is several charts; draw each of its widgets with =widget run ID --dashboard D --item N=.
+- Built without cairo or librsvg (=make show-config= says =charts: no=), =svg= and =png= say so and exit with status 4.
 
 * Queries, widgets, dashboards and themes
 | Command                          | Does                                                          |

@@ -4,7 +4,7 @@
 * In short
 #+begin_src sh
 libreticker forecast run KO --metric dividends            # five more years of dividends per share
-libreticker forecast run SCHD --horizon 24                # two years of month-end prices
+libreticker forecast run SCHD --horizon 104               # two years of week-end prices
 libreticker forecast run KO --metric pe --method ets      # the P/E, with a named model
 libreticker forecast run KO --metric eps --show-query     # the LQL, to put in a widget
 #+end_src
@@ -12,7 +12,7 @@ libreticker forecast run KO --metric eps --show-query     # the LQL, to put in a
 * What is forecast
 | =--metric=  | The series                                                      | Steps  | Default horizon |
 |-------------+-----------------------------------------------------------------+--------+-----------------|
-| =price=     | month-end closes of the last five years (fitted on logs)        | months | 12              |
+| =price=     | week-end closes of the last five years (fitted on logs)         | weeks  | 52              |
 | =dividends= | regular dividends per share each complete year, split-adjusted (fitted on logs) | years | 5 |
 | =eps=       | diluted earnings per share each fiscal year                     | years  | 5               |
 | =revenue=   | revenue each fiscal year                                        | years  | 5               |
@@ -31,7 +31,7 @@ Every actual row comes first, then the forecast rows:
 |-------------------+------------------------------+------------------------------------------|
 | the metric        | as it was                    | the forecast                             |
 | =<metric>_fitted= | the model's one-step forecast | NULL                                    |
-| =<metric>_lower=, =<metric>_upper= | NULL       | the prediction interval (95% unless =--interval= says otherwise) |
+| =<metric>_lower=, =<metric>_upper= | NULL       | the 95% prediction interval; with another =--interval= they are named after it: =close_lower_80=, =paid_upper_68_27= |
 | =<metric>_method= | the model fitted             | the model fitted                         |
 | =_kind=           | =actual=                     | =forecast=                               |
 
@@ -39,6 +39,16 @@ The interval is yours to choose: on the command line with =--interval= -- a perc
 #+begin_src sh
 libreticker forecast run VICI --interval 1sd
 libreticker forecast run KO --metric dividends --interval 80
+#+end_src
+
+Naming the bounds after their coverage keeps a result honest when it is passed on: a CSV with =close_lower_80= cannot be mistaken for a 95% band, and a chart labels its band "80% interval".
+
+The price is forecast week by week. LQL's forecast needs a regular step, and calendar months (28 to 31 days) are not one: a monthly series would be read on a one-day grid and "12 steps" would be twelve days.
+
+* As a chart
+=forecast run= ends its query with a =chart= stage, so the result carries its chart: =libreticker -f png -o ko.png forecast run KO= draws the history, the dashed forecast and the shaded interval ([[file:cli.org::*Charts as images][charts as images]]).
+#+begin_src sh
+libreticker -f png -o vici-divs.png forecast run VICI --metric dividends --interval 1sd
 #+end_src
 
 A forecast continues the past; it knows nothing of a coming cut, an acquisition or a recession. Read the interval more than the line: a wide one says the history is too short or too rough to say much.

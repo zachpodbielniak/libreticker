@@ -364,24 +364,54 @@ strategy_delete_run(
  * Forecasts
  * ------------------------------------------------------------------------- */
 
+/*
+ * forecast_chart_stage:
+ * The chart stage that ends a forecast's query: the time field on x, the
+ * forecast field on y (the forecast stage's interval and its _kind field
+ * are found by the chart stage itself). With it the result carries a
+ * chart, so `--format png` and every client can draw it; its rows are
+ * the same.
+ */
+static const gchar *
+forecast_chart_stage(
+	TickerForecastMetric metric
+){
+	switch (metric) {
+	case TICKER_FORECAST_PRICE:
+		return "\n| chart x: week, y: close, y_label: \"price\"";
+	case TICKER_FORECAST_DIVIDENDS:
+		return "\n| chart x: year, y: paid, y_label: \"dividends a year\"";
+	case TICKER_FORECAST_EPS:
+		return "\n| chart x: year, y: eps, y_label: \"EPS\"";
+	case TICKER_FORECAST_REVENUE:
+		return "\n| chart x: year, y: revenue, y_label: \"revenue\"";
+	case TICKER_FORECAST_PE:
+		return "\n| chart x: year, y: pe, y_label: \"P/E\"";
+	}
+	return "";
+}
+
 static void
 forecast_run(
 	TickerCommandInvocation *invocation,
 	gpointer                 user_data
 ){
 	g_autofree gchar *query = NULL;
+	g_autofree gchar *charted = NULL;
+	TickerForecastMetric metric;
 	const gchar *text;
 	GError *error = NULL;
 	gdouble interval;
 
 	(void)user_data;
+	metric = (TickerForecastMetric)ticker_command_invocation_get_enum(invocation, "metric");
 	interval = 0;
 	text = ticker_command_invocation_get_string(invocation, "interval");
 	if (text != NULL && !ticker_forecast_parse_interval(text, &interval, &error)) {
 		ticker_command_invocation_return_error(invocation, error);
 		return;
 	}
-	query = ticker_forecast_query_with_interval(ticker_command_invocation_get_enum(invocation, "metric"),
+	query = ticker_forecast_query_with_interval(metric,
 		ticker_command_invocation_get_string(invocation, "symbol"),
 		(guint)ticker_command_invocation_get_int(invocation, "horizon"),
 		ticker_command_invocation_get_string(invocation, "method"), interval, &error);
@@ -389,7 +419,8 @@ forecast_run(
 		ticker_command_invocation_return_error(invocation, error);
 		return;
 	}
-	run_query(invocation, query, NULL);
+	charted = g_strconcat(query, forecast_chart_stage(metric), NULL);
+	run_query(invocation, charted, NULL);
 }
 
 /* ---------------------------------------------------------------------------
@@ -549,7 +580,7 @@ ticker_commands_register_strategy(
 
 	command = ticker_command_new("forecast.run", "Forecast a metric of a security", runs, forecast_run, NULL, NULL);
 	ticker_command_set_description(command,
-		"Continues a security's history with LQL's forecast command: the price (monthly, horizon in months), "
+		"Continues a security's history with LQL's forecast command: the price (weekly, horizon in weeks), "
 		"dividends per share, EPS, revenue or P/E (yearly, horizon in years). The model is chosen on held-out "
 		"data unless --method names one; forecast rows carry an interval (_lower, _upper) of the coverage --interval asks for: 95% by default, or e.g. 80, 1sd (68.27%), 2sd (95.45%), 3sd (99.73%). The price, dividends and P/E are forecast on a log scale, so they and their intervals stay above zero. --show-query "
 		"prints the query to put in a widget of your own.");
@@ -557,7 +588,7 @@ ticker_commands_register_strategy(
 		TICKER_PARAM_FLAG_REQUIRED | TICKER_PARAM_FLAG_POSITIONAL, NULL);
 	ticker_command_add_enum(command, "metric", "price, dividends, eps, revenue or pe", TICKER_PARAM_FLAG_NONE,
 		TICKER_TYPE_FORECAST_METRIC, TICKER_FORECAST_PRICE);
-	ticker_command_add_int(command, "horizon", "Steps ahead (0: 12 months, or 5 years)", TICKER_PARAM_FLAG_NONE, 0,
+	ticker_command_add_int(command, "horizon", "Steps ahead (0: 52 weeks, or 5 years)", TICKER_PARAM_FLAG_NONE, 0,
 		120, 0);
 	ticker_command_add_string(command, "method", "auto, ets, arima, holt_winters, holt, holt_damped, ses, linear, "
 		"drift, naive or mean", TICKER_PARAM_KIND_PLAIN, TICKER_PARAM_FLAG_NONE, "auto");
@@ -566,7 +597,7 @@ ticker_commands_register_strategy(
 	add_show_query(command);
 	ticker_command_add_example(command, "libreticker forecast run KO --metric dividends");
 	ticker_command_add_example(command, "libreticker forecast run VICI --interval 1sd");
-	ticker_command_add_example(command, "libreticker forecast run SCHD --horizon 24 --method ets");
+	ticker_command_add_example(command, "libreticker forecast run SCHD --horizon 104 --method ets");
 	ticker_command_add_example(command, "libreticker forecast run KO --metric pe --show-query");
 	ticker_commands_add(registry, command);
 }

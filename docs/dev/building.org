@@ -24,10 +24,11 @@ A checkout without its submodules can fetch them with =git submodule update --in
 | sqlite3             | sqlite-devel                | the library, through orm-glib               |
 | ncursesw            | ncurses-devel               | =libreticker-tui=                           |
 | gtk4, libadwaita-1  | gtk4-devel, libadwaita-devel | =libreticker-gtk= (GTK 4 only)              |
-| libxml-2.0, libzstd, liblzma, bzip2 | libxml2-devel, libzstd-devel, xz-devel, bzip2-devel | the TUI and GTK clients, through liblql-tools |
+| libxml-2.0, libzstd, liblzma, bzip2 | libxml2-devel, libzstd-devel, xz-devel, bzip2-devel | the TUI, GTK client and CLI charts, through liblql-tools |
 | gobject-introspection | gobject-introspection-devel | =make GIR=1 gir=                          |
 | gio-unix-2.0, libdex-1, libxml-2.0, gstreamer-1.0, gstreamer-app-1.0 | glib2-devel, libdex-devel, libxml2-devel, gstreamer1-devel, gstreamer1-plugins-base-devel | the chat, through ai-glib |
 | libcmark            | cmark-devel                 | the chat: the agent's markdown              |
+| cairo, librsvg-2.0  | cairo-devel, librsvg2-devel | =libreticker --format svg/png= (=CHARTS=auto=; with liblql-tools and its libraries) |
 
 For =test-daemon=: =dbus-daemon= (package =dbus-daemon=), which =GTestDBus= starts for each private bus.
 
@@ -39,7 +40,7 @@ Plus the toolchain: =gcc make pkgconf-pkg-config=.
 | Submodule                 | Archive linked            | Role                                              |
 |---------------------------+---------------------------+---------------------------------------------------|
 | =libre-query-language=    | =liblql-1.0.a=            | LQL: screeners, widgets, dashboards, forecasting |
-| =libre-query-language=    | =liblql-tools.a=          | chart renderers and output formats (TUI, GTK)     |
+| =libre-query-language=    | =liblql-tools.a=          | chart renderers and output formats (TUI, GTK, the CLI's charts) |
 | =orm-glib=                | =liborm-glib-0.2.a=       | the SQLite store and its migrations               |
 | =yaml-glib=               | =libyaml-glib-1.0.a=      | configuration, widgets, dashboards, themes        |
 | =mcp-glib= (1.0.2)        | =libmcp-glib-1.0.a=       | =libreticker-mcp=; ai-glib's MCP host             |
@@ -68,6 +69,7 @@ ai-glib is built against this checkout's mcp-glib and yaml-glib (=MCP_GLIB_DIR=,
 | =SANITIZE= | 0, 1                | AddressSanitizer + UBSan into =build/<type>-sanitize/=     |
 | =TUI=      | auto, yes, no       | build =libreticker-tui=                                    |
 | =GTK=      | auto, yes, no       | build =libreticker-gtk=                                    |
+| =CHARTS=   | auto, yes, no       | =libreticker --format svg/png= (cairo, librsvg, liblql-tools) |
 | =V=        | 0, 1                | echo full compiler command lines                           |
 
 * Rules the build enforces

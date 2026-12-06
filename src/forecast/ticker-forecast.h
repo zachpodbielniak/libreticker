@@ -26,7 +26,9 @@ G_BEGIN_DECLS
 
 /**
  * TickerForecastMetric:
- * @TICKER_FORECAST_PRICE: month-end closes (horizon in months)
+ * @TICKER_FORECAST_PRICE: week-end closes (horizon in weeks; weeks, not
+ *   months, because LQL's forecast needs a regular step and calendar
+ *   months are 28 to 31 days)
  * @TICKER_FORECAST_DIVIDENDS: regular dividends per share each complete
  *   year, split-adjusted (horizon in years)
  * @TICKER_FORECAST_EPS: diluted earnings per share each fiscal year

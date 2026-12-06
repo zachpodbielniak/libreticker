@@ -60,6 +60,7 @@ struct _TickerCommandResult
 	LqlTable         *table;
 	gchar            *title;
 	GPtrArray        *warnings;   /* NULL-terminated */
+	GPtrArray        *panels;     /* TickerDashboardPanel, or NULL */
 };
 
 G_DEFINE_BOXED_TYPE(TickerCommandResult, ticker_command_result, ticker_command_result_ref,
@@ -186,6 +187,7 @@ ticker_command_result_unref(
 	g_clear_pointer(&self->record, lql_record_unref);
 	g_clear_pointer(&self->table, lql_table_unref);
 	g_ptr_array_unref(self->warnings);
+	g_clear_pointer(&self->panels, g_ptr_array_unref);
 	g_free(self);
 }
 
@@ -314,6 +316,44 @@ ticker_command_result_get_warnings(
 	g_return_val_if_fail(self != NULL, NULL);
 
 	return (const gchar * const *)self->warnings->pdata;
+}
+
+/**
+ * ticker_command_result_add_panel:
+ * @self: a result
+ * @panel: a dashboard's widget after it ran
+ *
+ * Attaches @panel, for clients that draw the dashboard (an image, a
+ * page) rather than print the result. The panels do not change how the
+ * result is formatted.
+ */
+void
+ticker_command_result_add_panel(
+	TickerCommandResult  *self,
+	TickerDashboardPanel *panel
+){
+	g_return_if_fail(self != NULL && panel != NULL);
+
+	if (self->panels == NULL)
+		self->panels = g_ptr_array_new_with_free_func((GDestroyNotify)ticker_dashboard_panel_unref);
+	g_ptr_array_add(self->panels, ticker_dashboard_panel_ref(panel));
+}
+
+/**
+ * ticker_command_result_get_panels:
+ * @self: a result
+ *
+ * Returns: (transfer none) (nullable) (element-type TickerDashboardPanel):
+ *   the dashboard's widgets in reading order, or %NULL when @self is not
+ *   a dashboard
+ */
+GPtrArray *
+ticker_command_result_get_panels(
+	TickerCommandResult *self
+){
+	g_return_val_if_fail(self != NULL, NULL);
+
+	return self->panels;
 }
 
 /* ---------------------------------------------------------------------------

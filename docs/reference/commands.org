@@ -429,7 +429,9 @@ libreticker dashboard list
 #+end_src
 
 ** =dashboard.run=
-Run every widget of a dashboard, as text.
+Run every widget of a dashboard, as text (or, in the CLI, an image).
+
+Runs the widgets one after another and prints each as text (long tables show their first 12 rows). The result also carries every widget's full rows, so the CLI's --format svg or png draws the dashboard as one image, its widgets as cards on a four-column grid, as the GTK client shows it.
 
 Flags: =read-only= =network= =long-running=
 
@@ -441,6 +443,7 @@ Flags: =read-only= =network= =long-running=
 #+begin_src sh
 libreticker dashboard run income
 libreticker dashboard run instrument --param symbol=VICI
+libreticker -f png -o income.png dashboard run income
 #+end_src
 
 ** =dashboard.save=

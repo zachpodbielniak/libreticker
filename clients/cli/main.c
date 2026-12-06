@@ -355,8 +355,9 @@ main(
 	}
 	if (!choose_format(&format, &image, &chart, &error))
 		return fail(error);
-	width = TICKER_CLI_CHART_DEFAULT_WIDTH;
-	height = TICKER_CLI_CHART_DEFAULT_HEIGHT;
+	/* 0: the default for what is drawn (a chart's or a dashboard's) */
+	width = 0;
+	height = 0;
 	if ((opt_size != NULL || opt_theme != NULL) && !image) {
 		g_set_error_literal(&error, G_OPTION_ERROR, G_OPTION_ERROR_BAD_VALUE,
 			"--size and --theme are for charts: give --format svg or --format png");

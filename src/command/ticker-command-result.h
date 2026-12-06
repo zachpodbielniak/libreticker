@@ -156,6 +156,17 @@ ticker_command_result_get_warnings(
 	TickerCommandResult *self
 );
 
+void
+ticker_command_result_add_panel(
+	TickerCommandResult  *self,
+	TickerDashboardPanel *panel
+);
+
+GPtrArray *
+ticker_command_result_get_panels(
+	TickerCommandResult *self
+);
+
 gchar *
 ticker_command_result_format(
 	TickerCommandResult *self,

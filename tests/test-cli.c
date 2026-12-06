@@ -592,6 +592,63 @@ test_charts(
 	g_assert_nonnull(strstr(run.out, "<svg"));
 	run_clear(&run);
 
+	/* a dashboard, whole: 1600 wide by default, its height from its rows */
+	run = cli("-f", "png", "-o", png, "dashboard", "run", "instrument", "--param", "symbol=KO", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	g_clear_pointer(&bytes, g_free);
+	g_assert_true(g_file_get_contents(png, &bytes, &length, NULL));
+	png_size((const guint8 *)bytes, length, &width, &height);
+	g_assert_cmpuint(width, ==, 1600);
+	g_assert_cmpuint(height, >, 1000);
+	/* --size: the rows share the height */
+	run = cli("-f", "png", "-o", png, "--size", "1200x2400", "dashboard", "run", "income", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	g_clear_pointer(&bytes, g_free);
+	g_assert_true(g_file_get_contents(png, &bytes, &length, NULL));
+	png_size((const guint8 *)bytes, length, &width, &height);
+	g_assert_cmpuint(width, ==, 1200);
+	g_assert_cmpuint(height, ==, 2400);
+	/* too short for its rows: at least 120 px a row, so it grows */
+	run = cli("-f", "png", "-o", png, "--size", "800x200", "dashboard", "run", "income", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	g_clear_pointer(&bytes, g_free);
+	g_assert_true(g_file_get_contents(png, &bytes, &length, NULL));
+	png_size((const guint8 *)bytes, length, &width, &height);
+	g_assert_cmpuint(width, ==, 800);
+	g_assert_cmpuint(height, >, 200);
+	/* SVG: the title, the cards (a stat, a table, a chart) in the theme */
+	run = cli("-f", "svg", "--theme", "catppuccin-latte", "dashboard", "run", "instrument", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_true(g_str_has_prefix(run.out, "<?xml"));
+	g_assert_nonnull(strstr(run.out, ">Instrument</text>"));
+	g_assert_nonnull(strstr(run.out, ">Quote</text>"));
+	g_assert_nonnull(strstr(run.out, ">Payment history</text>"));
+	g_assert_nonnull(strstr(run.out, ">P/E (TTM)</text>"));
+	g_assert_nonnull(strstr(run.out, "class=\"lql-chart\""));
+	g_assert_nonnull(strstr(run.out, "#eff1f5"));   /* latte's background */
+	run_clear(&run);
+	/* a widget that fails, and one missing, are cards that say so */
+	run = cli("widget", "save", "my.failing", "--kind", "table", "--query", "no_such_source 1", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("dashboard", "save", "broken", "--title", "Fish & <Chips>", "--widget", "my.failing", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("-f", "svg", "dashboard", "run", "broken", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "Fish &amp; &lt;Chips&gt;"));
+	g_assert_nonnull(strstr(run.out, "no_such_source"));
+	run_clear(&run);
+	run = cli("--yes", "dashboard", "delete", "broken", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+	run = cli("--yes", "widget", "delete", "my.failing", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	run_clear(&run);
+
 	/* --output takes the text formats too */
 	run = cli("-f", "yaml", "-o", yaml, "quote", "get", "KO", NULL);
 	g_assert_cmpint(run.status, ==, 0);

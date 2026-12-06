@@ -64,6 +64,8 @@ G_DEFINE_ENUM_TYPE(TickerValueFormat, ticker_value_format,
 
 G_DEFINE_BOXED_TYPE(TickerWidget, ticker_widget, ticker_widget_ref, ticker_widget_unref)
 G_DEFINE_BOXED_TYPE(TickerDashboard, ticker_dashboard, ticker_dashboard_ref, ticker_dashboard_unref)
+G_DEFINE_BOXED_TYPE(TickerDashboardPanel, ticker_dashboard_panel, ticker_dashboard_panel_ref,
+	ticker_dashboard_panel_unref)
 
 /* ---------------------------------------------------------------------------
  * Value formats
@@ -267,6 +269,82 @@ ticker_dashboard_get_item(
 	g_return_val_if_fail(index < self->items->len, NULL);
 
 	return g_ptr_array_index(self->items, index);
+}
+
+/**
+ * ticker_dashboard_panel_new:
+ * @widget_id: the widget's id
+ * @widget: (nullable): the widget
+ * @item: (nullable): where the dashboard places it; its size wins over
+ *   the widget's own
+ * @table: (nullable): the widget's rows
+ * @error: (nullable): why there are no rows
+ *
+ * The size is the item's, else the widget's, else 1x1, clamped to the
+ * four-column grid (1 to 4 each way), as the GTK dashboard places cards.
+ *
+ * Returns: (transfer full): a new panel
+ */
+TickerDashboardPanel *
+ticker_dashboard_panel_new(
+	const gchar         *widget_id,
+	TickerWidget        *widget,
+	TickerDashboardItem *item,
+	LqlTable            *table,
+	const gchar         *error
+){
+	TickerDashboardPanel *self;
+	guint width;
+	guint height;
+
+	g_return_val_if_fail(widget_id != NULL, NULL);
+
+	width = item != NULL && item->width != 0 ? item->width : (widget != NULL ? widget->width : 1);
+	height = item != NULL && item->height != 0 ? item->height : (widget != NULL ? widget->height : 1);
+	self = g_new0(TickerDashboardPanel, 1);
+	g_atomic_ref_count_init(&self->ref_count);
+	self->widget_id = g_strdup(widget_id);
+	self->widget = widget != NULL ? ticker_widget_ref(widget) : NULL;
+	self->width = CLAMP(width, 1, 4);
+	self->height = CLAMP(height, 1, 4);
+	self->table = table != NULL ? lql_table_ref(table) : NULL;
+	self->error = g_strdup(error);
+	return self;
+}
+
+/**
+ * ticker_dashboard_panel_ref:
+ * @self: a panel
+ *
+ * Returns: (transfer full): @self
+ */
+TickerDashboardPanel *
+ticker_dashboard_panel_ref(
+	TickerDashboardPanel *self
+){
+	g_return_val_if_fail(self != NULL, NULL);
+
+	g_atomic_ref_count_inc(&self->ref_count);
+	return self;
+}
+
+/**
+ * ticker_dashboard_panel_unref:
+ * @self: (transfer full) (nullable): a panel
+ *
+ * Drops a reference.
+ */
+void
+ticker_dashboard_panel_unref(
+	TickerDashboardPanel *self
+){
+	if (self == NULL || !g_atomic_ref_count_dec(&self->ref_count))
+		return;
+	g_free(self->widget_id);
+	g_clear_pointer(&self->widget, ticker_widget_unref);
+	g_clear_pointer(&self->table, lql_table_unref);
+	g_free(self->error);
+	g_free(self);
 }
 
 /* ---------------------------------------------------------------------------

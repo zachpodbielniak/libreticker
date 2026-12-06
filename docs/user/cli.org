@@ -18,7 +18,7 @@ Global options come *before* the command.
 | =--license=                | The license: AGPL-3.0-or-later                                          |
 | =-f=, =--format FORMAT=    | =text=, =yaml=, =json= or =csv= (default: text on a terminal, YAML otherwise); =svg= or =png= draws the result's chart ([[*Charts as images][below]]) |
 | =-o=, =--output FILE=      | Write the output to FILE (replaced whole) instead of stdout; any format  |
-| =--size WxH=               | A chart's size in pixels, each side 100 to 8000 (default =960x540=; =svg=, =png= only) |
+| =--size WxH=               | An image's size in pixels, each side 100 to 8000 (default: =960x540= for a chart, 1600 wide for a dashboard; =svg=, =png= only) |
 | =--theme THEME=            | A chart's colours (default: the configured theme; =libreticker theme list=; =svg=, =png= only) |
 | =--database FILE=          | Use this database (=:memory:= for a throwaway one)                       |
 | =--config FILE=            | Read this configuration instead of =~/.config/libreticker/config.yaml=   |
@@ -85,19 +85,22 @@ libreticker query run "$(libreticker widget show market.movers --query)" --param
 #+end_src
 
 * Charts as images
-Every chart the GTK client draws can be drawn here as an image: =--format svg= or =--format png=. A result has a chart when its table ends in LQL's =chart= stage: a chart widget (=widget run=), a forecast (=forecast run=), or a query of your own ending in =| chart ...= (=query run=).
+Every chart the GTK client draws can be drawn here as an image: =--format svg= or =--format png=. A result has a chart when its table ends in LQL's =chart= stage: a chart widget (=widget run=), a forecast (=forecast run=), or a query of your own ending in =| chart ...= (=query run=). A whole dashboard (=dashboard run=) is drawn too, as one image of its cards.
 #+begin_src sh
 libreticker -f png -o ko.png forecast run KO --interval 80                  # price, its forecast, an 80% band
 libreticker -f png -o income.png --size 1600x900 widget run income.monthly
 libreticker -f svg --theme catppuccin-latte widget run instrument.dividends --param symbol=VICI > vici.svg
 libreticker -f png query run 'history "O", from: "-1y" | chart x: date, y: close' > o.png
+libreticker -f png -o vici.png dashboard run instrument --param symbol=VICI    # every widget, as cards
 #+end_src
 
 - The image is LQL's SVG chart renderer's -- the same one the GTK client uses for heatmaps, box plots and small multiples -- in the theme's colours on its background. PNG is that SVG rasterized with librsvg onto a cairo surface, exactly =--size= pixels.
 - A PNG is never written to a terminal: give =--output= or redirect stdout (exit status 2 otherwise). An SVG is text and may go anywhere.
 - A result without a chart (=account list=, =quote get=) is refused with exit status 2 and a message naming where charts come from; an unknown =--theme= is exit status 3.
 - =--size= and =--theme= without =svg= or =png= are refused; so is =--remote= with them: the image is drawn by this program from the result, and the daemon answers with text.
-- A dashboard is several charts; draw each of its widgets with =widget run ID --dashboard D --item N=.
+- A dashboard is drawn as the GTK client lays it out: its title, then its widgets as cards on a four-column grid in reading order, each at its size (a card that does not fit the rest of a line starts the next). Chart widgets are LQL's chart; table widgets show the columns and rows that fit, values formatted as the widget asks, with "… N more rows" under them; stat widgets are tiles (a =NAME_change= field is an arrow beside =NAME=, gains and losses in the theme's colours); text widgets wrap. A widget that failed, or a missing one, is a card with the reason.
+- A dashboard is 1600 pixels wide by default, with rows of 236 pixels, so its height follows its rows. With =--size WxH= it is W wide and its rows share H; a row is at least 120 pixels, so a dashboard too tall for H comes out taller than asked. A single widget at its own size is still =widget run ID --dashboard D --item N=.
+- Text in table, stat and text cards is cut by an estimate of the font's width (the image has no font metrics until it is drawn), so columns and lines stop a little before the card's edge.
 - Built without cairo or librsvg (=make show-config= says =charts: no=), =svg= and =png= say so and exit with status 4.
 
 * Queries, widgets, dashboards and themes
@@ -109,7 +112,7 @@ libreticker -f png query run 'history "O", from: "-1y" | chart x: date, y: close
 | =widget run ID [--param N=V]=    | runs a widget (=--dashboard D --item N= as on that dashboard)  |
 | =widget copy ID AS [--replace]=  | copies a widget into your own, editable file                  |
 | =dashboard list= / =show ID=     | the dashboards; one's items and parameters                    |
-| =dashboard run ID [--param N=V]= | every widget of a dashboard, as text                          |
+| =dashboard run ID [--param N=V]= | every widget of a dashboard, as text (=-f png=/=svg=: one image) |
 | =theme list= / =theme show NAME= | the colour themes; one's colours                              |
 
 See [[file:dashboards.org][dashboards and widgets]] for parameters and the file formats. A theme, widget or dashboard file of yours that fails to load is reported as a warning by the list commands.

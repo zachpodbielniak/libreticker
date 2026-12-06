@@ -1159,6 +1159,102 @@ test_save_strategies(
 	g_assert_true(g_file_test(aside, G_FILE_TEST_EXISTS));
 }
 
+/* dashboard.run attaches every widget, run, as a panel: sized, with its
+ * rows or why it has none, a missing widget included */
+static void
+test_run_panels(
+	Fixture       *fixture,
+	gconstpointer  data
+){
+	g_autoptr(TickerCommandRequest) request = NULL;
+	g_autoptr(TickerCommandResult) result = NULL;
+	g_autoptr(GError) error = NULL;
+	TickerDashboardPanel *panel;
+	GPtrArray *panels;
+
+	(void)data;
+	write_file(fixture->dir, "widgets/my.broken.yaml",
+		"id: my.broken\ntitle: Broken\nkind: table\nquery: no_such_source 1\n");
+	write_file(fixture->dir, "dashboards/panels.yaml",
+		"id: panels\ntitle: Panels <&>\nparams:\n  symbol: KO\nitems:\n"
+		"  - { widget: instrument.quote, size: [3, 3] }\n"
+		"  - no.such.widget\n"
+		"  - my.broken\n"
+		"  - instrument.dividends\n");
+	ticker_context_reload_catalogs(fixture->context);
+	request = ticker_command_request_new("dashboard.run");
+	ticker_command_request_set_text(request, "dashboard", "panels");
+	result = ticker_context_invoke_sync(fixture->context, request, NULL, &error);
+	g_assert_no_error(error);
+
+	/* the text is unchanged: title first, each widget under its own rule */
+	g_assert_true(g_str_has_prefix(ticker_command_result_get_text(result), "Panels <&>\n"));
+	g_assert_cmpstr(ticker_command_result_get_title(result), ==, "Panels <&>");
+	panels = ticker_command_result_get_panels(result);
+	g_assert_nonnull(panels);
+	g_assert_cmpuint(panels->len, ==, 4);
+
+	/* the item's size wins over the widget's */
+	panel = g_ptr_array_index(panels, 0);
+	g_assert_cmpstr(panel->widget_id, ==, "instrument.quote");
+	g_assert_nonnull(panel->widget);
+	g_assert_cmpuint(panel->width, ==, 3);
+	g_assert_cmpuint(panel->height, ==, 3);
+	g_assert_nonnull(panel->table);
+	g_assert_cmpuint(lql_table_get_n_rows(panel->table), ==, 1);
+	g_assert_null(panel->error);
+
+	/* a missing widget is a 1x1 panel that says so */
+	panel = g_ptr_array_index(panels, 1);
+	g_assert_null(panel->widget);
+	g_assert_null(panel->table);
+	g_assert_cmpuint(panel->width, ==, 1);
+	g_assert_cmpstr(panel->error, ==, "no widget 'no.such.widget'");
+
+	/* a failing widget keeps its error; the rest still run */
+	panel = g_ptr_array_index(panels, 2);
+	g_assert_nonnull(panel->widget);
+	g_assert_null(panel->table);
+	g_assert_nonnull(panel->error);
+
+	/* a chart widget's whole table, chart attached */
+	panel = g_ptr_array_index(panels, 3);
+	g_assert_nonnull(panel->table);
+	g_assert_nonnull(lql_table_get_chart(panel->table));
+
+	/* other results carry none */
+	g_clear_pointer(&result, ticker_command_result_unref);
+	g_clear_pointer(&request, ticker_command_request_unref);
+	request = ticker_command_request_new("dashboard.show");
+	ticker_command_request_set_text(request, "dashboard", "panels");
+	result = ticker_context_invoke_sync(fixture->context, request, NULL, &error);
+	g_assert_no_error(error);
+	g_assert_null(ticker_command_result_get_panels(result));
+}
+
+/* a panel holds its own references; its size fits the grid */
+static void
+test_panel_refs(
+	void
+){
+	g_autoptr(LqlTable) table = lql_table_new();
+	g_autoptr(TickerDashboardPanel) panel = NULL;
+	g_autoptr(TickerDashboardPanel) wide = NULL;
+	TickerDashboardItem item = { NULL, NULL, 0, 0 };
+	TickerDashboardItem huge = { NULL, NULL, 9, 7 };
+
+	wide = ticker_dashboard_panel_new("y", NULL, &huge, NULL, "e");
+	g_assert_cmpuint(wide->width, ==, 4);
+	g_assert_cmpuint(wide->height, ==, 4);
+	panel = ticker_dashboard_panel_new("x", NULL, &item, table, NULL);
+	g_assert_true(panel->table == table);
+	g_assert_cmpuint(panel->width, ==, 1);
+	g_assert_cmpuint(panel->height, ==, 1);
+	g_clear_pointer(&table, lql_table_unref);
+	g_assert_cmpuint(lql_table_get_n_rows(panel->table), ==, 0);
+	g_assert_true(G_TYPE_IS_BOXED(TICKER_TYPE_DASHBOARD_PANEL));
+}
+
 #define ADD(path, func) g_test_add(path, Fixture, NULL, setup, func, teardown)
 
 int
@@ -1175,6 +1271,8 @@ main(
 	ADD("/widget/builtins-run", test_builtin_widgets_run);
 	ADD("/dashboard/builtins", test_builtin_dashboards);
 	ADD("/dashboard/binding", test_binding_order);
+	ADD("/dashboard/run-panels", test_run_panels);
+	g_test_add_func("/dashboard/panel-refs", test_panel_refs);
 	ADD("/widget/user-files", test_user_widgets);
 	ADD("/widget/copy", test_copy_command);
 	ADD("/widget/save", test_save_widgets);

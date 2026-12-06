@@ -777,7 +777,10 @@ typedef struct
 	LqlRecord               *overrides;
 	guint                    next;
 	const gchar             *current;   /* the running widget's id */
+	TickerWidget            *widget;    /* the running widget */
+	TickerDashboardItem     *item;      /* where it sits (the dashboard's) */
 	GString                 *text;
+	GPtrArray               *panels;    /* TickerDashboardPanel */
 } DashboardRun;
 
 static void dashboard_run_next(DashboardRun *run);
@@ -793,6 +796,10 @@ dashboard_item_done(
 	g_autoptr(GError) error = NULL;
 
 	table = ticker_widget_run_finish(TICKER_CONTEXT(source), result, &error);
+	/* the whole table goes with the result, for clients that draw it */
+	g_ptr_array_add(run->panels, ticker_dashboard_panel_new(run->current, run->widget, run->item, table,
+		error != NULL ? error->message : NULL));
+	g_clear_pointer(&run->widget, ticker_widget_unref);
 	if (table == NULL) {
 		g_string_append_printf(run->text, "(failed: %s)\n\n", error->message);
 	} else {
@@ -836,17 +843,31 @@ dashboard_run_next(
 		item = g_ptr_array_index(run->dashboard->items, run->next++);
 		widget = ticker_context_lookup_widget(context, item->widget);
 		if (widget == NULL) {
-			g_string_append_printf(run->text, "── %s ──\n(no widget '%s')\n\n", item->widget, item->widget);
+			g_autofree gchar *missing = g_strdup_printf("no widget '%s'", item->widget);
+
+			g_string_append_printf(run->text, "── %s ──\n(%s)\n\n", item->widget, missing);
+			g_ptr_array_add(run->panels, ticker_dashboard_panel_new(item->widget, NULL, item, NULL, missing));
 			continue;
 		}
 		g_string_append_printf(run->text, "── %s ──\n", widget->title);
 		run->current = item->widget;
+		run->widget = ticker_widget_ref(widget);
+		run->item = item;
 		bound = ticker_widget_bind_params(widget, run->dashboard, item, run->overrides);
 		ticker_widget_run_async(context, widget, bound,
 			ticker_command_invocation_get_cancellable(run->invocation), dashboard_item_done, run);
 		return;
 	}
-	ticker_command_invocation_return_result(run->invocation, ticker_command_result_new_text(run->text->str));
+	{
+		g_autoptr(TickerCommandResult) done = ticker_command_result_new_text(run->text->str);
+		guint i;
+
+		ticker_command_result_set_title(done, run->dashboard->title);
+		for (i = 0; i < run->panels->len; i++)
+			ticker_command_result_add_panel(done, g_ptr_array_index(run->panels, i));
+		ticker_command_invocation_return_result(run->invocation, g_steal_pointer(&done));
+	}
+	g_ptr_array_unref(run->panels);
 	g_object_unref(run->invocation);
 	ticker_dashboard_unref(run->dashboard);
 	lql_record_unref(run->overrides);
@@ -877,6 +898,7 @@ dashboard_run_run(
 	run->dashboard = dashboard;
 	run->overrides = overrides;
 	run->text = g_string_new(NULL);
+	run->panels = g_ptr_array_new_with_free_func((GDestroyNotify)ticker_dashboard_panel_unref);
 	g_string_append_printf(run->text, "%s\n\n", dashboard->title);
 	dashboard_run_next(run);
 }
@@ -1116,13 +1138,18 @@ ticker_commands_register_dashboard(
 	ticker_command_add_example(command, "libreticker dashboard show income");
 	ticker_commands_add(registry, command);
 
-	command = ticker_command_new("dashboard.run", "Run every widget of a dashboard, as text",
+	command = ticker_command_new("dashboard.run", "Run every widget of a dashboard, as text (or, in the CLI, an image)",
 		reads | TICKER_COMMAND_FLAG_NETWORK | TICKER_COMMAND_FLAG_LONG_RUNNING, dashboard_run_run, NULL, NULL);
 	ticker_command_add_string(command, "dashboard", "The dashboard id",
 		TICKER_PARAM_KIND_PLAIN, TICKER_PARAM_FLAG_REQUIRED | TICKER_PARAM_FLAG_POSITIONAL, NULL);
+	ticker_command_set_description(command,
+		"Runs the widgets one after another and prints each as text (long tables show their first 12 rows). "
+		"The result also carries every widget's full rows, so the CLI's --format svg or png draws the "
+		"dashboard as one image, its widgets as cards on a four-column grid, as the GTK client shows it.");
 	add_param_list(command);
 	ticker_command_add_example(command, "libreticker dashboard run income");
 	ticker_command_add_example(command, "libreticker dashboard run instrument --param symbol=VICI");
+	ticker_command_add_example(command, "libreticker -f png -o income.png dashboard run income");
 	ticker_commands_add(registry, command);
 
 	command = ticker_command_new("theme.list", "List the colour themes", reads, theme_list_run, NULL, NULL);

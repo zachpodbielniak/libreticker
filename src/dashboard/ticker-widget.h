@@ -241,6 +241,64 @@ ticker_dashboard_get_item(
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(TickerDashboard, ticker_dashboard_unref)
 
+/**
+ * TickerDashboardPanel:
+ * @widget_id: the widget's id, as the dashboard names it
+ * @widget: (nullable): the widget, or %NULL when there is no widget of
+ *   that id
+ * @width: the columns it spans on the four-column grid, 1 to 4
+ * @height: the rows it spans, 1 to 4
+ * @table: (nullable): its rows (with the chart, when its query has one),
+ *   or %NULL when it failed
+ * @error: (nullable): why it has no rows
+ *
+ * One widget of a dashboard after it ran: what a client needs to draw
+ * the dashboard without running it again. dashboard.run attaches one per
+ * item to its result (ticker_command_result_get_panels()). Treat it as
+ * immutable.
+ */
+struct _TickerDashboardPanel
+{
+	/*< private >*/
+	gatomicrefcount ref_count;
+
+	/*< public >*/
+	gchar        *widget_id;
+	TickerWidget *widget;
+	guint         width;
+	guint         height;
+	LqlTable     *table;
+	gchar        *error;
+};
+
+GType
+ticker_dashboard_panel_get_type(
+	void
+) G_GNUC_CONST;
+
+#define TICKER_TYPE_DASHBOARD_PANEL (ticker_dashboard_panel_get_type())
+
+TickerDashboardPanel *
+ticker_dashboard_panel_new(
+	const gchar         *widget_id,
+	TickerWidget        *widget,
+	TickerDashboardItem *item,
+	LqlTable            *table,
+	const gchar         *error
+);
+
+TickerDashboardPanel *
+ticker_dashboard_panel_ref(
+	TickerDashboardPanel *self
+);
+
+void
+ticker_dashboard_panel_unref(
+	TickerDashboardPanel *self
+);
+
+G_DEFINE_AUTOPTR_CLEANUP_FUNC(TickerDashboardPanel, ticker_dashboard_panel_unref)
+
 /* catalogues, through the context */
 
 GPtrArray *

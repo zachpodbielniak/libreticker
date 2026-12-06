@@ -165,6 +165,15 @@ libreticker widget run instrument.price --dashboard instrument --item 2
 libreticker-gtk --page dashboard:instrument --param symbol=VICI
 #+end_src
 
+* As an image
+=libreticker -f png -o FILE dashboard run ID= (or =-f svg=) draws the whole dashboard as one image, the way the GTK client shows it: the title, then a card for each widget on the four-column grid, charts drawn by LQL and tables, stat tiles and text in the theme's colours (=--theme= for another). It is 1600 pixels wide unless =--size WxH= says otherwise; see [[file:cli.org::*Charts as images][charts as images]] for the details.
+#+begin_src sh
+libreticker -f png -o income.png dashboard run income
+libreticker -f png -o vici.png --theme catppuccin-latte --size 1920x2400 dashboard run instrument --param symbol=VICI
+#+end_src
+
+The image comes from the same run as the text: =dashboard.run= keeps every widget's full rows in its result as /panels/ (=TickerDashboardPanel=, =ticker_command_result_get_panels()= for programs using the library), and the CLI draws them. Over =--remote= only the text comes back, so images are drawn locally.
+
 * See also
 - [[file:../reference/lql.org][libreticker's LQL sources]] -- what a widget's query can read.
 - [[file:gtk.org][The GTK client]] and [[file:themes.org][themes]].

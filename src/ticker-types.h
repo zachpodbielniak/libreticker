@@ -22,6 +22,7 @@ typedef struct _TickerCommandInvocation TickerCommandInvocation;
 typedef struct _TickerCommandRegistry TickerCommandRegistry;
 typedef struct _TickerCommandRequest TickerCommandRequest;
 typedef struct _TickerCommandResult TickerCommandResult;
+typedef struct _TickerDashboardPanel TickerDashboardPanel;
 
 G_END_DECLS
 

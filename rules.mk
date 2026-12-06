@@ -113,17 +113,22 @@ $(OBJDIR)/src/%.o: src/%.c $(VERSION_H) | $(DEP_LIBS)
 	@echo "  CC      $<"
 	$(Q)$(CC) $(CFLAGS) -DTICKER_COMPILATION -DTICKER_PLUGIN_DIR='"$(PLUGINDIR)"' -DTICKER_BINDIR='"$(BINDIR)"' -c $< -o $@
 
-$(OBJDIR)/clients/cli/%.o: clients/cli/%.c $(VERSION_H) | $(DEP_LIBS) $(CLI_LQL_TOOLS)
+$(OBJDIR)/clients/common/%.o: clients/common/%.c $(VERSION_H) | $(DEP_LIBS) $(IMAGE_LQL_TOOLS)
 	@$(MKDIR_P) $(dir $@)
 	@echo "  CC      $<"
-	$(Q)$(CC) $(CFLAGS) $(if $(CLI_LQL_TOOLS),$(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS))) $(CFLAGS_CLI_DEPS) \
-	    -Iclients/cli -c $< -o $@
+	$(Q)$(CC) $(CFLAGS) $(if $(IMAGE_LQL_TOOLS),$(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS))) $(CFLAGS_IMAGE_DEPS) \
+	    -Iclients/common -c $< -o $@
+
+$(OBJDIR)/clients/cli/%.o: clients/cli/%.c $(VERSION_H) | $(DEP_LIBS)
+	@$(MKDIR_P) $(dir $@)
+	@echo "  CC      $<"
+	$(Q)$(CC) $(CFLAGS) -Iclients/common -Iclients/cli -c $< -o $@
 
 $(OBJDIR)/clients/tui/%.o: clients/tui/%.c $(VERSION_H) | $(DEP_LIBS) $(LQL_TOOLS)
 	@$(MKDIR_P) $(dir $@)
 	@echo "  CC      $<"
 	$(Q)$(CC) $(CFLAGS) $(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS)) $(CFLAGS_TUI_DEPS) \
-	    -Iclients/tui -c $< -o $@
+	    -Iclients/common -Iclients/tui -c $< -o $@
 
 $(OBJDIR)/clients/daemon/%.o: clients/daemon/%.c $(VERSION_H) | $(DEP_LIBS)
 	@$(MKDIR_P) $(dir $@)
@@ -171,13 +176,15 @@ $(PC_FILE): ticker.pc.in config.mk
 # Executables
 # ---------------------------------------------------------------------------
 
-$(CLI_BIN): $(CLI_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(CLI_LQL_TOOLS)
+$(CLI_BIN): $(CLI_OBJS) $(COMMON_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(IMAGE_LQL_TOOLS)
 	@echo "  LD      $@"
-	$(Q)$(CC) -o $@ $(CLI_OBJS) $(CLI_LQL_TOOLS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_CLI_DEPS) $(LDFLAGS_DEPS)
+	$(Q)$(CC) -o $@ $(CLI_OBJS) $(COMMON_OBJS) $(IMAGE_LQL_TOOLS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_IMAGE_DEPS) \
+	    $(LDFLAGS_DEPS)
 
-$(TUI_BIN): $(TUI_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
+$(TUI_BIN): $(TUI_OBJS) $(COMMON_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
 	@echo "  LD      $@"
-	$(Q)$(CC) -o $@ $(TUI_OBJS) $(LQL_TOOLS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_TUI_DEPS) $(LDFLAGS_DEPS)
+	$(Q)$(CC) -o $@ $(TUI_OBJS) $(COMMON_OBJS) $(LQL_TOOLS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_TUI_DEPS) \
+	    $(LDFLAGS_IMAGE_DEPS) $(LDFLAGS_DEPS)
 
 # Plugins: one shared object per plugins/NAME/, linked against nothing of
 # libreticker's -- the host program exports the library (HOST_LINK).
@@ -228,7 +235,7 @@ $(OBJDIR)/tests/test-tui-%.o: tests/test-tui-%.c $(VERSION_H) | $(DEP_LIBS) $(LQ
 	@$(MKDIR_P) $(dir $@)
 	@echo "  CC      $<"
 	$(Q)$(CC) $(TEST_CFLAGS) $(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS)) $(CFLAGS_TUI_DEPS) \
-	    -Iclients/tui -c $< -o $@
+	    -Iclients/common -Iclients/tui -c $< -o $@
 
 # the test plugins: one file each, each a plugin gone wrong in its own way
 $(OUTDIR)/tests/plugins/%.so: tests/plugins/%.c $(VERSION_H) | $(DEP_LIBS)
@@ -258,12 +265,12 @@ $(OUTDIR)/tests/test-mcp: $(OBJDIR)/tests/test-mcp.o $(TEST_SUPPORT_OBJS) $(MCP_
 	@echo "  LD      $@"
 	$(Q)$(CC) -o $@ $< $(TEST_SUPPORT_OBJS) $(MCP_LIB_OBJS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_MCP_DEPS) $(LDFLAGS_DEPS)
 
-$(OUTDIR)/tests/test-tui-%: $(OBJDIR)/tests/test-tui-%.o $(TEST_SUPPORT_OBJS) $(TUI_LIB_OBJS) \
+$(OUTDIR)/tests/test-tui-%: $(OBJDIR)/tests/test-tui-%.o $(TEST_SUPPORT_OBJS) $(TUI_LIB_OBJS) $(COMMON_OBJS) \
                             $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
 	@$(MKDIR_P) $(dir $@)
 	@echo "  LD      $@"
-	$(Q)$(CC) -o $@ $< $(TEST_SUPPORT_OBJS) $(TUI_LIB_OBJS) $(LQL_TOOLS) $(HOST_LINK) \
-	    $(LDFLAGS) $(LDFLAGS_TUI_DEPS) $(LDFLAGS_DEPS)
+	$(Q)$(CC) -o $@ $< $(TEST_SUPPORT_OBJS) $(TUI_LIB_OBJS) $(COMMON_OBJS) $(LQL_TOOLS) $(HOST_LINK) \
+	    $(LDFLAGS) $(LDFLAGS_TUI_DEPS) $(LDFLAGS_IMAGE_DEPS) $(LDFLAGS_DEPS)
 
 $(OUTDIR)/tests/test-%: $(OBJDIR)/tests/test-%.o $(TEST_SUPPORT_OBJS) $(CLI_LIB_OBJS) \
                         $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS)
@@ -480,7 +487,7 @@ show-config:
 	@echo "clients:     $(CLIENTS)"
 	@echo "tui:         $(TUI)"
 	@echo "gtk:         $(GTK)"
-	@echo "charts:      $(CHARTS) (libreticker --format svg|png)"
+	@echo "charts:      $(CHARTS) (libreticker --format svg|png, the TUI's :export)"
 	@echo "mcp:         $(MCP) (vendored mcp-glib)"
 	@echo "chat:        yes (vendored ai-glib, CLI agents)"
 

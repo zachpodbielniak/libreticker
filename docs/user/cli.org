@@ -102,6 +102,7 @@ libreticker -f png -o vici.png dashboard run instrument --param symbol=VICI    #
 - A dashboard is 1600 pixels wide by default, with rows of 236 pixels, so its height follows its rows. With =--size WxH= it is W wide and its rows share H; a row is at least 120 pixels, so a dashboard too tall for H comes out taller than asked. A single widget at its own size is still =widget run ID --dashboard D --item N=.
 - Text in table, stat and text cards is cut by an estimate of the font's width (the image has no font metrics until it is drawn), so columns and lines stop a little before the card's edge.
 - Built without cairo or librsvg (=make show-config= says =charts: no=), =svg= and =png= say so and exit with status 4.
+- The TUI draws the same images of what it shows with =:export FILE.png= ([[file:tui.org::*Images][the TUI]]).
 
 * Queries, widgets, dashboards and themes
 | Command                          | Does                                                          |

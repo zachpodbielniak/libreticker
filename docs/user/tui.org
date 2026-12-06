@@ -54,6 +54,7 @@ A table, record or text answer opens the result page (=Esc= returns); a one-line
 | =:param symbol=KO=       | sets a parameter of the dashboard shown (a list comma-separated: =:param symbols=O,MAIN=) |
 | =:theme nord=            | switches theme                                  |
 | =:refresh=               | runs the cards again                            |
+| =:export FILE.png=       | draws what is shown as an image, PNG or SVG by FILE's extension ([[*Images][below]]) |
 | =:chat model opus=       | the chat session's model; likewise =:chat provider=, =:chat effort=, =:chat permission read/changes/all= (no value: the default) |
 | =:chat new=              | starts a chat session                           |
 | =:chat attach FILE=      | an image for the next message                   |
@@ -65,6 +66,23 @@ The [[file:chat.org][chat]]: sessions on the left (=*= marks one whose agent is 
 
 * The Query page
 =/= opens a one-line LQL editor; =Enter= runs the query, and its result appears below: a chart when it ends in a =chart= stage, a table otherwise (=Up=/=Down= scroll it). =Ctrl+U= clears to the start, =Ctrl+W= deletes a word, =Home=/=End= and arrows move. =Esc= returns to the dashboard.
+
+* Images
+=:export FILE= draws what the page shows as a picture -- not the terminal's cells, but the chart or dashboard as the GTK client and =libreticker --format png= draw it, with the same renderer. FILE's extension picks the format (=.png= or =.svg=); =~/= is your home directory; the file is replaced whole.
+#+begin_example
+:export ~/income.png                          the dashboard shown, every card
+:export ko.svg --size 1200x675                the zoomed card, or the Query page's chart
+:export ~/vici.png --theme catppuccin-latte   in another theme
+#+end_example
+| Shown                           | Drawn                                                               |
+|---------------------------------+---------------------------------------------------------------------|
+| a dashboard                     | every card, from the rows already loaded (nothing runs again); refused while a card is still loading |
+| a zoomed card (=Enter=)         | its chart, or that one card                                         |
+| the Query page                  | the query's chart, once it has run (a result without a =chart= stage is refused) |
+| a =:= command's answer          | its chart (=:widget run ...=, =:forecast run KO=), or the dashboard of =:dashboard run ID= |
+| help, chat                      | nothing: the bottom line says what can be exported                 |
+
+The theme is the one shown (=t=, =:theme=) unless =--theme= names another. The size is 960x540 for a chart and 1600 wide for a dashboard (its rows share =--size='s height, at least 120 pixels each); =--size WxH= takes 100 to 8000 pixels a side. The result, or why there is none, shows on the bottom line. See [[file:cli.org::*Charts as images][charts as images]] for how cards are drawn. Built without cairo and librsvg (=CHARTS=no=), =:export= says so.
 
 * Snapshots
 =--snapshot FILE= draws one frame once every card has finished -- no terminal needed -- into =FILE= (=-= for standard output) as plain text, with =--ansi= in 24-bit colour; =--size COLUMNSxROWS= sets its size (120x40 by default), =--ascii= draws without box or block characters. =make screenshots= writes snapshots of every page into =build/<type>/screenshots/tui_*.txt= and =.ansi=.

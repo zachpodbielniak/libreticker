@@ -35,9 +35,13 @@ GIT_SHA_STAMP := $(OUTDIR)/git-sha.stamp
 
 CLI_SRCS := $(sort $(wildcard clients/cli/*.c))
 CLI_OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(CLI_SRCS))
-# what tests link of the CLI: its parser helpers, not main() nor the
-# chart renderer (librsvg, cairo, liblql-tools; tested through the binary)
-CLI_LIB_OBJS := $(filter-out $(OBJDIR)/clients/cli/main.o $(OBJDIR)/clients/cli/ticker-cli-chart.o,$(CLI_OBJS))
+# what tests link of the CLI: its parser helpers, not main()
+CLI_LIB_OBJS := $(filter-out $(OBJDIR)/clients/cli/main.o,$(CLI_OBJS))
+
+# code clients share: the image renderer (CLI --format svg|png, TUI
+# :export; librsvg, cairo, liblql-tools with CHARTS=yes)
+COMMON_SRCS := $(sort $(wildcard clients/common/*.c))
+COMMON_OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(COMMON_SRCS))
 
 TUI_SRCS := $(sort $(wildcard clients/tui/*.c))
 TUI_OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(TUI_SRCS))
@@ -116,6 +120,6 @@ include rules.mk
 # keep intermediate objects (test objects are built by pattern rules)
 .SECONDARY:
 
--include $(LIB_OBJS:.o=.d) $(CLI_OBJS:.o=.d) $(TUI_OBJS:.o=.d) $(GTK_OBJS:.o=.d) $(MCP_OBJS:.o=.d) $(DAEMON_OBJS:.o=.d) \
+-include $(LIB_OBJS:.o=.d) $(CLI_OBJS:.o=.d) $(COMMON_OBJS:.o=.d) $(TUI_OBJS:.o=.d) $(GTK_OBJS:.o=.d) $(MCP_OBJS:.o=.d) $(DAEMON_OBJS:.o=.d) \
          $(TEST_SUPPORT_OBJS:.o=.d) \
          $(patsubst %,$(OBJDIR)/tests/%.d,$(basename $(notdir $(TEST_SRCS))))

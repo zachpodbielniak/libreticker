@@ -28,7 +28,7 @@ A checkout without its submodules can fetch them with =git submodule update --in
 | gobject-introspection | gobject-introspection-devel | =make GIR=1 gir=                          |
 | gio-unix-2.0, libdex-1, libxml-2.0, gstreamer-1.0, gstreamer-app-1.0 | glib2-devel, libdex-devel, libxml2-devel, gstreamer1-devel, gstreamer1-plugins-base-devel | the chat, through ai-glib |
 | libcmark            | cmark-devel                 | the chat: the agent's markdown              |
-| cairo, librsvg-2.0  | cairo-devel, librsvg2-devel | =libreticker --format svg/png= (=CHARTS=auto=; with liblql-tools and its libraries) |
+| cairo, librsvg-2.0  | cairo-devel, librsvg2-devel | =libreticker --format svg/png= and the TUI's =:export= (=CHARTS=auto=; with liblql-tools and its libraries) |
 
 For =test-daemon=: =dbus-daemon= (package =dbus-daemon=), which =GTestDBus= starts for each private bus.
 
@@ -69,7 +69,7 @@ ai-glib is built against this checkout's mcp-glib and yaml-glib (=MCP_GLIB_DIR=,
 | =SANITIZE= | 0, 1                | AddressSanitizer + UBSan into =build/<type>-sanitize/=     |
 | =TUI=      | auto, yes, no       | build =libreticker-tui=                                    |
 | =GTK=      | auto, yes, no       | build =libreticker-gtk=                                    |
-| =CHARTS=   | auto, yes, no       | =libreticker --format svg/png= (cairo, librsvg, liblql-tools) |
+| =CHARTS=   | auto, yes, no       | =libreticker --format svg/png=, the TUI's =:export= (cairo, librsvg, liblql-tools) |
 | =V=        | 0, 1                | echo full compiler command lines                           |
 
 * Rules the build enforces

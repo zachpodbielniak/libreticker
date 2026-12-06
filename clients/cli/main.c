@@ -17,6 +17,7 @@
 #include <unistd.h>
 
 #include "ticker-cli.h"
+#include "ticker-cli-chart.h"
 
 #define LIBRETICKER_LICENSE_TEXT \
 	"libreticker - track stocks, dividends, accounts and portfolios\n" \
@@ -46,6 +47,9 @@ static gboolean opt_remote = FALSE;
 static gchar *opt_format = NULL;
 static gchar *opt_database = NULL;
 static gchar *opt_config = NULL;
+static gchar *opt_output = NULL;
+static gchar *opt_size = NULL;
+static gchar *opt_theme = NULL;
 
 static GOptionEntry option_entries[] = {
 	{ "version", 'V', 0, G_OPTION_ARG_NONE, &opt_version,
@@ -53,8 +57,15 @@ static GOptionEntry option_entries[] = {
 	{ "license", 0, 0, G_OPTION_ARG_NONE, &opt_license,
 	  "Print the license (AGPL-3.0-or-later) and exit", NULL },
 	{ "format", 'f', 0, G_OPTION_ARG_STRING, &opt_format,
-	  "Output format: text, yaml, json or csv (default: text on a terminal, yaml otherwise)",
+	  "Output format: text, yaml, json or csv (default: text on a terminal, yaml otherwise); "
+	  "svg or png draws the result's chart",
 	  "FORMAT" },
+	{ "output", 'o', 0, G_OPTION_ARG_FILENAME, &opt_output,
+	  "Write the output to FILE instead of standard output", "FILE" },
+	{ "size", 0, 0, G_OPTION_ARG_STRING, &opt_size,
+	  "A chart's size in pixels (svg, png; default: 960x540)", "WxH" },
+	{ "theme", 0, 0, G_OPTION_ARG_STRING, &opt_theme,
+	  "A chart's colours (svg, png; default: the configured theme)", "THEME" },
 	{ "database", 0, 0, G_OPTION_ARG_FILENAME, &opt_database,
 	  "Use this database instead of the configured one", "FILE" },
 	{ "config", 0, 0, G_OPTION_ARG_FILENAME, &opt_config,
@@ -78,7 +89,7 @@ takes_value(
 	const gchar *word
 ){
 	static const gchar *with_value[] = {
-		"--format", "-f", "--database", "--config", NULL
+		"--format", "-f", "--database", "--config", "--output", "-o", "--size", "--theme", NULL
 	};
 
 	return g_strv_contains(with_value, word);
@@ -112,19 +123,52 @@ split_argv(
 	g_ptr_array_add(words, NULL);
 }
 
-/* the output format: the option, else text on a terminal, YAML otherwise */
+/*
+ * choose_format:
+ * The output format: the option, else text on a terminal, YAML
+ * otherwise. svg and png are images of the result's chart: @image is set
+ * and @chart says which.
+ */
 static gboolean
 choose_format(
-	TickerOutputFormat  *format,
-	GError             **error
+	TickerOutputFormat    *format,
+	gboolean              *image,
+	TickerCliChartFormat  *chart,
+	GError               **error
 ){
+	*image = FALSE;
+	if (opt_format != NULL && ticker_cli_chart_format_from_string(opt_format, chart)) {
+		*image = TRUE;
+		*format = TICKER_OUTPUT_FORMAT_TEXT;
+		return TRUE;
+	}
 	if (opt_format == NULL) {
 		*format = isatty(STDOUT_FILENO) ? TICKER_OUTPUT_FORMAT_TEXT : TICKER_OUTPUT_FORMAT_YAML;
 		return TRUE;
 	}
 	if (!ticker_output_format_from_string(opt_format, format)) {
 		g_set_error(error, G_OPTION_ERROR, G_OPTION_ERROR_BAD_VALUE,
-			"--format must be text, yaml, json or csv, not '%s'", opt_format);
+			"--format must be text, yaml, json, csv, svg or png, not '%s'", opt_format);
+		return FALSE;
+	}
+	return TRUE;
+}
+
+/*
+ * write_output:
+ * Writes @data to --output (replacing the file, atomically) or to
+ * standard output.
+ */
+static gboolean
+write_output(
+	gconstpointer   data,
+	gsize           length,
+	GError        **error
+){
+	if (opt_output != NULL)
+		return g_file_set_contents(opt_output, data, (gssize)length, error);
+	if (length > 0 && fwrite(data, 1, length, stdout) != length) {
+		g_set_error_literal(error, TICKER_ERROR, TICKER_ERROR_IO, "could not write to standard output");
 		return FALSE;
 	}
 	return TRUE;
@@ -203,7 +247,46 @@ run_remote(
 	}
 	for (i = 0; !opt_quiet && warnings != NULL && warnings[i] != NULL; i++)
 		g_printerr("warning: %s\n", warnings[i]);
-	fputs(output, stdout);
+	if (!write_output(output, strlen(output), error))
+		return fail(*error);
+	return TICKER_CLI_EXIT_OK;
+}
+
+/*
+ * write_chart:
+ * The chart of @result as an image, in --size and --theme (the
+ * configured theme by default), to --output or standard output. PNG is
+ * not written to a terminal.
+ */
+static gint
+write_chart(
+	TickerContext         *context,
+	TickerCommandResult   *result,
+	TickerCliChartFormat   chart,
+	guint                  width,
+	guint                  height,
+	GError               **error
+){
+	g_autoptr(TickerTheme) theme = NULL;
+	g_autoptr(GBytes) image = NULL;
+	gconstpointer data;
+	gsize length;
+
+	if (opt_theme != NULL) {
+		theme = ticker_context_lookup_theme(context, opt_theme);
+		if (theme == NULL) {
+			g_set_error(error, TICKER_ERROR, TICKER_ERROR_NOT_FOUND,
+				"there is no theme '%s' (libreticker theme list)", opt_theme);
+			return fail(*error);
+		}
+	} else
+		theme = ticker_context_get_theme(context);
+	image = ticker_cli_chart_render(result, chart, width, height, theme, error);
+	if (image == NULL)
+		return fail(*error);
+	data = g_bytes_get_data(image, &length);
+	if (!write_output(data, length, error))
+		return fail(*error);
 	return TICKER_CLI_EXIT_OK;
 }
 
@@ -224,6 +307,10 @@ main(
 	g_autofree gchar *output = NULL;
 	TickerCommandLine parse;
 	TickerOutputFormat format;
+	TickerCliChartFormat chart;
+	gboolean image;
+	guint width;
+	guint height;
 	const gchar * const *warnings;
 	gchar **global_argv;
 	gint global_argc;
@@ -266,8 +353,23 @@ main(
 		fputs(LIBRETICKER_LICENSE_TEXT, stdout);
 		return TICKER_CLI_EXIT_OK;
 	}
-	if (!choose_format(&format, &error))
+	if (!choose_format(&format, &image, &chart, &error))
 		return fail(error);
+	width = TICKER_CLI_CHART_DEFAULT_WIDTH;
+	height = TICKER_CLI_CHART_DEFAULT_HEIGHT;
+	if ((opt_size != NULL || opt_theme != NULL) && !image) {
+		g_set_error_literal(&error, G_OPTION_ERROR, G_OPTION_ERROR_BAD_VALUE,
+			"--size and --theme are for charts: give --format svg or --format png");
+		return fail(error);
+	}
+	if (opt_size != NULL && !ticker_cli_chart_parse_size(opt_size, &width, &height, &error))
+		return fail(error);
+	/* a PNG is binary: never onto a terminal */
+	if (image && chart == TICKER_CLI_CHART_PNG && opt_output == NULL && isatty(STDOUT_FILENO)) {
+		g_set_error_literal(&error, G_OPTION_ERROR, G_OPTION_ERROR_BAD_VALUE,
+			"a PNG does not go to a terminal: give --output FILE or redirect standard output");
+		return fail(error);
+	}
 
 	/* the command, or help */
 	if (!ticker_command_line_parse(registry, (const gchar * const *)words->pdata, "cli", &parse, &error))
@@ -290,6 +392,11 @@ main(
 	/* --remote: the daemon runs it, on its own database */
 	if (opt_remote) {
 		ticker_command_line_clear(&parse);
+		if (image) {
+			g_set_error_literal(&error, G_OPTION_ERROR, G_OPTION_ERROR_BAD_VALUE,
+				"--format svg and png draw here, not in libretickerd: drop --remote");
+			return fail(error);
+		}
 		return run_remote((const gchar * const *)words->pdata, format, &error);
 	}
 
@@ -321,12 +428,15 @@ main(
 	warnings = ticker_command_result_get_warnings(result);
 	for (i = 0; !opt_quiet && warnings[i] != NULL; i++)
 		g_printerr("warning: %s\n", warnings[i]);
+	if (image)
+		return write_chart(context, result, chart, width, height, &error);
 	/* text (a query, a rendered dashboard) goes out as it is, piped or
 	 * not, unless a format was asked for: `widget show --query | ...` */
 	if (opt_format == NULL && ticker_command_result_get_shape(result) == TICKER_RESULT_SHAPE_TEXT)
 		format = TICKER_OUTPUT_FORMAT_TEXT;
 	/* tables fit the terminal, wrapping their long cells */
-	output = ticker_command_result_format_width(result, format, terminal_width());
-	fputs(output, stdout);
+	output = ticker_command_result_format_width(result, format, opt_output != NULL ? 0 : terminal_width());
+	if (!write_output(output, strlen(output), &error))
+		return fail(error);
 	return TICKER_CLI_EXIT_OK;
 }

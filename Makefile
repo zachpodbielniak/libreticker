@@ -35,7 +35,9 @@ GIT_SHA_STAMP := $(OUTDIR)/git-sha.stamp
 
 CLI_SRCS := $(sort $(wildcard clients/cli/*.c))
 CLI_OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(CLI_SRCS))
-CLI_LIB_OBJS := $(filter-out $(OBJDIR)/clients/cli/main.o,$(CLI_OBJS))
+# what tests link of the CLI: its parser helpers, not main() nor the
+# chart renderer (librsvg, cairo, liblql-tools; tested through the binary)
+CLI_LIB_OBJS := $(filter-out $(OBJDIR)/clients/cli/main.o $(OBJDIR)/clients/cli/ticker-cli-chart.o,$(CLI_OBJS))
 
 TUI_SRCS := $(sort $(wildcard clients/tui/*.c))
 TUI_OBJS := $(patsubst %.c,$(OBJDIR)/%.o,$(TUI_SRCS))

@@ -97,8 +97,8 @@ $(LQL_LIB): $(LQL_SOURCES)
 	@test -f $(LQL_DIR)/Makefile || { echo "deps/libre-query-language missing: run 'git submodule update --init'"; exit 1; }
 	$(Q)$(LQL_MAKE) lib
 
-# The tools archive (charts, TUI, output formats) is only for the TUI and
-# GTK clients; the library never links it.
+# The tools archive (charts, TUI, output formats) is only for the TUI, the
+# GTK client and the CLI's charts; the library never links it.
 LQL_TOOLS_SOURCES := $(wildcard $(LQL_DIR)/tools/common/*.[ch] $(LQL_DIR)/tools/common/*/*.[ch] \
                                 $(LQL_DIR)/tools/lql/*.[ch])
 $(LQL_TOOLS): $(LQL_LIB) $(LQL_TOOLS_SOURCES) | $(YAML_GLIB_LIB)
@@ -113,10 +113,11 @@ $(OBJDIR)/src/%.o: src/%.c $(VERSION_H) | $(DEP_LIBS)
 	@echo "  CC      $<"
 	$(Q)$(CC) $(CFLAGS) -DTICKER_COMPILATION -DTICKER_PLUGIN_DIR='"$(PLUGINDIR)"' -DTICKER_BINDIR='"$(BINDIR)"' -c $< -o $@
 
-$(OBJDIR)/clients/cli/%.o: clients/cli/%.c $(VERSION_H) | $(DEP_LIBS)
+$(OBJDIR)/clients/cli/%.o: clients/cli/%.c $(VERSION_H) | $(DEP_LIBS) $(CLI_LQL_TOOLS)
 	@$(MKDIR_P) $(dir $@)
 	@echo "  CC      $<"
-	$(Q)$(CC) $(CFLAGS) -Iclients/cli -c $< -o $@
+	$(Q)$(CC) $(CFLAGS) $(if $(CLI_LQL_TOOLS),$(patsubst -I%,-isystem %,$(CFLAGS_LQL_TOOLS))) $(CFLAGS_CLI_DEPS) \
+	    -Iclients/cli -c $< -o $@
 
 $(OBJDIR)/clients/tui/%.o: clients/tui/%.c $(VERSION_H) | $(DEP_LIBS) $(LQL_TOOLS)
 	@$(MKDIR_P) $(dir $@)
@@ -170,9 +171,9 @@ $(PC_FILE): ticker.pc.in config.mk
 # Executables
 # ---------------------------------------------------------------------------
 
-$(CLI_BIN): $(CLI_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS)
+$(CLI_BIN): $(CLI_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(CLI_LQL_TOOLS)
 	@echo "  LD      $@"
-	$(Q)$(CC) -o $@ $(CLI_OBJS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_DEPS)
+	$(Q)$(CC) -o $@ $(CLI_OBJS) $(CLI_LQL_TOOLS) $(HOST_LINK) $(LDFLAGS) $(LDFLAGS_CLI_DEPS) $(LDFLAGS_DEPS)
 
 $(TUI_BIN): $(TUI_OBJS) $(LIB_OBJS) $(LIB_RES_OBJ) $(DEP_LIBS) $(LQL_TOOLS)
 	@echo "  LD      $@"
@@ -479,6 +480,7 @@ show-config:
 	@echo "clients:     $(CLIENTS)"
 	@echo "tui:         $(TUI)"
 	@echo "gtk:         $(GTK)"
+	@echo "charts:      $(CHARTS) (libreticker --format svg|png)"
 	@echo "mcp:         $(MCP) (vendored mcp-glib)"
 	@echo "chat:        yes (vendored ai-glib, CLI agents)"
 

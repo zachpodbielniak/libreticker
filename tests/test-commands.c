@@ -999,6 +999,8 @@ test_forecast_interval_command(
 	gconstpointer   data
 ){
 	static const gchar *intervals[] = { "1sd", "80", "3sd" };
+	/* a coverage other than 95 names the bounds after itself */
+	static const gchar *suffixes[] = { "68_27", "80", "99_73" };
 	gdouble widths[G_N_ELEMENTS(intervals)];
 	g_autoptr(GError) error = NULL;
 	guint i;
@@ -1009,6 +1011,8 @@ test_forecast_interval_command(
 		g_autoptr(TickerCommandResult) result = NULL;
 		LqlTable *table;
 		LqlRecord *last;
+		g_autofree gchar *lower = g_strdup_printf("paid_lower_%s", suffixes[i]);
+		g_autofree gchar *upper = g_strdup_printf("paid_upper_%s", suffixes[i]);
 
 		ticker_command_request_set_text(request, "symbol", "KO");
 		ticker_command_request_set_text(request, "metric", "dividends");
@@ -1017,9 +1021,12 @@ test_forecast_interval_command(
 		g_assert_no_error(error);
 		table = ticker_command_result_get_table(result);
 		last = lql_table_get_row(table, lql_table_get_n_rows(table) - 1);
-		widths[i] = lql_value_get_double(lql_record_get(last, "paid_upper")) -
-			lql_value_get_double(lql_record_get(last, "paid_lower"));
-		g_assert_cmpfloat(lql_value_get_double(lql_record_get(last, "paid_lower")), >, 0.0);
+		g_assert_null(lql_table_find_column(table, "paid_lower"));
+		widths[i] = lql_value_get_double(lql_record_get(last, upper)) -
+			lql_value_get_double(lql_record_get(last, lower));
+		g_assert_cmpfloat(lql_value_get_double(lql_record_get(last, lower)), >, 0.0);
+		/* the forecast carries its chart, for --format png and every client */
+		g_assert_nonnull(lql_table_get_chart(table));
 	}
 	g_assert_cmpfloat(widths[0], <, widths[1]);
 	g_assert_cmpfloat(widths[1], <, widths[2]);

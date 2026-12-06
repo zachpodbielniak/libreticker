@@ -528,6 +528,109 @@ test_strategies(
 	run_clear(&run);
 }
 
+/* the IHDR chunk's size of a PNG file's bytes: width and height, big-endian */
+static void
+png_size(
+	const guint8 *data,
+	gsize         length,
+	guint        *width,
+	guint        *height
+){
+	g_assert_cmpuint(length, >, 24);
+	g_assert_cmpmem(data, 8, "\x89PNG\r\n\x1a\n", 8);
+	g_assert_cmpmem(data + 12, 4, "IHDR", 4);
+	*width = ((guint)data[16] << 24) | ((guint)data[17] << 16) | ((guint)data[18] << 8) | data[19];
+	*height = ((guint)data[20] << 24) | ((guint)data[21] << 16) | ((guint)data[22] << 8) | data[23];
+}
+
+/* charts as images: --format svg|png, --output, --size, --theme */
+static void
+test_charts(
+	void
+){
+	g_autofree gchar *dir = g_dir_make_tmp("ticker-cli-chart-XXXXXX", NULL);
+	g_autofree gchar *png = g_build_filename(dir, "ko.png", NULL);
+	g_autofree gchar *yaml = g_build_filename(dir, "ko.yaml", NULL);
+	g_autofree gchar *bytes = NULL;
+	gsize length;
+	guint width;
+	guint height;
+	Run run;
+
+	/* a forecast drawn into a file, at the size asked for */
+	run = cli("--format", "png", "--output", png, "--size", "640x360", "forecast", "run", "KO", "--interval", "80", NULL);
+	if (run.status != 0 && strstr(run.err, "built without charts") != NULL) {
+		run_clear(&run);
+		g_test_skip("built with CHARTS=no");
+		return;
+	}
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_cmpstr(run.out, ==, "");
+	run_clear(&run);
+	g_assert_true(g_file_get_contents(png, &bytes, &length, NULL));
+	png_size((const guint8 *)bytes, length, &width, &height);
+	g_assert_cmpuint(width, ==, 640);
+	g_assert_cmpuint(height, ==, 360);
+
+	/* SVG on standard output; the band is named after the interval asked for */
+	run = cli("-f", "svg", "--theme", "catppuccin-latte", "forecast", "run", "KO", "--interval", "80", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "<svg"));
+	g_assert_nonnull(strstr(run.out, "80% interval"));
+	g_assert_null(strstr(run.out, "95% interval"));
+	run_clear(&run);
+
+	/* a chart widget, as PNG onto a pipe (the default size) */
+	run = cli("-f", "png", "widget", "run", "instrument.dividends", "--param", "symbol=KO", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_true(g_str_has_prefix(run.out, "\x89PNG\r\n\x1a\n"));
+	run_clear(&run);
+
+	/* a query with a chart stage */
+	run = cli("-f", "svg", "query", "run", "history \"O\", from: \"-90d\" | chart x: date, y: close", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_nonnull(strstr(run.out, "<svg"));
+	run_clear(&run);
+
+	/* --output takes the text formats too */
+	run = cli("-f", "yaml", "-o", yaml, "quote", "get", "KO", NULL);
+	g_assert_cmpint(run.status, ==, 0);
+	g_assert_cmpstr(run.out, ==, "");
+	run_clear(&run);
+	g_clear_pointer(&bytes, g_free);
+	g_assert_true(g_file_get_contents(yaml, &bytes, NULL, NULL));
+	g_assert_nonnull(strstr(bytes, "symbol: KO"));
+
+	/* what cannot be drawn says why */
+	run = cli("-f", "png", "-o", png, "account", "list", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	g_assert_nonnull(strstr(run.err, "no chart"));
+	run_clear(&run);
+	run = cli("-f", "png", "-o", png, "--size", "50x50", "forecast", "run", "KO", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	g_assert_nonnull(strstr(run.err, "--size"));
+	run_clear(&run);
+	run = cli("-f", "png", "-o", png, "--size", "wide", "forecast", "run", "KO", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	run_clear(&run);
+	run = cli("--size", "800x600", "quote", "get", "KO", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	g_assert_nonnull(strstr(run.err, "are for charts"));
+	run_clear(&run);
+	run = cli("--remote", "-f", "svg", "forecast", "run", "KO", NULL);
+	g_assert_cmpint(run.status, ==, 2);
+	g_assert_nonnull(strstr(run.err, "--remote"));
+	run_clear(&run);
+	run = cli("-f", "png", "-o", png, "--theme", "no-such-theme", "forecast", "run", "KO", NULL);
+	g_assert_cmpint(run.status, ==, 3);
+	g_assert_nonnull(strstr(run.err, "no-such-theme"));
+	run_clear(&run);
+
+	g_assert_cmpint(g_remove(png), ==, 0);
+	g_assert_cmpint(g_remove(yaml), ==, 0);
+	g_assert_cmpint(g_rmdir(dir), ==, 0);
+}
+
 int
 main(
 	int    argc,
@@ -544,6 +647,7 @@ main(
 	g_test_add_func("/cli/import", test_import);
 	g_test_add_func("/cli/collections", test_collections);
 	g_test_add_func("/cli/strategies", test_strategies);
+	g_test_add_func("/cli/charts", test_charts);
 
 	return g_test_run();
 }

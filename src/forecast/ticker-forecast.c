@@ -23,8 +23,8 @@ static const gchar * const methods[] = {
  * ticker_forecast_query:
  * @metric: what to forecast
  * @symbol: the security
- * @horizon: how many steps ahead (months for the price, years otherwise);
- *   0 for 12 months or 5 years
+ * @horizon: how many steps ahead (weeks for the price, years otherwise);
+ *   0 for 52 weeks or 5 years
  * @method: (nullable): the model (auto, ets, arima, holt_winters, holt,
  *   holt_damped, ses, linear, drift, naive, mean); %NULL for auto
  * @error: return location for a %TICKER_ERROR_INVALID_ARGUMENT error
@@ -72,9 +72,9 @@ ticker_forecast_query(
 	case TICKER_FORECAST_PRICE:
 		return g_strdup_printf(
 			"history %s, from: \"-5y\"\n"
-			"| summarize close = last(close), by: {month = start_of_month(date)}\n"
-			"| forecast close, time: month, horizon: %u, method: \"%s\", transform: \"log\", season: \"none\"",
-			quoted, horizon > 0 ? horizon : 12, method);
+			"| summarize close = last(close), by: {week = start_of_week(date)}\n"
+			"| forecast close, time: week, horizon: %u, method: \"%s\", transform: \"log\", season: \"none\"",
+			quoted, horizon > 0 ? horizon : 52, method);
 	case TICKER_FORECAST_DIVIDENDS:
 		return g_strdup_printf(
 			"dividends %s\n"
@@ -176,6 +176,26 @@ ticker_forecast_parse_interval(
 	return TRUE;
 }
 
+/* the field a metric's forecast is in, as ticker_forecast_query() names it */
+static const gchar *
+forecast_field(
+	TickerForecastMetric metric
+){
+	switch (metric) {
+	case TICKER_FORECAST_PRICE:
+		return "close";
+	case TICKER_FORECAST_DIVIDENDS:
+		return "paid";
+	case TICKER_FORECAST_EPS:
+		return "eps";
+	case TICKER_FORECAST_REVENUE:
+		return "revenue";
+	case TICKER_FORECAST_PE:
+		return "pe";
+	}
+	return "value";
+}
+
 /**
  * ticker_forecast_query_with_interval:
  * @metric: what to forecast
@@ -186,8 +206,13 @@ ticker_forecast_parse_interval(
  *   for LQL's default, 95
  * @error: return location for a %TICKER_ERROR_INVALID_ARGUMENT error
  *
- * As ticker_forecast_query(), with the forecast rows' _lower and _upper
- * bounds covering @interval percent instead of 95.
+ * As ticker_forecast_query(), with the forecast rows' bounds covering
+ * @interval percent instead of 95. The bounds are then renamed after
+ * the coverage, as LQL names them when it forecasts several levels:
+ * FIELD_lower_80 and FIELD_upper_80, FIELD_lower_68_27 for 68.27. The
+ * columns say what they cover, and a chart labels the band with it (an
+ * unsuffixed FIELD_lower is LQL's 95%). The default keeps FIELD_lower
+ * and FIELD_upper.
  *
  * Returns: (transfer full) (nullable): the query
  */
@@ -201,7 +226,9 @@ ticker_forecast_query_with_interval(
 	GError               **error
 ){
 	g_autofree gchar *query = NULL;
+	g_autofree gchar *suffix = NULL;
 	gchar level[G_ASCII_DTOSTR_BUF_SIZE];
+	const gchar *field;
 
 	if (interval != 0 && (!isfinite(interval) || interval <= 0 || interval >= 100)) {
 		g_set_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT,
@@ -214,7 +241,11 @@ ticker_forecast_query_with_interval(
 		return g_steal_pointer(&query);
 	/* the forecast stage ends every query: the level goes on its end */
 	g_ascii_formatd(level, sizeof level, "%.10g", interval);
-	return g_strdup_printf("%s, level: %s", query, level);
+	/* then the bounds take the coverage's name: 68.27 -> FIELD_lower_68_27 */
+	suffix = g_strdelimit(g_strdup(level), ".", '_');
+	field = forecast_field(metric);
+	return g_strdup_printf("%s, level: %s\n| fields_rename %s_lower_%s = %s_lower, %s_upper_%s = %s_upper",
+		query, level, field, suffix, field, field, suffix, field);
 }
 
 /**

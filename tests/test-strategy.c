@@ -576,7 +576,10 @@ test_forecast_queries(
 	price = ticker_forecast_query(TICKER_FORECAST_PRICE, "ko", 0, NULL, &error);
 	g_assert_no_error(error);
 	g_assert_nonnull(strstr(price, "history \"KO\""));
-	g_assert_nonnull(strstr(price, "horizon: 12, method: \"auto\""));
+	g_assert_nonnull(strstr(price, "horizon: 52, method: \"auto\""));
+	/* weekly: LQL's forecast needs a regular step, and months are not one */
+	g_assert_nonnull(strstr(price, "by: {week = start_of_week(date)}"));
+	g_assert_nonnull(strstr(price, "time: week,"));
 	pe = ticker_forecast_query(TICKER_FORECAST_PE, "KO", 3, "ets", &error);
 	g_assert_nonnull(strstr(pe, "lookup (metrics \"KO\""));
 	g_assert_nonnull(strstr(pe, "horizon: 3, method: \"ets\""));
@@ -639,7 +642,8 @@ test_forecast_intervals(
 	g_assert_cmpstr(plain, ==, same);
 	wider = ticker_forecast_query_with_interval(TICKER_FORECAST_DIVIDENDS, "KO", 0, NULL, 68.27, &error);
 	g_assert_no_error(error);
-	g_assert_true(g_str_has_suffix(wider, "transform: \"log\", season: \"none\", level: 68.27"));
+	g_assert_true(g_str_has_suffix(wider, "transform: \"log\", season: \"none\", level: 68.27\n"
+		"| fields_rename paid_lower_68_27 = paid_lower, paid_upper_68_27 = paid_upper"));
 	g_assert_null(ticker_forecast_query_with_interval(TICKER_FORECAST_PRICE, "KO", 0, NULL, 100, &error));
 	g_assert_error(error, TICKER_ERROR, TICKER_ERROR_INVALID_ARGUMENT);
 	g_clear_error(&error);
